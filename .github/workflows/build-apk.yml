@@ -56,7 +56,34 @@ jobs:
             exit 1
           fi
       - run: flutter pub get
-      - run: flutter test
+      # Tests only run when the Dart code or tests changed since the last time
+      # they all passed. A small marker is saved under a key made from those
+      # files; if the marker is found, nothing they cover has changed.
+      - name: Have these exact files passed the tests before?
+        id: tested
+        uses: actions/cache/restore@v4
+        with:
+          path: .tests-passed
+          key: tests-passed-${{ hashFiles('lib/**', 'test/**', 'pubspec.yaml', 'pubspec.lock') }}
+          lookup-only: true
+
+      - name: Run the tests
+        if: steps.tested.outputs.cache-hit != 'true'
+        run: flutter test
+
+      - name: Remember that these files passed
+        if: steps.tested.outputs.cache-hit != 'true'
+        run: echo ok > .tests-passed
+
+      - if: steps.tested.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .tests-passed
+          key: tests-passed-${{ hashFiles('lib/**', 'test/**', 'pubspec.yaml', 'pubspec.lock') }}
+
+      - name: Tests skipped
+        if: steps.tested.outputs.cache-hit == 'true'
+        run: echo "No Dart code or tests changed since they last passed - skipping them."
       # The build number is the run number, so the app can tell which build is newer.
       # Only the 64-bit ARM part is kept: that is every recent phone, and it
       # makes the download a third of the size.
