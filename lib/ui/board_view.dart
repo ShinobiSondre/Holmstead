@@ -301,7 +301,7 @@ class _BoardPainter extends CustomPainter {
     var rolled = game.hasRolled ? game.lastRoll : null;
     final d = dice;
     if (rolled != null && d != null && d.d1 == rolled.$1 && d.d2 == rolled.$2 &&
-        DateTime.now().difference(d.start) < DiceShow.landsAfter) {
+        DateTime.now().difference(d.start) < DiceShow.resultsAfter) {
       rolled = null;
     }
     final rolledTotal = rolled == null ? null : rolled.$1 + rolled.$2;

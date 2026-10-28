@@ -242,7 +242,7 @@ class GameLog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final events = controller.game.events;
+    final events = controller.game.events.sublist(0, controller.shownEvents);
     final count = maxEntries == null ? events.length : events.length.clamp(0, maxEntries!);
     return ListView.builder(
       reverse: true,

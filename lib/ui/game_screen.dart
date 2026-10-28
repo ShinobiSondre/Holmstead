@@ -473,7 +473,7 @@ class _LatestEvent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final events = c.game.events.where((e) => e is! TurnStarted).toList();
+    final events = c.game.events.take(c.shownEvents).where((e) => e is! TurnStarted).toList();
     return GestureDetector(
       onTap: () => showModalBottomSheet(
         context: context,

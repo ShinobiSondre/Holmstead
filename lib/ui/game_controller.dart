@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -149,8 +150,14 @@ class DiceShow {
   final DateTime start = DateTime.now();
   DiceShow(this.player, this.d1, this.d2, {this.knights = false});
 
-  /// When the dice come to rest; cards fly after that.
+  /// When the dice come to rest.
   static const landsAfter = Duration(milliseconds: 1150);
+
+  /// When what the roll did shows: numbers light up, the log line appears.
+  static const resultsAfter = Duration(milliseconds: 1650);
+
+  /// When cards start flying to the players who got them.
+  static const cardsAfter = Duration(milliseconds: 2050);
   static const length = Duration(milliseconds: 2400);
 
   double elapsedMs(DateTime now) => now.difference(start).inMicroseconds / 1000;
@@ -307,7 +314,7 @@ class GameController extends ChangeNotifier {
     final firstNew = _seenEvents;
     final before = _snap;
     _snap = _Snapshot(game);
-    if (firstNew < events.length) _animate(before, _snap, events.sublist(firstNew));
+    if (firstNew < events.length) _animate(before, _snap, events.sublist(firstNew), firstNew);
     for (; _seenEvents < events.length; _seenEvents++) {
       switch (events[_seenEvents]) {
         case DiceRolled():
@@ -368,7 +375,7 @@ class GameController extends ChangeNotifier {
     effects.removeWhere((e) => e.done(now));
   }
 
-  void _animate(_Snapshot was, _Snapshot now, List<GameEvent> fresh) {
+  void _animate(_Snapshot was, _Snapshot now, List<GameEvent> fresh, int firstNewEvent) {
     if (!was.sameBoard(now)) return;
     // Where each player last built this move, so their points rise from it.
     final builtAt = <int, int>{};
@@ -406,7 +413,8 @@ class GameController extends ChangeNotifier {
       switch (e) {
         case DiceRolled(:final player, :final d1, :final d2):
           diceShow = DiceShow(player, d1, d2, knights: game.isKnights);
-          cardsAt = DiceShow.landsAfter;
+          cardsAt = DiceShow.cardsAfter;
+          _holdLogFrom(firstNewEvent + fresh.indexOf(e));
           // The number tokens the dice hit light up once they land; one
           // under the robber shakes and stays dark.
           for (final h in game.board.hexes) {
@@ -414,7 +422,7 @@ class GameController extends ChangeNotifier {
             _effect(BoardEffect(EffectKind.hit,
                 hex: h.id,
                 amount: h.id == game.robberHex ? 1 : 0,
-                delay: DiceShow.landsAfter,
+                delay: DiceShow.resultsAfter,
                 length: const Duration(milliseconds: 1400)));
           }
         case Produced(:final gains, :final startingResources):
@@ -479,6 +487,36 @@ class GameController extends ChangeNotifier {
 
   /// Emojis players sent, floating up from their names.
   final List<EmoteShow> emotes = [];
+
+  /// The log hides a roll's results until the dice have landed: events from
+  /// this index on stay hidden until [_logHeldUntil].
+  int? _logHeldFrom;
+  DateTime? _logHeldUntil;
+  Timer? _logTimer;
+
+  void _holdLogFrom(int index) {
+    _logHeldFrom = index;
+    _logHeldUntil = DateTime.now().add(DiceShow.resultsAfter);
+    _logTimer?.cancel();
+    _logTimer = Timer(DiceShow.resultsAfter, () {
+      _logHeldFrom = null;
+      notifyListeners();
+    });
+  }
+
+  @override
+  void dispose() {
+    _logTimer?.cancel();
+    super.dispose();
+  }
+
+  /// How many of the game's events the log shows right now.
+  int get shownEvents {
+    final from = _logHeldFrom, until = _logHeldUntil;
+    final all = game.events.length;
+    if (from == null || until == null || DateTime.now().isAfter(until) || from > all) return all;
+    return from;
+  }
 
   /// Where hex [id] is on screen, set by the board.
   Offset? Function(int hex)? hexOnScreen;
