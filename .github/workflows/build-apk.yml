@@ -22,18 +22,37 @@ jobs:
     env:
       RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
 
+      # Caches everything Gradle downloads and builds (libraries, plugins and
+      # the build cache), and refreshes it after every build on main, so parts
+      # that did not change are reused instead of rebuilt.
+      - uses: gradle/actions/setup-gradle@v4
+
+      # Caches the Flutter SDK and the Dart packages (pub cache).
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
+
+      # Flutter's own build outputs (the compiled Dart code and Android
+      # intermediates). Restored from the last build so unchanged parts are
+      # not compiled again; Flutter checks every input, so nothing goes stale.
+      - name: Reuse the last build's outputs
+        uses: actions/cache@v4
+        with:
+          path: |
+            .dart_tool/flutter_build
+            build/app/intermediates
+            build/app/tmp
+            build/app/kotlin
+          key: flutter-build-${{ runner.os }}-${{ github.run_number }}
+          restore-keys: flutter-build-${{ runner.os }}-
 
       # Android only installs an update over the old app when both are signed
       # with the same key. This puts the Mac's key in place, so the cloud
@@ -59,6 +78,7 @@ jobs:
             exit 1
           fi
       - run: flutter pub get
+
       # Tests only run when the Dart code or tests changed since the last time
       # they all passed. A small marker is saved under a key made from those
       # files; if the marker is found, nothing they cover has changed.
@@ -87,6 +107,7 @@ jobs:
       - name: Tests skipped
         if: steps.tested.outputs.cache-hit == 'true'
         run: echo "No Dart code or tests changed since they last passed - skipping them."
+
       # The build number is the run number, so the app can tell which build is newer.
       # Only the 64-bit ARM part is kept: that is every recent phone, and it
       # makes the download a third of the size.
@@ -104,11 +125,6 @@ jobs:
 
       - name: Name the APK after the build
         run: cp build/app/outputs/flutter-apk/app-release.apk hexlands-build-${{ github.run_number }}.apk
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: hexlands-build-${{ github.run_number }}
-          path: hexlands-build-${{ github.run_number }}.apk
 
       - name: Publish as the latest release
         uses: softprops/action-gh-release@v2
