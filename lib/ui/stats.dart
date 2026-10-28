@@ -116,7 +116,7 @@ class StatsView extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          PlayerAvatar(c.nameOf(p), c.colorOf(p), size: 24),
+          PlayerAvatar(c.nameOf(p), c.colorOf(p), size: 32),
           const SizedBox(width: 8),
           Text(c.nameOf(p), style: TextStyle(fontWeight: FontWeight.w800, color: readableColor(c.colorOf(p)))),
           const Spacer(),

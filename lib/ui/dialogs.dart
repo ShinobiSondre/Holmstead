@@ -5,6 +5,7 @@ import '../engine/events.dart';
 import '../engine/game.dart';
 import '../engine/types.dart';
 import 'cards.dart';
+import 'fx_layer.dart';
 import 'game_controller.dart';
 import 'knights_ui.dart';
 import 'palette.dart';
@@ -274,51 +275,124 @@ class OverlayCard extends StatelessWidget {
       );
 }
 
-/// Shows everyone's starting roll and who won it, before the first settlement.
-class StartingRollOverlay extends StatelessWidget {
+/// Shows everyone's starting roll and who won it, before the first
+/// settlement. Each player's dice tumble and land in turn, then the winner
+/// lights up.
+class StartingRollOverlay extends StatefulWidget {
   final GameController c;
   final StartingRoll roll;
   const StartingRollOverlay(this.c, this.roll, {super.key});
 
   @override
+  State<StartingRollOverlay> createState() => _StartingRollOverlayState();
+}
+
+class _StartingRollOverlayState extends State<StartingRollOverlay> with SingleTickerProviderStateMixin {
+  static const _first = 700, _gap = 550;
+
+  late final int _rows = widget.roll.rounds.fold(0, (n, r) => n + r.length);
+  late final AnimationController _a = AnimationController(
+    vsync: this,
+    duration: Duration(milliseconds: _first + _gap * _rows + 900),
+  )..forward();
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  double get _ms => _a.value * _a.duration!.inMilliseconds;
+
+  @override
   Widget build(BuildContext context) {
+    final c = widget.c;
+    final roll = widget.roll;
     final first = roll.first;
-    return OverlayCard(
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text(tr('Who goes first?', 'Hvem starter?'), style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
-        const SizedBox(height: 4),
-        Text(tr('Everyone rolled the dice. Highest roll starts.', 'Alle kastet terningene. Høyest kast starter.'), style: TextStyle(color: Palette.inkSoft)),
-        for (var i = 0; i < roll.rounds.length; i++) ...[
-          if (i > 0)
-            Padding(
-              padding: EdgeInsets.only(top: 10),
-              child: Text(tr('Tie! They roll again', 'Likt! De kaster igjen'), style: TextStyle(fontWeight: FontWeight.w800, color: Palette.tokenRed)),
-            ),
-          const SizedBox(height: 8),
-          for (final MapEntry(key: p, value: d) in roll.rounds[i].entries)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3),
+    return AnimatedBuilder(
+      animation: _a,
+      builder: (context, _) {
+        final ms = _ms;
+        var row = 0;
+        final allLanded = ms >= _first + _gap * _rows;
+        final rows = <Widget>[];
+        for (var i = 0; i < roll.rounds.length; i++) {
+          if (i > 0) {
+            rows.add(AnimatedOpacity(
+              duration: const Duration(milliseconds: 200),
+              opacity: ms >= _first + _gap * row - 200 ? 1 : 0,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text(tr('Tie! They roll again', 'Likt! De kaster igjen'),
+                    style: const TextStyle(fontWeight: FontWeight.w800, color: Palette.tokenRed)),
+              ),
+            ));
+          }
+          rows.add(const SizedBox(height: 8));
+          for (final MapEntry(key: p, value: d) in roll.rounds[i].entries) {
+            final landAt = _first + _gap * row;
+            row++;
+            final started = ms >= landAt - 650;
+            final landed = ms >= landAt;
+            final winner = allLanded && p == first && i == roll.rounds.length - 1;
+            rows.add(AnimatedContainer(
+              duration: const Duration(milliseconds: 300),
+              margin: const EdgeInsets.symmetric(vertical: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+              decoration: BoxDecoration(
+                color: winner ? Palette.gold.withValues(alpha: 0.45) : Colors.transparent,
+                borderRadius: BorderRadius.circular(10),
+              ),
               child: Row(children: [
-                PlayerAvatar(c.nameOf(p), c.colorOf(p), size: 28),
+                PlayerAvatar(c.nameOf(p), c.colorOf(p), size: 40),
                 const SizedBox(width: 8),
                 Expanded(child: Text(c.nameOf(p), style: const TextStyle(fontWeight: FontWeight.w700))),
-                DieFace(d.$1, size: 26),
-                const SizedBox(width: 4),
-                DieFace(d.$2, size: 26),
+                if (started) ...[
+                  RollingDie(d.$1, settleAfter: const Duration(milliseconds: 560), size: 28),
+                  const SizedBox(width: 4),
+                  RollingDie(d.$2, settleAfter: const Duration(milliseconds: 650), size: 28),
+                ] else
+                  const SizedBox(width: 60),
                 SizedBox(
                   width: 34,
-                  child: Text('${d.$1 + d.$2}',
-                      textAlign: TextAlign.right, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+                  child: AnimatedScale(
+                    duration: const Duration(milliseconds: 350),
+                    curve: Curves.elasticOut,
+                    scale: landed ? 1 : 0,
+                    child: Text('${d.$1 + d.$2}',
+                        textAlign: TextAlign.right, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+                  ),
+                ),
+              ]),
+            ));
+          }
+        }
+        return OverlayCard(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(tr('Who goes first?', 'Hvem starter?'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 4),
+            Text(tr('Everyone rolls the dice. Highest roll starts.', 'Alle kaster terningene. Høyest kast starter.'),
+                style: const TextStyle(color: Palette.inkSoft)),
+            ...rows,
+            const Divider(height: 24),
+            AnimatedScale(
+              duration: const Duration(milliseconds: 500),
+              curve: Curves.elasticOut,
+              scale: allLanded ? 1 : 0,
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                const Icon(Icons.emoji_events, color: Palette.gold, size: 30),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(tr('${c.nameOf(first)} goes first!', '${c.nameOf(first)} starter!'),
+                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: readableColor(c.colorOf(first)))),
                 ),
               ]),
             ),
-        ],
-        const Divider(height: 24),
-        Text(tr('${c.nameOf(first)} goes first!', '${c.nameOf(first)} starter!'),
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: readableColor(c.colorOf(first)))),
-        const SizedBox(height: 14),
-        FilledButton(onPressed: c.dismissStartingRoll, child: Text(tr("Let's go", "Kjør på"))),
-      ]),
+            const SizedBox(height: 14),
+            FilledButton(onPressed: c.dismissStartingRoll, child: Text(tr("Let's go", "Kjør på"))),
+          ]),
+        );
+      },
     );
   }
 }
@@ -334,7 +408,7 @@ class HandoffOverlay extends StatelessWidget {
       color: Palette.oceanBottom.withValues(alpha: 0.96),
       alignment: Alignment.center,
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        PlayerAvatar(c.nameOf(v), c.colorOf(v), size: 72),
+        PlayerAvatar(c.nameOf(v), c.colorOf(v), size: 88),
         const SizedBox(height: 16),
         Text(tr('Pass the device to ${c.nameOf(v)}', 'Gi telefonen til ${c.nameOf(v)}'),
             textAlign: TextAlign.center,
@@ -534,7 +608,7 @@ class TradeOfferOverlay extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(children: [
-        PlayerAvatar(c.nameOf(p), c.colorOf(p), size: 26),
+        PlayerAvatar(c.nameOf(p), c.colorOf(p), size: 36),
         const SizedBox(width: 8),
         Expanded(child: Text(c.nameOf(p), style: const TextStyle(fontWeight: FontWeight.w700))),
         if (response == true && c.controls(offer.from))
@@ -586,7 +660,7 @@ class GameOverOverlay extends StatelessWidget {
         for (final p in ranking)
           ListTile(
             dense: true,
-            leading: PlayerAvatar(c.nameOf(p), c.colorOf(p), size: 28),
+            leading: PlayerAvatar(c.nameOf(p), c.colorOf(p), size: 38),
             title: Text(c.nameOf(p), style: const TextStyle(fontWeight: FontWeight.w700)),
             subtitle: g.players[p].hiddenVictoryPoints > 0
                 ? Text(tr('incl. ${g.players[p].hiddenVictoryPoints} victory point card(s)', 'inkl. ${g.players[p].hiddenVictoryPoints} seierspoengkort'))

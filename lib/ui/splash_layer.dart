@@ -277,7 +277,7 @@ class _SplashLayerState extends State<SplashLayer> {
             style: TextStyle(fontSize: 40, fontWeight: FontWeight.w900, color: Palette.tokenRed, letterSpacing: 1))),
         const SizedBox(height: 6),
         Row(mainAxisSize: MainAxisSize.min, children: [
-          PlayerAvatar(c.nameOf(s.from), c.colorOf(s.from), size: 26),
+          PlayerAvatar(c.nameOf(s.from), c.colorOf(s.from), size: 36),
           const SizedBox(width: 8),
           Flexible(
             child: Text(tr('${c.nameOf(s.from)} is waiting for you', '${c.nameOf(s.from)} venter på deg'),

@@ -7,7 +7,7 @@ import '../engine/types.dart';
 
 /// Bumped whenever the messages change, so old and new app versions refuse
 /// to play together instead of drifting out of sync.
-const protocolVersion = 9;
+const protocolVersion = 10;
 
 /// How the phones keep one game in sync.
 ///
@@ -32,6 +32,7 @@ sealed class Message {
       'resync' => const ResyncRequest(),
       'color' => PickColor(j['c'] as int),
       'hurry' => const HurryUp(),
+      'emote' => Emote(j['e'] as int),
       'undo' => const UndoRequest(),
       'lobby' => Lobby(
           [for (final n in j['names'] as List) n as String],
@@ -40,6 +41,7 @@ sealed class Message {
           settings: GameSettings.fromJson(j['set'] as Map<String, Object?>),
         ),
       'hurried' => Hurried(j['from'] as int, j['to'] as int),
+      'emoted' => Emoted(j['from'] as int, j['e'] as int),
       'start' => StartGame(
           seed: j['seed'] as int,
           settings: GameSettings.fromJson(j['set'] as Map<String, Object?>),
@@ -113,6 +115,14 @@ class HurryUp extends Message {
   Map<String, Object?> toJson() => {'t': 'hurry'};
 }
 
+/// An emoji from this player, for the host to pass on to everyone.
+class Emote extends Message {
+  final int emoji;
+  const Emote(this.emoji);
+  @override
+  Map<String, Object?> toJson() => {'t': 'emote', 'e': emoji};
+}
+
 /// Asks the host to resend the whole game, after a gap or a digest mismatch.
 class ResyncRequest extends Message {
   const ResyncRequest();
@@ -141,6 +151,14 @@ class Hurried extends Message {
   const Hurried(this.from, this.to);
   @override
   Map<String, Object?> toJson() => {'t': 'hurried', 'from': from, 'to': to};
+}
+
+/// Player [from] sent an emoji.
+class Emoted extends Message {
+  final int from, emoji;
+  const Emoted(this.from, this.emoji);
+  @override
+  Map<String, Object?> toJson() => {'t': 'emoted', 'from': from, 'e': emoji};
 }
 
 /// Everything a client needs to rebuild the game: sent when the game starts,

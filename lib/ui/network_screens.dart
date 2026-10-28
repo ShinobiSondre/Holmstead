@@ -59,7 +59,7 @@ Widget _seatRow(String name, Color color, {String? note, bool faded = false}) =>
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 5),
         child: Row(children: [
-          PlayerAvatar(name, color, size: 30),
+          PlayerAvatar(name, color, size: 42),
           const SizedBox(width: 10),
           Expanded(child: Text(name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
           if (note != null) Text(note, style: const TextStyle(color: Palette.inkSoft)),

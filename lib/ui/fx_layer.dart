@@ -1,0 +1,660 @@
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+
+import '../engine/types.dart';
+import 'game_controller.dart';
+import 'i18n.dart';
+import 'palette.dart';
+import 'pieces.dart';
+
+double _out(double t) => 1 - pow(1 - t.clamp(0.0, 1.0), 3).toDouble();
+
+/// Runs [onTick] every frame while [active] says there is something to show.
+mixin _Ticking<T extends StatefulWidget> on State<T>, SingleTickerProviderStateMixin<T> {
+  Ticker? _made;
+  Ticker get _ticker => _made ??= createTicker((_) {
+        if (!mounted) return;
+        if (!active()) _ticker.stop();
+        setState(() {});
+      });
+
+  bool active();
+
+  void wake() {
+    if (mounted && !_ticker.isActive && active()) _ticker.start();
+  }
+
+  @override
+  void dispose() {
+    _made?.dispose();
+    super.dispose();
+  }
+}
+
+// --- Cards and emojis flying across the screen --------------------------------
+
+/// Cards flying from the board (or another player, or the bank) to the
+/// player who got them, outlined in that player's color, and the emojis
+/// players send. Sits over the whole game screen and never takes taps.
+class FxLayer extends StatefulWidget {
+  final GameController controller;
+
+  /// Where player [p]'s box is on screen (global), if it is showing.
+  final Rect? Function(int p) panelRect;
+  const FxLayer({super.key, required this.controller, required this.panelRect});
+
+  @override
+  State<FxLayer> createState() => _FxLayerState();
+}
+
+class _FxLayerState extends State<FxLayer> with SingleTickerProviderStateMixin<FxLayer>, _Ticking<FxLayer> {
+  final _key = GlobalKey();
+  GameController get c => widget.controller;
+
+  @override
+  bool active() {
+    c.pruneFlights();
+    return c.flights.isNotEmpty || c.emotes.isNotEmpty;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    c.addListener(wake);
+  }
+
+  @override
+  void didUpdateWidget(FxLayer old) {
+    super.didUpdateWidget(old);
+    if (old.controller != c) {
+      old.controller.removeListener(wake);
+      c.addListener(wake);
+    }
+  }
+
+  @override
+  void dispose() {
+    c.removeListener(wake);
+    super.dispose();
+  }
+
+  /// Where cards land: on the player's picture.
+  Offset? _playerPoint(int p, RenderBox me) {
+    final r = widget.panelRect(p);
+    if (r == null) return null;
+    return me.globalToLocal(Offset(r.left + min(28.0, r.width / 2), r.center.dy));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Positions come from the last frame's layout, which is settled by now.
+    final me = _key.currentContext?.findRenderObject() as RenderBox?;
+    final children = <Widget>[];
+    if (me != null && me.hasSize && me.attached) {
+      final now = DateTime.now();
+      for (final f in c.flights) {
+        children.addAll(_flight(f, now, me, me.size));
+      }
+      for (final e in c.emotes) {
+        children.addAll(_emote(e, now, me, me.size));
+      }
+    } else if (c.flights.isNotEmpty || c.emotes.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
+    }
+    return IgnorePointer(
+      child: SizedBox.expand(key: _key, child: Stack(clipBehavior: Clip.none, children: children)),
+    );
+  }
+
+  List<Widget> _flight(CardFlight f, DateTime now, RenderBox me, Size size) {
+    final t = f.progress(now);
+    if (t < 0) return const [];
+    final dst = _playerPoint(f.player, me);
+    if (dst == null) return const [];
+    final color = c.colorOf(f.player);
+    final out = <Widget>[];
+
+    if (t < 1) {
+      Offset? src;
+      if (f.hex != null) {
+        final g = c.hexOnScreen?.call(f.hex!);
+        if (g != null) src = me.globalToLocal(g);
+      } else if (f.fromPlayer != null) {
+        src = _playerPoint(f.fromPlayer!, me);
+      }
+      src ??= size.center(Offset.zero);
+
+      // Three or more cards fan out first, then stream across one by one.
+      final fan = f.of >= 3;
+      final spread = (f.index - (f.of - 1) / 2);
+      var from = src;
+      double u = t;
+      if (fan) {
+        const fanEnd = 0.25;
+        final a = spread * 0.32;
+        final fanned = src + Offset(sin(a), -cos(a)) * 46;
+        if (t < fanEnd) {
+          from = Offset.lerp(src, fanned, _out(t / fanEnd))!;
+          u = 0;
+        } else {
+          from = fanned;
+          u = (t - fanEnd) / (1 - fanEnd);
+        }
+      }
+      final ease = Curves.easeInOutCubic.transform(u);
+      // A curved path that bows away from the straight line.
+      final mid = Offset.lerp(from, dst, 0.5)!;
+      final d = dst - from;
+      final normal = d.distance == 0 ? Offset.zero : Offset(-d.dy, d.dx) / d.distance;
+      final ctrl = mid + normal * (d.distance * 0.25) * (spread.isNegative ? -1 : 1);
+      final p = _bezier(from, ctrl, dst, ease);
+      final scale = u < 0.4 ? 0.6 + 0.65 * _out(u / 0.4) : 1.25 - 0.55 * ((u - 0.4) / 0.6);
+      final turn = spread * 0.22 * (1 - u) + sin(u * pi) * 0.35;
+      // A short glowing trail in the player's color.
+      for (var k = 1; k <= 3; k++) {
+        final tu = (ease - k * 0.05).clamp(0.0, 1.0);
+        if (tu <= 0 || u == 0) continue;
+        final q = _bezier(from, ctrl, dst, tu);
+        out.add(Positioned(
+          left: q.dx - 5,
+          top: q.dy - 5,
+          child: Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(color: color.withValues(alpha: 0.35 / k), shape: BoxShape.circle),
+          ),
+        ));
+      }
+      out.add(Positioned(
+        left: p.dx - 17,
+        top: p.dy - 24,
+        child: Transform.rotate(angle: turn, child: Transform.scale(scale: scale, child: _card(f.resource, color))),
+      ));
+    } else {
+      // Landed: a ring pops on the picture; the last card of a group shows "+N".
+      final a = t - 1;
+      if (a < 0.3) {
+        final k = a / 0.3;
+        final r = 14 + 26 * _out(k);
+        out.add(Positioned(
+          left: dst.dx - r,
+          top: dst.dy - r,
+          child: Container(
+            width: r * 2,
+            height: r * 2,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: color.withValues(alpha: 1 - k), width: 4 * (1 - k) + 0.5),
+            ),
+          ),
+        ));
+      }
+      if (f.index == f.of - 1) out.addAll(_gainBadge(dst, a / 1.2, f, color));
+    }
+    return out;
+  }
+
+  /// "+N" rising from a player's picture, bigger and with sparkles for a haul.
+  List<Widget> _gainBadge(Offset at, double k, CardFlight f, Color color) {
+    if (k >= 1) return const [];
+    final big = f.of >= 3;
+    final pop = k < 0.2 ? Curves.easeOutBack.transform(k / 0.2) : 1.0;
+    final alpha = k > 0.7 ? (1 - k) / 0.3 : 1.0;
+    final p = at + Offset(18, -18 - 30 * _out(k));
+    final out = <Widget>[];
+    if (big && k < 0.6) {
+      final kk = k / 0.6;
+      for (var i = 0; i < 10; i++) {
+        final a = i * pi / 5;
+        final q = at + Offset(cos(a), sin(a)) * (14 + 44 * _out(kk));
+        out.add(Positioned(
+          left: q.dx - 6,
+          top: q.dy - 6,
+          child: Opacity(
+            opacity: 1 - kk,
+            child: Icon(Icons.star, size: 12, color: i.isEven ? Palette.gold : color),
+          ),
+        ));
+      }
+    }
+    out.add(Positioned(
+      left: p.dx - 30,
+      top: p.dy - 16,
+      width: 60,
+      height: 32,
+      child: Opacity(
+        opacity: alpha.clamp(0.0, 1.0),
+        child: Transform.scale(
+          scale: pop * (big ? 1.25 : 1),
+          child: Center(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: Colors.white, width: 2),
+                boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 4, offset: Offset(0, 2))],
+              ),
+              child: Text('+${f.of}',
+                  style: TextStyle(color: Palette.onColor(color), fontWeight: FontWeight.w900, fontSize: 15)),
+            ),
+          ),
+        ),
+      ),
+    ));
+    return out;
+  }
+
+  static Offset _bezier(Offset a, Offset b, Offset c, double t) {
+    final m = 1 - t;
+    return a * (m * m) + b * (2 * m * t) + c * (t * t);
+  }
+
+  /// A small card, outlined in the color of the player getting it.
+  Widget _card(Resource? r, Color player) {
+    final fill = r == null ? Palette.oceanBottom : Palette.resource(r);
+    return Container(
+      width: 34,
+      height: 48,
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: player, width: 3.5),
+        boxShadow: [
+          BoxShadow(color: player.withValues(alpha: 0.7), blurRadius: 10),
+          const BoxShadow(color: Colors.black38, blurRadius: 3, offset: Offset(0, 2)),
+        ],
+      ),
+      child: r == null
+          ? const Icon(Icons.question_mark, color: Colors.white, size: 20)
+          : Icon(GameIcons.resource(r), color: Palette.onColor(fill), size: 20),
+    );
+  }
+
+  List<Widget> _emote(EmoteShow e, DateTime now, RenderBox me, Size size) {
+    final t = e.progress(now);
+    if (t < 0 || t >= 1) return const [];
+    final start = _playerPoint(e.player, me) ?? Offset(size.width / 2, size.height - 80);
+    final towards = Offset.lerp(start, size.center(Offset.zero), 0.38)!;
+    final base = Offset.lerp(start, towards, _out(t / 0.5))!;
+    final appear = t < 0.18 ? Curves.elasticOut.transform(t / 0.18) : 1.0;
+    final alpha = t > 0.8 ? (1 - t) / 0.2 : 1.0;
+    final color = c.colorOf(e.player);
+
+    // Each emoji moves in its own way.
+    var dx = 0.0, dy = sin(t * pi * 3) * 6, turn = 0.0, scale = 1.0;
+    final extras = <Widget>[];
+    switch (e.emoji) {
+      case 1: // laughing: shakes
+        turn = sin(t * pi * 18) * 0.25;
+      case 2: // cool: slides in tilted
+        dx = (1 - _out(t / 0.3)) * -60;
+        turn = -0.2 * (1 - _out(t / 0.4));
+      case 3: // party: confetti
+        extras.addAll(_burst(base, t, 14, (i) => [Palette.gold, color, Colors.pinkAccent, Colors.lightBlueAccent][i % 4], shape: BoxShape.rectangle));
+      case 4: // in love: hearts float up
+        extras.addAll(_floaters(base, t, '❤️', 5));
+      case 5: // thinking: slow tilt
+        turn = sin(t * pi * 2) * 0.3;
+      case 6: // scared: trembling zoom
+        scale = 1 + 0.25 * sin(t * pi);
+        dx = sin(t * pi * 40) * 3;
+      case 7: // sad: tears fall
+        extras.addAll(_drops(base, t));
+      case 8: // angry: shaking with a red glow
+        dx = sin(t * pi * 30) * 4;
+        extras.add(_glow(base, Colors.redAccent, 0.6 + 0.4 * sin(t * pi * 8)));
+      case 9: // sleepy: z's rise
+        extras.addAll(_floaters(base + const Offset(18, -10), t, 'z', 3, text: true));
+        turn = sin(t * pi * 2) * 0.12;
+      case 10: // thumbs up: a big pop
+        scale = 1 + 0.35 * sin(min(t / 0.35, 1.0) * pi);
+      case 11: // clapping: quick pulses
+        scale = 1 + 0.15 * sin(t * pi * 14).abs();
+        extras.addAll(_burst(base, t, 8, (_) => Palette.gold));
+      case 12: // please: gentle sway
+        turn = sin(t * pi * 3) * 0.15;
+      case 13: // fire: flickers and glows
+        scale = 1 + 0.08 * sin(t * pi * 20);
+        extras.add(_glow(base, Colors.orange, 0.7 + 0.3 * sin(t * pi * 12)));
+      case 14: // poo: drops and bounces
+        dy = -(1 - _out(t / 0.4)) * 60 + (sin(min(t / 0.5, 1.0) * pi * 3).abs() * -12 * (1 - min(t / 0.5, 1.0)));
+      case 15: // fingers crossed: wiggle
+        turn = sin(t * pi * 10) * 0.18;
+      default: // happy: bouncing
+        dy = -sin(t * pi * 4).abs() * 14;
+    }
+
+    final at = base + Offset(dx, dy);
+    return [
+      if (extras.isNotEmpty)
+        Positioned.fill(
+          child: Opacity(opacity: alpha.clamp(0.0, 1.0), child: Stack(clipBehavior: Clip.none, children: extras)),
+        ),
+      Positioned(
+        left: at.dx - 36,
+        top: at.dy - 36,
+        width: 72,
+        height: 88,
+        child: Opacity(
+          opacity: alpha.clamp(0.0, 1.0),
+          child: Transform.scale(
+            scale: appear * scale,
+            child: Transform.rotate(
+              angle: turn,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Container(
+                  width: 64,
+                  height: 64,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: color, width: 4),
+                    boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 8, offset: Offset(0, 3))],
+                  ),
+                  child: Text(emojis[e.emoji], style: const TextStyle(fontSize: 38, height: 1.1)),
+                ),
+                const SizedBox(height: 2),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                  decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(8)),
+                  child: Text(c.nameOf(e.player),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Palette.onColor(color))),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _burst(Offset at, double t, int n, Color Function(int) color, {BoxShape shape = BoxShape.circle}) {
+    if (t > 0.6) return const [];
+    final k = t / 0.6;
+    return [
+      for (var i = 0; i < n; i++)
+        Positioned(
+          left: at.dx + cos(i * 2 * pi / n + 0.4) * (30 + 60 * _out(k)) - 4,
+          top: at.dy + sin(i * 2 * pi / n + 0.4) * (30 + 60 * _out(k)) + 30 * k * k - 4,
+          child: Transform.rotate(
+            angle: k * 6 + i,
+            child: Container(
+              width: 8,
+              height: shape == BoxShape.rectangle ? 5 : 8,
+              decoration: BoxDecoration(color: color(i).withValues(alpha: 1 - k), shape: shape),
+            ),
+          ),
+        ),
+    ];
+  }
+
+  List<Widget> _floaters(Offset at, double t, String what, int n, {bool text = false}) => [
+        for (var i = 0; i < n; i++)
+          if (t > i * 0.12)
+            Builder(builder: (_) {
+              final k = ((t - i * 0.12) / 0.6).clamp(0.0, 1.0);
+              return Positioned(
+                left: at.dx + (i - n / 2) * 14 + sin(k * pi * 2 + i) * 8 - 8,
+                top: at.dy - 30 - 60 * k,
+                child: Opacity(
+                  opacity: 1 - k,
+                  child: Text(what,
+                      style: text
+                          ? TextStyle(fontSize: 14 + 6.0 * i, fontWeight: FontWeight.w900, color: Colors.white)
+                          : const TextStyle(fontSize: 16)),
+                ),
+              );
+            }),
+      ];
+
+  List<Widget> _drops(Offset at, double t) => [
+        for (var i = 0; i < 4; i++)
+          if (t > 0.15 + i * 0.12)
+            Builder(builder: (_) {
+              final k = ((t - 0.15 - i * 0.12) / 0.45).clamp(0.0, 1.0);
+              return Positioned(
+                left: at.dx + (i.isEven ? -14.0 : 12.0) - 3,
+                top: at.dy + 6 + 50 * k * k,
+                child: Opacity(
+                  opacity: 1 - k,
+                  child: Container(
+                    width: 6,
+                    height: 9,
+                    decoration: const BoxDecoration(
+                      color: Colors.lightBlueAccent,
+                      borderRadius: BorderRadius.vertical(bottom: Radius.circular(4), top: Radius.circular(1)),
+                    ),
+                  ),
+                ),
+              );
+            }),
+      ];
+
+  Widget _glow(Offset at, Color color, double strength) => Positioned(
+        left: at.dx - 52,
+        top: at.dy - 52,
+        child: Container(
+          width: 104,
+          height: 104,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: RadialGradient(colors: [color.withValues(alpha: 0.55 * strength), color.withValues(alpha: 0)]),
+          ),
+        ),
+      );
+}
+
+// --- Dice ------------------------------------------------------------------------
+
+/// The dice tumbling over the board after a roll, landing on the result and
+/// showing the total in the roller's color before they fade.
+class DiceRollShow extends StatefulWidget {
+  final GameController controller;
+  const DiceRollShow({super.key, required this.controller});
+
+  @override
+  State<DiceRollShow> createState() => _DiceRollShowState();
+}
+
+class _DiceRollShowState extends State<DiceRollShow> with SingleTickerProviderStateMixin<DiceRollShow>, _Ticking<DiceRollShow> {
+  GameController get c => widget.controller;
+
+  @override
+  bool active() {
+    final d = c.diceShow;
+    return d != null && !d.done(DateTime.now());
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    c.addListener(wake);
+    wake();
+  }
+
+  @override
+  void dispose() {
+    c.removeListener(wake);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = c.diceShow;
+    final now = DateTime.now();
+    if (d == null || d.done(now)) return const SizedBox.shrink();
+    final ms = d.elapsedMs(now);
+    const land = 1150.0;
+    final rolling = ms < land;
+    final k = (ms / land).clamp(0.0, 1.0);
+    final fade = ms > 2000 ? 1 - (ms - 2000) / 400 : 1.0;
+    final rng = Random((ms / 85).floor() + d.d1 * 7 + d.d2);
+    final color = c.colorOf(d.player);
+    final total = d.d1 + d.d2;
+
+    Widget die(int value, int which) {
+      final face = rolling ? rng.nextInt(6) + 1 : value;
+      final spin = rolling ? (1 - k) * (1 - k) * 14 * (which == 0 ? 1 : -1) : 0.0;
+      // Bounces that get smaller until the die rests.
+      final hop = rolling ? -(sin(k * pi * 3).abs()) * 70 * (1 - k) : 0.0;
+      final squash = !rolling && ms < land + 160 ? 1 + 0.18 * sin((ms - land) / 160 * pi) : 1.0;
+      final drift = rolling ? (1 - _out(k)) * (which == 0 ? -90 : 90) : 0.0;
+      final (fill, pips) = d.knights
+          ? (which == 0 ? (Palette.redDie, Colors.white) : (Palette.yellowDie, Palette.ink))
+          : (Colors.white, Palette.ink);
+      return Transform.translate(
+        offset: Offset(drift, hop),
+        child: Transform.rotate(
+          angle: spin,
+          child: Transform.scale(
+            scaleX: squash,
+            scaleY: 2 - squash,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.35), blurRadius: 12, offset: const Offset(0, 6))],
+              ),
+              child: DieFace(face, size: 66, color: fill, pips: pips),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final showTotal = ms > land + 60;
+    final pop = showTotal ? Curves.elasticOut.transform(((ms - land - 60) / 500).clamp(0.0, 1.0)) : 0.0;
+    final seven = total == 7;
+    return IgnorePointer(
+      child: Opacity(
+        opacity: fade.clamp(0.0, 1.0),
+        child: Center(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Row(mainAxisSize: MainAxisSize.min, children: [die(d.d1, 0), const SizedBox(width: 18), die(d.d2, 1)]),
+            const SizedBox(height: 14),
+            SizedBox(
+              height: 52,
+              child: Transform.scale(
+                scale: pop,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: seven ? Palette.tokenRed : color,
+                    borderRadius: BorderRadius.circular(26),
+                    border: Border.all(color: Colors.white, width: 3),
+                    boxShadow: [BoxShadow(color: (seven ? Palette.tokenRed : color).withValues(alpha: 0.6), blurRadius: 16)],
+                  ),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (seven) ...[
+                      const Icon(Icons.local_police, color: Colors.white, size: 26),
+                      const SizedBox(width: 6),
+                    ],
+                    Text('$total',
+                        style: TextStyle(
+                            fontSize: 32,
+                            fontWeight: FontWeight.w900,
+                            height: 1.1,
+                            color: seven ? Colors.white : Palette.onColor(color))),
+                  ]),
+                ),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// A die that tumbles through random faces and then lands on [value] after
+/// [settleAfter], with a little bounce.
+class RollingDie extends StatefulWidget {
+  final int value;
+  final Duration settleAfter;
+  final double size;
+  final Color color, pips;
+  const RollingDie(this.value,
+      {super.key, required this.settleAfter, this.size = 30, this.color = Colors.white, this.pips = Palette.ink});
+
+  @override
+  State<RollingDie> createState() => _RollingDieState();
+}
+
+class _RollingDieState extends State<RollingDie> with SingleTickerProviderStateMixin<RollingDie>, _Ticking<RollingDie> {
+  final _start = DateTime.now();
+
+  double get _ms => DateTime.now().difference(_start).inMicroseconds / 1000;
+
+  @override
+  bool active() => _ms < widget.settleAfter.inMilliseconds + 400;
+
+  @override
+  void initState() {
+    super.initState();
+    wake();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ms = _ms;
+    final settle = widget.settleAfter.inMilliseconds.toDouble();
+    if (ms < settle) {
+      final rng = Random((ms / 80).floor() * 31 + widget.value);
+      return Transform.rotate(
+        angle: sin(ms / 60) * 0.5,
+        child: DieFace(rng.nextInt(6) + 1, size: widget.size, color: widget.color, pips: widget.pips),
+      );
+    }
+    final k = ((ms - settle) / 400).clamp(0.0, 1.0);
+    return Transform.scale(
+      scale: 1 + 0.35 * sin(k * pi) * (1 - k),
+      child: DieFace(widget.value, size: widget.size, color: widget.color, pips: widget.pips),
+    );
+  }
+}
+
+// --- Picking an emoji -----------------------------------------------------------
+
+Future<void> showEmojiPicker(BuildContext context, GameController c) => showModalBottomSheet(
+      context: context,
+      backgroundColor: Palette.panel,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 14, 12, 10),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(tr('How do you feel?', 'Hvordan har du det?'),
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 10),
+            Wrap(alignment: WrapAlignment.center, spacing: 6, runSpacing: 6, children: [
+              for (var i = 0; i < emojis.length; i++)
+                InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    c.emote(i);
+                  },
+                  child: Container(
+                    width: 58,
+                    height: 58,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: Palette.panelBorder),
+                    ),
+                    child: Text(emojis[i], style: const TextStyle(fontSize: 32)),
+                  ),
+                ),
+            ]),
+          ]),
+        ),
+      ),
+    );

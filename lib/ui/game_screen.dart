@@ -6,6 +6,7 @@ import '../engine/game.dart';
 import '../engine/types.dart';
 import 'board_view.dart';
 import 'dialogs.dart';
+import 'fx_layer.dart';
 import 'game_controller.dart';
 import 'hand_bar.dart';
 import 'knights_ui.dart';
@@ -46,6 +47,16 @@ class GameScreen extends StatefulWidget {
 
 class _GameScreenState extends State<GameScreen> {
   int _seenError = 0;
+
+  /// Each player's box, so cards and emojis know where to fly.
+  final _panelKeys = List.generate(Rules.maxPlayers, (_) => GlobalKey());
+
+  Rect? _panelRect(int p) {
+    if (p < 0 || p >= _panelKeys.length) return null;
+    final box = _panelKeys[p].currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.attached || !box.hasSize) return null;
+    return box.localToGlobal(Offset.zero) & box.size;
+  }
 
   GameController get c => widget.controller;
 
@@ -161,6 +172,7 @@ class _GameScreenState extends State<GameScreen> {
               ),
               if (overlay != null) Positioned.fill(child: overlay),
               Positioned.fill(child: SplashLayer(controller: c)),
+              Positioned.fill(child: FxLayer(controller: c, panelRect: _panelRect)),
               if (c.notice != null)
                 Positioned(top: 0, left: 0, right: 0, child: SafeArea(child: _NoticeBanner(c.notice!))),
             ]),
@@ -181,7 +193,7 @@ class _GameScreenState extends State<GameScreen> {
       for (var p = 0; p < c.game.playerCount; p++)
         Padding(
           padding: const EdgeInsets.only(top: 6),
-          child: PlayerPanel(controller: c, player: p, compact: short),
+          child: PlayerPanel(key: _panelKeys[p], controller: c, player: p, compact: short),
         ),
     ];
     return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -227,7 +239,7 @@ class _GameScreenState extends State<GameScreen> {
         padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
         child: Wrap(spacing: 6, runSpacing: 6, children: [
           for (var p = 0; p < n; p++)
-            SizedBox(width: tileWidth, child: PlayerPanel(controller: c, player: p, compact: true)),
+            SizedBox(width: tileWidth, child: PlayerPanel(key: _panelKeys[p], controller: c, player: p, compact: true)),
         ]),
       ),
       Padding(
@@ -252,6 +264,7 @@ class _GameScreenState extends State<GameScreen> {
         Positioned.fill(
           child: BoardView(controller: c, fitInsets: EdgeInsets.only(top: topRoom - 8), zoomed: _boardZoomed),
         ),
+        Positioned.fill(child: DiceRollShow(controller: c)),
         Positioned(
           top: 0,
           left: 0,
@@ -277,6 +290,14 @@ class _GameScreenState extends State<GameScreen> {
                   ),
                 ),
                 _RoundButton(child: HowToPlayButton(settings: c.game.settings, players: c.game.playerCount)),
+                _RoundButton(
+                  child: IconButton(
+                    tooltip: tr('Send an emoji', 'Send en emoji'),
+                    color: Colors.white,
+                    onPressed: () => showEmojiPicker(context, c),
+                    icon: const Icon(Icons.emoji_emotions),
+                  ),
+                ),
                 const Spacer(),
                 // Shrinks to fit rather than running into the buttons on the left.
                 const Flexible(

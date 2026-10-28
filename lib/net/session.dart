@@ -98,6 +98,7 @@ class HostSession extends ChangeNotifier {
         localSeat: 0,
         submit: _apply,
         requestHurry: () => _hurry(0),
+        requestEmote: (e) => _emote(0, e),
         canUndoRemote: () => _canUndo(0),
         requestUndo: () => _undo(0),
         trackerEnabled: tracker,
@@ -169,6 +170,22 @@ class HostSession extends ChangeNotifier {
   }
 
   final Map<int, DateTime> _lastHurry = {};
+  final Map<int, DateTime> _lastEmote = {};
+
+  /// Passes player [from]'s emoji to everyone (at most one a second each).
+  void _emote(int from, int emoji) {
+    final c = controller;
+    if (c == null || emoji < 0 || emoji >= emojis.length) return;
+    final now = DateTime.now();
+    final last = _lastEmote[from];
+    if (last != null && now.difference(last) < const Duration(milliseconds: 900)) return;
+    _lastEmote[from] = now;
+    final msg = Emoted(from, emoji);
+    for (final s in seats) {
+      if (s.peer != null) _send(s.peer!, msg);
+    }
+    c.onEmote(from, emoji);
+  }
 
   /// Tells whoever's turn it is to hurry up, on behalf of [from].
   void _hurry(int from) {
@@ -266,6 +283,9 @@ class HostSession extends ChangeNotifier {
       case HurryUp():
         final seat = seats.indexWhere((s) => s.peer == peer);
         if (seat > 0 && started) _hurry(seat);
+      case Emote(:final emoji):
+        final seat = seats.indexWhere((s) => s.peer == peer);
+        if (seat > 0 && started) _emote(seat, emoji);
       case UndoRequest():
         final seat = seats.indexWhere((s) => s.peer == peer);
         if (seat > 0 && started) {
@@ -483,6 +503,8 @@ class ClientSession extends ChangeNotifier {
         PhotoBook.instance.put(who, data);
       case Hurried(:final from, :final to):
         controller?.onHurried(from, to);
+      case Emoted(:final from, :final emoji):
+        controller?.onEmote(from, emoji);
       case ErrorMessage(message: final text):
         controller?.showError(text);
       case Refused(message: final text):
@@ -520,6 +542,7 @@ class ClientSession extends ChangeNotifier {
         localSeat: s.you,
         submit: _submit,
         requestHurry: () => link.send(const HurryUp().encode()).catchError((_) {}),
+        requestEmote: (e) => link.send(Emote(e).encode()).catchError((_) {}),
         canUndoRemote: () {
           final c = controller, me = seat;
           if (c == null || me == null || _log.isEmpty || stage != ClientStage.playing) return false;

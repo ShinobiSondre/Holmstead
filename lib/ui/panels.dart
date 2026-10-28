@@ -42,7 +42,7 @@ class PlayerAvatar extends StatelessWidget {
 
   /// A picture to show instead of the one known for [name].
   final Uint8List? photo;
-  const PlayerAvatar(this.name, this.color, {super.key, this.size = 34, this.photo});
+  const PlayerAvatar(this.name, this.color, {super.key, this.size = 42, this.photo});
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -126,7 +126,7 @@ class PlayerPanel extends StatelessWidget {
         boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 4, offset: Offset(0, 2))],
       ),
       child: Row(children: [
-        PlayerAvatar(pl.name, color, size: compact ? 26 : 34),
+        PlayerAvatar(pl.name, color, size: compact ? 38 : 48),
         SizedBox(width: compact ? 6 : 8),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [

@@ -137,7 +137,7 @@ class _HarborPickerState extends State<_HarborPicker> {
           for (final o in targets) ...[
             const SizedBox(height: 10),
             Row(children: [
-              PlayerAvatar(widget.c.nameOf(o), widget.c.colorOf(o), size: 26),
+              PlayerAvatar(widget.c.nameOf(o), widget.c.colorOf(o), size: 34),
               const SizedBox(width: 8),
               Text(widget.c.nameOf(o), style: const TextStyle(fontWeight: FontWeight.w800)),
             ]),
@@ -326,7 +326,7 @@ class _Improvements extends StatelessWidget {
               child: Row(children: [
                 const Icon(Icons.castle, size: 18, color: Palette.gold),
                 const SizedBox(width: 2),
-                PlayerAvatar(c.nameOf(holder), c.colorOf(holder), size: 20),
+                PlayerAvatar(c.nameOf(holder), c.colorOf(holder), size: 26),
               ]),
             ),
         ]),

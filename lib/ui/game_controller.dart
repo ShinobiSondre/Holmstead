@@ -139,6 +139,56 @@ class BoardEffect {
   bool done(DateTime now) => progress(now) >= 1;
 }
 
+/// The emojis players can send, by index (only the index crosses Bluetooth).
+const emojis = ['😀', '😂', '😎', '🥳', '😍', '🤔', '😱', '😢', '😡', '😴', '👍', '👏', '🙏', '🔥', '💩', '🤞'];
+
+/// Dice tumbling over the board after a roll.
+class DiceShow {
+  final int player, d1, d2;
+  final bool knights;
+  final DateTime start = DateTime.now();
+  DiceShow(this.player, this.d1, this.d2, {this.knights = false});
+
+  /// When the dice come to rest; cards fly after that.
+  static const landsAfter = Duration(milliseconds: 1150);
+  static const length = Duration(milliseconds: 2400);
+
+  double elapsedMs(DateTime now) => now.difference(start).inMicroseconds / 1000;
+  bool done(DateTime now) => now.difference(start) >= length;
+}
+
+/// One card flying to [player]: from a hex, from another player, or from
+/// the bank in the middle. [resource] is null for a card only its owner sees.
+class CardFlight {
+  final int player;
+  final Resource? resource;
+  final int? hex, fromPlayer;
+
+  /// Its place in a group of cards arriving together.
+  final int index, of;
+  final DateTime start;
+
+  CardFlight(this.player, this.resource, {this.hex, this.fromPlayer, required this.index, required this.of, Duration delay = Duration.zero})
+      : start = DateTime.now().add(delay + Duration(milliseconds: 80 * index));
+
+  static const length = Duration(milliseconds: 1100);
+  double progress(DateTime now) => now.difference(start).inMicroseconds / length.inMicroseconds;
+
+  /// Stays a little after landing for the "+N" pop.
+  bool done(DateTime now) => progress(now) >= 2.2;
+}
+
+/// An emoji floating up from a player's name.
+class EmoteShow {
+  final int player, emoji;
+  final DateTime start = DateTime.now();
+  EmoteShow(this.player, this.emoji);
+
+  static const length = Duration(milliseconds: 2600);
+  double progress(DateTime now) => now.difference(start).inMicroseconds / length.inMicroseconds;
+  bool done(DateTime now) => progress(now) >= 1;
+}
+
 /// What is on the board, to compare before and after a move.
 class _Snapshot {
   final List<int?> owner, roads, ships;
@@ -181,6 +231,9 @@ class GameController extends ChangeNotifier {
   /// Sends a "hurry up" to whoever's turn it is. Only on several phones.
   final VoidCallback? requestHurry;
 
+  /// On several phones: sends this phone's emoji (an index into [emojis]).
+  final void Function(int emoji)? requestEmote;
+
   /// On several phones: whether this phone's last move can be taken back,
   /// and asking the host to do it.
   final bool Function()? canUndoRemote;
@@ -208,6 +261,7 @@ class GameController extends ChangeNotifier {
         localSeat = null,
         submit = null,
         requestHurry = null,
+        requestEmote = null,
         canUndoRemote = null,
         requestUndo = null {
     _seenEvents = game.events.length;
@@ -220,6 +274,7 @@ class GameController extends ChangeNotifier {
     required int this.localSeat,
     required SubmitAction this.submit,
     this.requestHurry,
+    this.requestEmote,
     this.canUndoRemote,
     this.requestUndo,
     GameSettings settings = const GameSettings(),
@@ -345,12 +400,39 @@ class GameController extends ChangeNotifier {
     }
 
     int? robberHex;
+    // Cards wait for the dice to land before they fly.
+    var cardsAt = Duration.zero;
     for (final e in fresh) {
       switch (e) {
+        case DiceRolled(:final player, :final d1, :final d2):
+          diceShow = DiceShow(player, d1, d2, knights: game.isKnights);
+          cardsAt = DiceShow.landsAfter;
+        case Produced(:final gains, :final startingResources):
+          final roll = game.lastRoll;
+          final total = roll == null || startingResources ? null : roll.$1 + roll.$2;
+          for (final MapEntry(key: p, value: set) in gains.entries) {
+            _flyCards(p, set, cardsAt, sourceHex: (r) => _sourceHex(p, r, total));
+          }
+        case GoldTaken(:final player, :final cards):
+          _flyCards(player, cards, cardsAt);
+        case YearOfPlentyTaken(:final player, :final cards):
+          _flyCards(player, cards, cardsAt);
+        case MonopolyTaken(:final player, :final resource, :final takenFrom):
+          for (final MapEntry(key: from, value: n) in takenFrom.entries) {
+            if (n > 0) _flyCards(player, ResourceSet.single(resource, n), cardsAt, fromPlayer: from);
+          }
+        case PlayersTraded(:final from, :final to, :final fromGave, :final toGave):
+          _flyCards(to, fromGave, cardsAt, fromPlayer: from);
+          _flyCards(from, toGave, cardsAt, fromPlayer: to);
         case RobberMoved(:final hex, :final player):
           robberHex = hex;
           _effect(BoardEffect(EffectKind.robber, player: player, hex: hex, length: const Duration(milliseconds: 1300)));
-        case Stolen(:final thief, :final victim):
+        case final Stolen st:
+          final thief = st.thief, victim = st.victim;
+          // The card goes from the victim to the thief; only they see which it is.
+          final seen = isNetworked && st.visibleTo(localSeat!);
+          flights.add(CardFlight(thief, seen ? st.resource : null,
+              fromPlayer: victim, index: 0, of: 1, delay: cardsAt + const Duration(milliseconds: 700)));
           final hex = robberHex ?? (game.robberHex >= 0 ? game.robberHex : null);
           if (hex != null) {
             _effect(BoardEffect(EffectKind.steal,
@@ -375,6 +457,72 @@ class GameController extends ChangeNotifier {
           delay: const Duration(milliseconds: 300),
           length: const Duration(milliseconds: 1900)));
     }
+  }
+
+  // --- Dice, flying cards and emojis -----------------------------------------
+
+  /// The dice tumbling over the board after the latest roll.
+  DiceShow? diceShow;
+
+  /// Cards flying to the players who got them.
+  final List<CardFlight> flights = [];
+
+  /// Emojis players sent, floating up from their names.
+  final List<EmoteShow> emotes = [];
+
+  /// Where hex [id] is on screen, set by the board.
+  Offset? Function(int hex)? hexOnScreen;
+
+  void pruneFlights() {
+    final now = DateTime.now();
+    flights.removeWhere((f) => f.done(now));
+    emotes.removeWhere((e) => e.done(now));
+  }
+
+  void _flyCards(int player, ResourceSet cards, Duration after,
+      {int? Function(Resource r)? sourceHex, int? fromPlayer}) {
+    final list = [for (final r in Resource.values) for (var i = 0; i < cards[r]; i++) r];
+    for (var i = 0; i < list.length; i++) {
+      flights.add(CardFlight(player, list[i],
+          hex: sourceHex?.call(list[i]), fromPlayer: fromPlayer, index: i, of: list.length, delay: after));
+    }
+    if (flights.length > 60) flights.removeRange(0, flights.length - 60);
+  }
+
+  /// A hex next to [p]'s buildings that gives [r] (on [roll], if given).
+  int? _sourceHex(int p, Resource r, int? roll) {
+    int? fallback;
+    for (final h in game.board.hexes) {
+      final gives = h.terrain.resource == r ||
+          switch (h.terrain) {
+            Terrain.forest => r == Resource.paper,
+            Terrain.pasture => r == Resource.cloth,
+            Terrain.mountains => r == Resource.coin,
+            _ => false,
+          };
+      if (!gives || !h.vertices.any((v) => game.vertexOwner[v] == p)) continue;
+      if (roll == null || (h.number == roll && h.id != game.robberHex)) return h.id;
+      fallback ??= h.id;
+    }
+    return fallback;
+  }
+
+  /// Sends an emoji from the player using this phone.
+  void emote(int emoji) {
+    if (emoji < 0 || emoji >= emojis.length) return;
+    if (requestEmote != null) {
+      requestEmote!(emoji);
+    } else {
+      onEmote(viewer, emoji);
+    }
+  }
+
+  /// Player [from] sent an emoji.
+  void onEmote(int from, int emoji) {
+    if (from < 0 || from >= game.playerCount || emoji < 0 || emoji >= emojis.length) return;
+    emotes.add(EmoteShow(from, emoji));
+    if (emotes.length > 12) emotes.removeAt(0);
+    notifyListeners();
   }
 
   // --- Hurry up -------------------------------------------------------------

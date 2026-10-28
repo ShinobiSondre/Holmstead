@@ -504,7 +504,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
             photo: _photos[i],
             name: _names[i].text,
             color: Palette.playerChoices[_colors[i]],
-            size: 34,
+            size: 44,
             onChanged: (p) {
               setState(() => _photos[i] = p);
               _rememberPassAndPlay();
@@ -576,7 +576,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
             photo: _myPhoto,
             name: _myName.text,
             color: Palette.oceanBottom,
-            size: 44,
+            size: 64,
             onChanged: (p) {
               setState(() => _myPhoto = p);
               SavedGames.remember({'photo': p});

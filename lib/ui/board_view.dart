@@ -130,6 +130,12 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
       }
       _lastSize = size;
       final geo = _BoardGeometry(c.game.board, size, widget.fitInsets);
+      // Lets cards fly out of the hex that made them, zoomed in or not.
+      c.hexOnScreen = (hex) {
+        final box = this.context.findRenderObject() as RenderBox?;
+        if (box == null || !box.attached || !box.hasSize || hex < 0 || hex >= c.game.board.hexes.length) return null;
+        return box.localToGlobal(MatrixUtils.transformPoint(_zoom.value, geo.hexCenter(hex)));
+      };
       final targets = c.targets;
       if (_zoomedForPlacing && targets.vertices.isEmpty && targets.edges.isEmpty) {
         _zoomedForPlacing = false;
