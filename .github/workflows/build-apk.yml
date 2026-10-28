@@ -19,6 +19,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    env:
+      RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
     steps:
       - uses: actions/checkout@v4
 
@@ -55,7 +57,10 @@ jobs:
           fi
       - run: flutter pub get
       - run: flutter test
-      - run: flutter build apk --release
+      # The build number is the run number, so the app can tell which build is newer.
+      # Only the 64-bit ARM part is kept: that is every recent phone, and it
+      # makes the download a third of the size.
+      - run: flutter build apk --release --build-number=${{ github.run_number }} --target-platform android-arm64
 
       - name: Name the APK after the build
         run: cp build/app/outputs/flutter-apk/app-release.apk hexlands-build-${{ github.run_number }}.apk
@@ -68,6 +73,19 @@ jobs:
       - name: Publish as the latest release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: build-${{ github.run_number }}
+          name: Hexlands build ${{ github.run_number }}
+          body: ${{ github.event.head_commit.message || 'Built by hand from the Actions tab.' }}
+          files: hexlands-build-${{ github.run_number }}.apk
+          make_latest: true
+
+      # The app checks this public repo for updates, so the code itself can stay private.
+      - name: Publish for the in-app updater
+        if: env.RELEASES_TOKEN != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          repository: ShinobiSondre/Hexlands-releases
+          token: ${{ env.RELEASES_TOKEN }}
           tag_name: build-${{ github.run_number }}
           name: Hexlands build ${{ github.run_number }}
           body: ${{ github.event.head_commit.message || 'Built by hand from the Actions tab.' }}

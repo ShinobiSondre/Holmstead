@@ -48,3 +48,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // FileProvider, for handing downloaded updates to the installer.
+    implementation("androidx.core:core:1.13.1")
+}
