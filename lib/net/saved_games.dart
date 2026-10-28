@@ -186,23 +186,46 @@ class SavedGames {
 
   static const _choicesKey = 'last_choices';
 
-  /// What the player picked last time on the start screen and in the lobby,
-  /// so it's all filled in again next time.
-  static Future<Map<String, Object?>> choices() async {
-    final text = await _read(_choicesKey);
-    if (text == null) return {};
-    try {
-      return jsonDecode(text) as Map<String, Object?>;
-    } catch (_) {
-      return {};
-    }
+  /// The remembered choices, kept in memory once read (for this [store]).
+  static Map<String, Object?>? _choices;
+  static KeyValueStore? _choicesStore;
+
+  /// Reads and writes of the choices run one after another. Several screens
+  /// remember things at once (sound, language, name, picture); without this
+  /// two of them could each read the old choices and the second write would
+  /// throw away what the first one saved.
+  static Future<void> _queue = Future.value();
+
+  static Future<T> _oneAtATime<T>(Future<T> Function() job) {
+    final result = _queue.then((_) => job());
+    _queue = result.then((_) {}, onError: (_) {});
+    return result;
   }
 
-  /// Merges [values] into the remembered choices.
-  static Future<void> remember(Map<String, Object?> values) async {
-    final all = {...await choices(), ...values};
-    await _write(_choicesKey, jsonEncode(all));
+  static Future<Map<String, Object?>> _loadChoices() async {
+    final cached = _choices;
+    if (cached != null && identical(_choicesStore, store)) return cached;
+    final text = await _read(_choicesKey);
+    Map<String, Object?> parsed = {};
+    if (text != null) {
+      try {
+        parsed = Map<String, Object?>.from(jsonDecode(text) as Map);
+      } catch (_) {}
+    }
+    _choicesStore = store;
+    return _choices = parsed;
   }
+
+  /// What the player picked last time on the start screen and in the lobby,
+  /// so it's all filled in again next time.
+  static Future<Map<String, Object?>> choices() => _oneAtATime(() async => Map.of(await _loadChoices()));
+
+  /// Merges [values] into the remembered choices and saves them.
+  static Future<void> remember(Map<String, Object?> values) => _oneAtATime(() async {
+        final all = await _loadChoices();
+        all.addAll(values);
+        await _write(_choicesKey, jsonEncode(all));
+      });
 
   /// The name of the hosted game this phone last played in, to offer a rejoin.
   static Future<String?> lastJoined() => _read(_joinedKey);

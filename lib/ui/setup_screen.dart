@@ -21,6 +21,7 @@ import 'palette.dart';
 import 'panels.dart';
 import 'photos.dart';
 import 'i18n.dart';
+import 'updater.dart';
 
 class SetupScreen extends StatefulWidget {
   const SetupScreen({super.key});
@@ -29,7 +30,7 @@ class SetupScreen extends StatefulWidget {
   State<SetupScreen> createState() => _SetupScreenState();
 }
 
-class _SetupScreenState extends State<SetupScreen> {
+class _SetupScreenState extends State<SetupScreen> with RouteAware {
   int _count = 4;
   final _names = [for (var i = 1; i <= Rules.maxPlayers; i++) TextEditingController(text: tr('Player $i', 'Spiller $i'))];
   final _colors = [0, 1, 2, 3, 4, 5];
@@ -48,12 +49,53 @@ class _SetupScreenState extends State<SetupScreen> {
   /// The game this phone last joined on someone else's phone.
   String? _joinedGame;
 
+  /// Set once the remembered choices are filled in. Until then edits are
+  /// the defaults being replaced, and saving them would wipe what was saved.
+  bool _loaded = false;
+
   @override
   void initState() {
     super.initState();
     _loadChoices();
     _loadSaves();
+    // Names are saved as they are typed, so they survive closing the app.
+    _myName.addListener(_saveMyName);
+    for (final n in _names) {
+      n.addListener(_savePassAndPlay);
+    }
   }
+
+  String? _savedMyName;
+  void _saveMyName() {
+    if (!_loaded || _myName.text == _savedMyName) return;
+    _savedMyName = _myName.text;
+    SavedGames.remember({'me': _myName.text});
+  }
+
+  List<String>? _savedNames;
+  void _savePassAndPlay() {
+    if (!_loaded) return;
+    final now = [for (final n in _names) n.text];
+    if (listEquals(now, _savedNames)) return;
+    _savedNames = now;
+    _rememberPassAndPlay();
+  }
+
+  // The start screen tells the updater when it is showing, so updates are
+  // only looked for and offered here, never in the middle of a game.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route is PageRoute) updaterRouteObserver.subscribe(this, route);
+  }
+
+  @override
+  void didPush() => Updater.instance.setHomeVisible(true);
+  @override
+  void didPopNext() => Updater.instance.setHomeVisible(true);
+  @override
+  void didPushNext() => Updater.instance.setHomeVisible(false);
 
   /// Fills in everything as it was picked last time.
   Future<void> _loadChoices() async {
@@ -103,6 +145,9 @@ class _SetupScreenState extends State<SetupScreen> {
         } catch (_) {}
       }
     });
+    _savedMyName = _myName.text;
+    _savedNames = [for (final n in _names) n.text];
+    _loaded = true;
   }
 
   void _rememberPassAndPlay() => SavedGames.remember({
@@ -129,6 +174,8 @@ class _SetupScreenState extends State<SetupScreen> {
 
   @override
   void dispose() {
+    updaterRouteObserver.unsubscribe(this);
+    Updater.instance.setHomeVisible(false);
     for (final n in _names) {
       n.dispose();
     }
@@ -507,7 +554,10 @@ class _SetupScreenState extends State<SetupScreen> {
           title: Text(tr('Hide cards between turns', 'Skjul kortene mellom turene')),
           subtitle: Text(tr('Shows a "pass the device" screen', 'Viser en «gi telefonen videre»-skjerm')),
           value: _hideHands,
-          onChanged: (v) => setState(() => _hideHands = v),
+          onChanged: (v) {
+            setState(() => _hideHands = v);
+            SavedGames.remember({'hide': v});
+          },
         ),
       ]);
 

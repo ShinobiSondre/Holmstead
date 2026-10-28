@@ -102,6 +102,66 @@ typedef SubmitAction = String? Function(int player, GameAction action);
 ///
 /// On one device (pass and play) every seat is controlled here. On several
 /// phones [localSeat] is this phone's player, and actions go through [submit].
+enum EffectKind { build, robber, steal, points }
+
+/// One animation on the board.
+class BoardEffect {
+  final EffectKind kind;
+
+  /// Whose piece or points, or -1.
+  final int player;
+
+  /// Who was robbed, for [EffectKind.steal].
+  final int victim;
+
+  /// Where: a corner, a side or a hex. Points without a place rise from
+  /// the middle of the board.
+  final int? vertex, edge, hex;
+
+  /// Points won (or lost, below 0).
+  final int amount;
+  final DateTime start;
+  final Duration length;
+
+  BoardEffect(this.kind,
+      {this.player = -1,
+      this.victim = -1,
+      this.vertex,
+      this.edge,
+      this.hex,
+      this.amount = 0,
+      Duration delay = Duration.zero,
+      this.length = const Duration(milliseconds: 1000)})
+      : start = DateTime.now().add(delay);
+
+  /// How far along it is: below 0 before it starts, 1 or more once over.
+  double progress(DateTime now) => now.difference(start).inMicroseconds / length.inMicroseconds;
+  bool done(DateTime now) => progress(now) >= 1;
+}
+
+/// What is on the board, to compare before and after a move.
+class _Snapshot {
+  final List<int?> owner, roads, ships;
+  final List<Building?> building;
+
+  /// Knights as owner * 10 + level, by corner.
+  final Map<int, int> knights;
+  final Set<int> walls;
+  final List<int> points;
+
+  _Snapshot(Game g)
+      : owner = List.of(g.vertexOwner),
+        building = List.of(g.vertexBuilding),
+        roads = List.of(g.edgeOwner),
+        ships = List.of(g.shipOwner),
+        knights = {for (final e in g.ck?.knights.entries ?? const <MapEntry<int, KnightPiece>>[]) e.key: e.value.owner * 10 + e.value.level},
+        walls = Set.of(g.ck?.walls ?? const <int>{}),
+        points = [for (var p = 0; p < g.playerCount; p++) g.victoryPoints(p, includeHidden: false)];
+
+  bool sameBoard(_Snapshot o) =>
+      owner.length == o.owner.length && roads.length == o.roads.length && ships.length == o.ships.length;
+}
+
 class GameController extends ChangeNotifier {
   Game game;
   final List<Color> colors;
@@ -151,6 +211,7 @@ class GameController extends ChangeNotifier {
         canUndoRemote = null,
         requestUndo = null {
     _seenEvents = game.events.length;
+    _snap = _Snapshot(game);
   }
 
   GameController.networked({
@@ -167,6 +228,7 @@ class GameController extends ChangeNotifier {
         colors = [for (final p in players) p.color],
         hideHandsBetweenTurns = false {
     _seenEvents = game.events.length;
+    _snap = _Snapshot(game);
   }
 
   // --- Announcements --------------------------------------------------------
@@ -187,6 +249,10 @@ class GameController extends ChangeNotifier {
   /// Turns new game events into sounds and big announcements.
   void _announce() {
     final events = game.events;
+    final firstNew = _seenEvents;
+    final before = _snap;
+    _snap = _Snapshot(game);
+    if (firstNew < events.length) _animate(before, _snap, events.sublist(firstNew));
     for (; _seenEvents < events.length; _seenEvents++) {
       switch (events[_seenEvents]) {
         case DiceRolled():
@@ -224,6 +290,90 @@ class GameController extends ChangeNotifier {
         default:
           break;
       }
+    }
+  }
+
+  // --- Board animations ------------------------------------------------------
+
+  /// The board as it was after the last announced move, to spot what's new.
+  late _Snapshot _snap;
+
+  /// Animations playing on the board: pieces being built, the robber
+  /// landing, cards being stolen and points being won.
+  final List<BoardEffect> effects = [];
+
+  void _effect(BoardEffect e) {
+    effects.add(e);
+    if (effects.length > 24) effects.removeAt(0);
+  }
+
+  /// Drops animations that have finished.
+  void pruneEffects() {
+    final now = DateTime.now();
+    effects.removeWhere((e) => e.done(now));
+  }
+
+  void _animate(_Snapshot was, _Snapshot now, List<GameEvent> fresh) {
+    if (!was.sameBoard(now)) return;
+    // Where each player last built this move, so their points rise from it.
+    final builtAt = <int, int>{};
+    for (var v = 0; v < now.owner.length; v++) {
+      final o = now.owner[v];
+      if (o != null && (was.owner[v] != o || was.building[v] != now.building[v])) {
+        _effect(BoardEffect(EffectKind.build, player: o, vertex: v));
+        builtAt[o] = v;
+      }
+    }
+    for (var e = 0; e < now.roads.length; e++) {
+      final o = now.roads[e];
+      if (o != null && was.roads[e] != o) _effect(BoardEffect(EffectKind.build, player: o, edge: e));
+    }
+    for (var e = 0; e < now.ships.length; e++) {
+      final o = now.ships[e];
+      if (o != null && was.ships[e] != o) _effect(BoardEffect(EffectKind.build, player: o, edge: e));
+    }
+    for (final MapEntry(key: v, value: k) in now.knights.entries) {
+      if (was.knights[v] != k) {
+        _effect(BoardEffect(EffectKind.build, player: k ~/ 10, vertex: v));
+        builtAt[k ~/ 10] = v;
+      }
+    }
+    for (final v in now.walls.difference(was.walls)) {
+      final o = now.owner[v] ?? -1;
+      _effect(BoardEffect(EffectKind.build, player: o, vertex: v));
+      if (o >= 0) builtAt[o] = v;
+    }
+
+    int? robberHex;
+    for (final e in fresh) {
+      switch (e) {
+        case RobberMoved(:final hex, :final player):
+          robberHex = hex;
+          _effect(BoardEffect(EffectKind.robber, player: player, hex: hex, length: const Duration(milliseconds: 1300)));
+        case Stolen(:final thief, :final victim):
+          final hex = robberHex ?? (game.robberHex >= 0 ? game.robberHex : null);
+          if (hex != null) {
+            _effect(BoardEffect(EffectKind.steal,
+                player: thief,
+                victim: victim,
+                hex: hex,
+                delay: Duration(milliseconds: robberHex != null ? 500 : 0),
+                length: const Duration(milliseconds: 1400)));
+          }
+        default:
+          break;
+      }
+    }
+
+    for (var p = 0; p < now.points.length && p < was.points.length; p++) {
+      final gained = now.points[p] - was.points[p];
+      if (gained == 0) continue;
+      _effect(BoardEffect(EffectKind.points,
+          player: p,
+          vertex: builtAt[p],
+          amount: gained,
+          delay: const Duration(milliseconds: 300),
+          length: const Duration(milliseconds: 1900)));
     }
   }
 
@@ -365,6 +515,7 @@ class GameController extends ChangeNotifier {
       if (game.apply(p, a) == null) history.add((p, a));
     }
     _seenEvents = game.events.length;
+    _snap = _Snapshot(game);
     _startRollSeen = game.setupStep > 0 || game.turn > 0;
     notifyListeners();
   }
@@ -571,6 +722,7 @@ class GameController extends ChangeNotifier {
   /// Swaps in a rebuilt copy of the game, e.g. after resyncing with the host.
   void replaceGame(Game g) {
     game = g;
+    _snap = _Snapshot(g);
     // A rebuilt game replays every event; don't announce the old ones again.
     _seenEvents = g.events.length;
     _trackers.clear();

@@ -10,6 +10,8 @@ import 'game_controller.dart';
 import 'palette.dart';
 import 'pieces.dart';
 
+part 'board_effects.dart';
+
 /// The hex board. Fits itself to the available space, supports pinch zoom,
 /// and turns taps into placements on highlighted spots.
 class BoardView extends StatefulWidget {
@@ -33,6 +35,10 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
 
   /// Pinch zoom, and the zoom-in that comes before placing on a phone.
   final _zoom = TransformationController();
+  /// Ticks while animations play on the board.
+  late final AnimationController _fx =
+      AnimationController(vsync: this, duration: const Duration(seconds: 1))..addListener(_onFxTick);
+
   late final AnimationController _zoomAnim =
       AnimationController(vsync: this, duration: const Duration(milliseconds: 260));
   Animation<Matrix4>? _zoomTween;
@@ -56,8 +62,30 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
     });
   }
 
+  void _onFxTick() {
+    final c = widget.controller;
+    final now = DateTime.now();
+    if (c.effects.every((e) => e.done(now))) {
+      c.pruneEffects();
+      _fx.stop();
+    }
+  }
+
+  /// A quick shake of the board while the robber lands.
+  Offset _shake(double u) {
+    final now = DateTime.now();
+    for (final e in widget.controller.effects.reversed) {
+      if (e.kind != EffectKind.robber) continue;
+      final t = e.progress(now) / 0.3;
+      if (t < 0 || t >= 1) continue;
+      return Offset(sin(t * pi * 9) * (1 - t) * u * 0.07, cos(t * pi * 7) * (1 - t) * u * 0.03);
+    }
+    return Offset.zero;
+  }
+
   @override
   void dispose() {
+    _fx.dispose();
     _pulse.dispose();
     _zoomAnim.dispose();
     _zoom.dispose();
@@ -109,6 +137,11 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
           if (mounted) _animateZoom(Matrix4.identity());
         });
       }
+      if (c.effects.isNotEmpty && !_fx.isAnimating) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && !_fx.isAnimating) _fx.repeat();
+        });
+      }
       return InteractiveViewer(
         transformationController: _zoom,
         minScale: 1,
@@ -116,9 +149,18 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapUp: (d) => _onTap(geo, targets, d.localPosition, size),
-          child: CustomPaint(
-            size: size,
-            painter: _BoardPainter(c.game, c.colors, geo, targets, _pulse, c.actingKnight),
+          child: AnimatedBuilder(
+            animation: _fx,
+            builder: (context, child) => Transform.translate(offset: _shake(geo.scale), child: child),
+            child: Stack(children: [
+              CustomPaint(
+                size: size,
+                painter: _BoardPainter(c.game, c.colors, geo, targets, _pulse, c.actingKnight),
+              ),
+              IgnorePointer(
+                child: CustomPaint(size: size, painter: _EffectsPainter(c, geo, _fx)),
+              ),
+            ]),
           ),
         ),
       );

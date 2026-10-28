@@ -15,14 +15,24 @@ const updateRepo = 'ShinobiSondre/Hexlands-releases';
 
 enum UpdateStage { idle, downloading, needsPermission, ready, installing, failed }
 
-/// Checks GitHub for a newer build when the app starts and, on Android,
-/// downloads it and hands it to the installer. Without internet, or when
-/// anything goes wrong while checking, it quietly does nothing.
+/// Tells the updater when the start screen is the one showing.
+final updaterRouteObserver = RouteObserver<ModalRoute<void>>();
+
+/// Looks on GitHub for a newer build and, on Android, downloads it and hands
+/// it to the installer. It looks when the app starts, every time it comes
+/// back from the background, and every 10 minutes, but only while the start
+/// screen is showing, so a game is never interrupted. Without internet, or
+/// when anything goes wrong while checking, it quietly does nothing.
 class Updater extends ChangeNotifier with WidgetsBindingObserver {
   Updater._();
   static final instance = Updater._();
 
   static const _channel = MethodChannel('hexlands/update');
+  static const _every = Duration(minutes: 10);
+
+  /// GitHub allows 60 checks an hour without a login, so switching apps
+  /// back and forth quickly doesn't use them all up.
+  static const _minGap = Duration(seconds: 30);
 
   UpdateStage stage = UpdateStage.idle;
   int currentBuild = 0;
@@ -39,6 +49,13 @@ class Updater extends ChangeNotifier with WidgetsBindingObserver {
   String? _apkPath;
   bool _cancelled = false;
   bool _started = false;
+  bool _checking = false;
+  bool _homeVisible = false;
+
+  /// A build the player said "Later" to. It isn't offered again until the
+  /// app restarts, but a newer one is.
+  int _skipped = 0;
+  DateTime? _lastCheck;
 
   static bool get supported => !kIsWeb && Platform.isAndroid;
 
@@ -47,17 +64,40 @@ class Updater extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
-  /// Looks for an update once per app start.
-  Future<void> checkOnStart() async {
+  /// Starts watching for updates. Called once when the app starts.
+  Future<void> start() async {
     if (!supported || _started) return;
     _started = true;
     WidgetsBinding.instance.addObserver(this);
+    Timer.periodic(_every, (_) => check());
     try {
       currentBuild = await _channel.invokeMethod<int>('buildNumber') ?? 0;
+    } catch (_) {
+      return;
+    }
+    await check();
+  }
+
+  /// The start screen calls this as it shows and hides.
+  void setHomeVisible(bool visible) {
+    if (_homeVisible == visible) return;
+    _homeVisible = visible;
+    if (visible) check();
+  }
+
+  /// Looks for a newer build and fetches it. Does nothing in a game, while
+  /// an update is already under way, or if it looked a moment ago.
+  Future<void> check() async {
+    if (!_started || !_homeVisible || _checking || stage != UpdateStage.idle || currentBuild == 0) return;
+    final last = _lastCheck;
+    if (last != null && DateTime.now().difference(last) < _minGap) return;
+    _lastCheck = DateTime.now();
+    _checking = true;
+    try {
       final release = await _latestRelease();
       if (release == null) return;
       final (build, url, size, text) = release;
-      if (build <= currentBuild) return;
+      if (build <= currentBuild || build <= _skipped || !_homeVisible) return;
       newBuild = build;
       notes = text;
       totalBytes = size;
@@ -65,6 +105,8 @@ class Updater extends ChangeNotifier with WidgetsBindingObserver {
     } catch (_) {
       // No internet, GitHub down, or no release yet: just play.
       if (stage == UpdateStage.downloading) _fail(tr('The download stopped.', 'Nedlastingen stoppet.'));
+    } finally {
+      _checking = false;
     }
   }
 
@@ -186,9 +228,11 @@ class Updater extends ChangeNotifier with WidgetsBindingObserver {
     if (p != null) await _install(p);
   }
 
-  /// Stops and hides the update until the next start.
+  /// Stops and hides this update. It is offered again after a restart, or
+  /// sooner if an even newer build comes out.
   void later() {
     _cancelled = true;
+    if (stage != UpdateStage.failed) _skipped = newBuild;
     _set(UpdateStage.idle);
   }
 
@@ -201,6 +245,9 @@ class Updater extends ChangeNotifier with WidgetsBindingObserver {
     } else if (stage == UpdateStage.installing) {
       // Back from the installer without updating (they tapped Cancel).
       _set(UpdateStage.ready);
+    } else {
+      // Back from another app or the home screen: look again.
+      check();
     }
   }
 }

@@ -16,7 +16,7 @@ Future<void> main() async {
   } catch (_) {}
   runApp(const HexlandsApp());
   // Android only: look for a newer build and install it.
-  Updater.instance.checkOnStart();
+  Updater.instance.start();
 }
 
 class HexlandsApp extends StatelessWidget {
@@ -29,6 +29,7 @@ class HexlandsApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(useMaterial3: true, colorSchemeSeed: Palette.oceanBottom),
       home: const SetupScreen(),
+      navigatorObservers: [updaterRouteObserver],
       builder: (context, child) => UpdateOverlay(child: child ?? const SizedBox.shrink()),
     );
   }
