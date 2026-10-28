@@ -161,7 +161,7 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
             child: Stack(children: [
               CustomPaint(
                 size: size,
-                painter: _BoardPainter(c.game, c.colors, geo, targets, _pulse, c.actingKnight),
+                painter: _BoardPainter(c.game, c.colors, geo, targets, _pulse, c.actingKnight, c.diceShow),
               ),
               IgnorePointer(
                 child: CustomPaint(size: size, painter: _EffectsPainter(c, geo, _fx)),
@@ -265,7 +265,11 @@ class _BoardPainter extends CustomPainter {
   /// Knights & Barbarians: the knight picked to act, ringed.
   final int? selectedKnight;
 
-  _BoardPainter(this.game, this.colors, this.geo, this.targets, this.pulse, this.selectedKnight) : super(repaint: pulse);
+  /// The dice still rolling: the numbers they hit aren't marked until they land.
+  final DiceShow? dice;
+
+  _BoardPainter(this.game, this.colors, this.geo, this.targets, this.pulse, this.selectedKnight, this.dice)
+      : super(repaint: pulse);
 
   double get u => geo.scale;
 
@@ -294,7 +298,12 @@ class _BoardPainter extends CustomPainter {
       if (h.isLand) canvas.drawPath(geo.hexPath(h, 1.13), sand);
     }
 
-    final rolled = game.hasRolled ? game.lastRoll : null;
+    var rolled = game.hasRolled ? game.lastRoll : null;
+    final d = dice;
+    if (rolled != null && d != null && d.d1 == rolled.$1 && d.d2 == rolled.$2 &&
+        DateTime.now().difference(d.start) < DiceShow.landsAfter) {
+      rolled = null;
+    }
     final rolledTotal = rolled == null ? null : rolled.$1 + rolled.$2;
 
     for (final h in board.hexes) {
@@ -309,8 +318,12 @@ class _BoardPainter extends CustomPainter {
             ..style = PaintingStyle.stroke
             ..strokeWidth = u * 0.05);
       final center = geo.hexCenter(h.id);
-      PiecePainter.icon(canvas, GameIcons.terrain(h.terrain), center - Offset(0, u * 0.5), u * 0.42,
-          Palette.darker(color, 0.3).withValues(alpha: 0.7));
+      if (h.terrain == Terrain.pasture) {
+        PiecePainter.sheep(canvas, center - Offset(0, u * 0.5), u * 0.46, Palette.darker(color, 0.3).withValues(alpha: 0.75));
+      } else {
+        PiecePainter.icon(canvas, GameIcons.terrain(h.terrain), center - Offset(0, u * 0.5), u * 0.42,
+            Palette.darker(color, 0.3).withValues(alpha: 0.7));
+      }
 
       if (h.number != null) _drawToken(canvas, center + Offset(0, u * 0.08), h.number!);
       if (h.terrain == Terrain.lake) {
@@ -505,7 +518,11 @@ class _BoardPainter extends CustomPainter {
     if (port.resource == null) {
       PiecePainter.text(canvas, '3:1', c, TextStyle(fontSize: u * 0.2, fontWeight: FontWeight.w800, color: ink));
     } else {
-      PiecePainter.icon(canvas, GameIcons.resource(port.resource!), c - Offset(0, u * 0.08), u * 0.24, ink);
+      if (port.resource == Resource.sheep) {
+        PiecePainter.sheep(canvas, c - Offset(0, u * 0.08), u * 0.26, ink);
+      } else {
+        PiecePainter.icon(canvas, GameIcons.resource(port.resource!), c - Offset(0, u * 0.08), u * 0.24, ink);
+      }
       PiecePainter.text(canvas, '2:1', c + Offset(0, u * 0.13),
           TextStyle(fontSize: u * 0.14, fontWeight: FontWeight.w800, color: ink));
     }

@@ -1,4 +1,8 @@
+import 'dart:async';
+import 'dart:math';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../engine/actions.dart';
 import '../engine/game.dart';
@@ -11,6 +15,7 @@ import 'scenario_ui.dart';
 import 'palette.dart';
 import 'pieces.dart';
 import 'i18n.dart';
+import 'sounds.dart';
 
 /// The bottom bar: your cards on the left, actions and dice on the right.
 class HandBar extends StatelessWidget {
@@ -287,12 +292,17 @@ class _Actions extends StatelessWidget {
           onBlocked: () => c.explain(tr('Not your bonus build', 'Ikke din byggerunde'), tr("It's ${c.nameOf(p)}'s turn to build. Wait for yours.", "Det er ${c.nameOf(p)} sin tur til å bygge. Vent på din.")),
         )
       else if (g.phase == Phase.roll || !g.hasRolled && !g.isSetup && g.phase != Phase.main)
-        _BigButton(
-          label: tr('Roll', 'Kast'),
-          icon: Icons.casino,
-          color: Palette.accent,
-          onTap: rollPhase ? () => c.act(p, const RollDice()) : null,
-          onBlocked: c.explainRoll,
+        _RollNudge(
+          key: ValueKey('roll-${g.turn}-$p'),
+          active: rollPhase,
+          onNudge: () => c.showInfo(tr("It's your turn: roll the dice!", 'Det er din tur: kast terningene!')),
+          child: _BigButton(
+            label: tr('Roll', 'Kast'),
+            icon: Icons.casino,
+            color: Palette.accent,
+            onTap: rollPhase ? () => c.act(p, const RollDice()) : null,
+            onBlocked: c.explainRoll,
+          ),
         )
       else
         _BigButton(
@@ -407,6 +417,97 @@ class _ActionButton extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// Wraps the Roll button: if it's your turn and you haven't rolled after
+/// 5 seconds, it starts to wiggle and glow, the phone buzzes and a chime
+/// plays, and again every 15 seconds until you roll.
+class _RollNudge extends StatefulWidget {
+  final bool active;
+  final VoidCallback onNudge;
+  final Widget child;
+  const _RollNudge({super.key, required this.active, required this.onNudge, required this.child});
+
+  @override
+  State<_RollNudge> createState() => _RollNudgeState();
+}
+
+class _RollNudgeState extends State<_RollNudge> with SingleTickerProviderStateMixin {
+  static const _wait = Duration(seconds: 5), _again = Duration(seconds: 15);
+  late final AnimationController _shake = AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
+  Timer? _timer;
+  bool _nudging = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _arm();
+  }
+
+  @override
+  void didUpdateWidget(_RollNudge old) {
+    super.didUpdateWidget(old);
+    if (old.active != widget.active) _arm();
+  }
+
+  void _arm() {
+    _timer?.cancel();
+    _timer = null;
+    if (!widget.active) {
+      _nudging = false;
+      _shake.stop();
+      _shake.value = 0;
+      return;
+    }
+    _timer = Timer(_wait, _nudge);
+  }
+
+  void _nudge() {
+    if (!mounted || !widget.active) return;
+    setState(() => _nudging = true);
+    _shake.repeat();
+    Sounds.instance.play(Sfx.yourTurn);
+    HapticFeedback.heavyImpact().catchError((_) {});
+    widget.onNudge();
+    _timer = Timer(_again, _nudge);
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _shake.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_nudging) return widget.child;
+    return AnimatedBuilder(
+      animation: _shake,
+      child: widget.child,
+      builder: (context, child) {
+        final t = _shake.value;
+        // A quick wiggle at the start of each beat, then a soft pulse.
+        final wiggle = t < 0.35 ? sin(t / 0.35 * pi * 4) * 0.08 * (1 - t / 0.35) : 0.0;
+        final pulse = 1 + 0.07 * sin(t * pi * 2).abs();
+        return Transform.rotate(
+          angle: wiggle,
+          child: Transform.scale(
+            scale: pulse,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                boxShadow: [
+                  BoxShadow(color: Palette.gold.withValues(alpha: 0.5 + 0.4 * sin(t * pi * 2).abs()), blurRadius: 18, spreadRadius: 3),
+                ],
+              ),
+              child: child,
+            ),
+          ),
+        );
+      },
+    );
+  }
 }
 
 class _BigButton extends StatelessWidget {

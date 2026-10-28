@@ -271,7 +271,7 @@ class _FxLayerState extends State<FxLayer> with SingleTickerProviderStateMixin<F
       ),
       child: r == null
           ? const Icon(Icons.question_mark, color: Colors.white, size: 20)
-          : Icon(GameIcons.resource(r), color: Palette.onColor(fill), size: 20),
+          : Center(child: ResourceIcon(r, color: Palette.onColor(fill), size: 20)),
     );
   }
 

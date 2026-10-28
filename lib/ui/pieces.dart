@@ -154,6 +154,58 @@ class PiecePainter {
     tp.paint(canvas, center - Offset(tp.width / 2, tp.height / 2));
   }
 
+  /// A sheep seen from the side: a fluffy woolly body, a darker head with an
+  /// ear and an eye, and four legs. [size] matches an icon of that size.
+  static void sheep(Canvas canvas, Offset center, double size, Color color) {
+    final s = size;
+    final c = center + Offset(-0.03 * s, 0);
+    // Drawn solid into a layer and faded as a whole, so overlapping puffs
+    // don't show darker where they overlap.
+    final see = color.a;
+    final solid = color.withValues(alpha: 1);
+    if (see < 1) {
+      canvas.saveLayer(Rect.fromCenter(center: center, width: s * 1.6, height: s * 1.4), Paint()..color = Colors.black.withValues(alpha: see));
+    }
+    final wool = Paint()..color = solid;
+    final skin = Paint()..color = Palette.darker(solid, 0.45);
+
+    // Legs first, so the wool hangs over them.
+    for (final x in const [-0.24, -0.12, 0.06, 0.17]) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromLTWH(c.dx + x * s, c.dy + 0.1 * s, 0.065 * s, 0.27 * s), Radius.circular(0.03 * s)),
+        skin,
+      );
+    }
+    // Woolly body: a cloud of puffs around an oval.
+    canvas.drawOval(Rect.fromCenter(center: c, width: 0.62 * s, height: 0.4 * s), wool);
+    for (final (x, y, r) in const [
+      (-0.27, -0.02, 0.15),
+      (-0.16, -0.15, 0.15),
+      (0.0, -0.18, 0.15),
+      (0.15, -0.12, 0.14),
+      (0.2, 0.04, 0.13),
+      (0.07, 0.13, 0.14),
+      (-0.1, 0.13, 0.14),
+      (-0.25, 0.1, 0.13),
+    ]) {
+      canvas.drawCircle(c + Offset(x * s, y * s), r * s, wool);
+    }
+    // Head, ear and eye.
+    final head = c + Offset(0.35 * s, -0.04 * s);
+    canvas.save();
+    canvas.translate(head.dx, head.dy);
+    canvas.rotate(0.35);
+    canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: 0.2 * s, height: 0.29 * s), skin);
+    canvas.restore();
+    canvas.save();
+    canvas.translate(head.dx - 0.08 * s, head.dy - 0.1 * s);
+    canvas.rotate(-0.5);
+    canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: 0.15 * s, height: 0.07 * s), skin);
+    canvas.restore();
+    canvas.drawCircle(head + Offset(0.03 * s, -0.04 * s), 0.028 * s, wool);
+    if (see < 1) canvas.restore();
+  }
+
   static void text(Canvas canvas, String text, Offset center, TextStyle style) {
     final tp = TextPainter(text: TextSpan(text: text, style: style), textDirection: TextDirection.ltr)..layout();
     tp.paint(canvas, center - Offset(tp.width / 2, tp.height / 2));
@@ -250,4 +302,29 @@ class _PipPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_PipPainter old) => old.value != value || old.color != color;
+}
+
+/// A resource's picture as a widget: the sheep is drawn by hand, the rest
+/// are icons.
+class ResourceIcon extends StatelessWidget {
+  final Resource resource;
+  final double size;
+  final Color color;
+  const ResourceIcon(this.resource, {super.key, required this.size, required this.color});
+
+  @override
+  Widget build(BuildContext context) => resource == Resource.sheep
+      ? CustomPaint(size: Size.square(size), painter: _SheepPainter(color))
+      : Icon(GameIcons.resource(resource), size: size, color: color);
+}
+
+class _SheepPainter extends CustomPainter {
+  final Color color;
+  _SheepPainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) => PiecePainter.sheep(canvas, size.center(Offset.zero), size.width, color);
+
+  @override
+  bool shouldRepaint(_SheepPainter old) => old.color != color;
 }

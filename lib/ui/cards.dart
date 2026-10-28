@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../engine/types.dart';
 import 'palette.dart';
 import 'i18n.dart';
+import 'pieces.dart';
 
 /// A resource card like the ones in a player's hand.
 class ResourceCard extends StatelessWidget {
@@ -28,7 +29,7 @@ class ResourceCard extends StatelessWidget {
           border: Border.all(color: Colors.white, width: width * 0.06),
           boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 3, offset: Offset(0, 2))],
         ),
-        child: Icon(GameIcons.resource(resource), color: Palette.onColor(color), size: width * 0.55),
+        child: Center(child: ResourceIcon(resource, color: Palette.onColor(color), size: width * 0.55)),
       ),
     );
     return Tooltip(
@@ -134,7 +135,7 @@ class MiniResource extends StatelessWidget {
       width: size,
       height: size * 1.25,
       decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(size * 0.2)),
-      child: Icon(GameIcons.resource(resource), size: size * 0.75, color: Palette.onColor(color)),
+      child: Center(child: ResourceIcon(resource, size: size * 0.75, color: Palette.onColor(color))),
     );
   }
 }
