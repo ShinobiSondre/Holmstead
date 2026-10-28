@@ -1,0 +1,443 @@
+import 'package:flutter/material.dart';
+
+import '../engine/actions.dart';
+import '../engine/game.dart';
+import '../engine/types.dart';
+import 'cards.dart';
+import 'dialogs.dart';
+import 'game_controller.dart';
+import 'knights_ui.dart';
+import 'scenario_ui.dart';
+import 'palette.dart';
+import 'pieces.dart';
+import 'i18n.dart';
+
+/// The bottom bar: your cards on the left, actions and dice on the right.
+class HandBar extends StatelessWidget {
+  final GameController controller;
+  final bool stacked;
+  const HandBar({super.key, required this.controller, this.stacked = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final hand = _Hand(controller);
+    final actions = _Actions(controller);
+    return Container(
+      decoration: const BoxDecoration(
+        color: Palette.panel,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
+        boxShadow: [BoxShadow(color: Colors.black38, blurRadius: 8, offset: Offset(0, -2))],
+      ),
+      padding: const EdgeInsets.fromLTRB(10, 12, 10, 8),
+      child: SafeArea(
+        top: false,
+        child: stacked
+            ? Column(mainAxisSize: MainAxisSize.min, children: [hand, const SizedBox(height: 10), actions])
+            : Row(children: [Expanded(child: hand), const SizedBox(width: 10), actions]),
+      ),
+    );
+  }
+}
+
+class _Hand extends StatelessWidget {
+  final GameController c;
+  const _Hand(this.c);
+
+  @override
+  Widget build(BuildContext context) {
+    if (c.needsHandoff) {
+      return SizedBox(
+        height: 62,
+        child: Center(child: Text(tr('Cards hidden', 'Kortene er skjult'), style: TextStyle(color: Palette.inkSoft))),
+      );
+    }
+    final g = c.game;
+    final viewer = c.viewer;
+    final pl = g.players[viewer];
+    final cards = <Widget>[
+      for (final r in Resource.values)
+        if (pl.hand[r] > 0) ResourceCard(r, count: pl.hand[r]),
+    ];
+    final devCounts = <DevCard, (int, int)>{};
+    for (final d in pl.devCards) {
+      final (a, b) = devCounts[d] ?? (0, 0);
+      devCounts[d] = (a + 1, b);
+    }
+    for (final d in pl.newDevCards) {
+      final (a, b) = devCounts[d] ?? (0, 0);
+      devCounts[d] = (a, b + 1);
+    }
+    final devTiles = <Widget>[
+      for (final MapEntry(key: card, value: (playable, fresh)) in devCounts.entries)
+        DevCardTile(
+          icon: GameIcons.devCard(card),
+          label: tr("${devCardName(card)}: ${devCardHelp(card)}${fresh > 0 && playable == 0 ? ' (bought this turn)' : ''}", "${devCardName(card)}: ${devCardHelp(card)}${fresh > 0 && playable == 0 ? ' (kjøpt denne turen)' : ''}"),
+          count: playable + fresh,
+          isNew: playable == 0,
+          enabled: card == DevCard.victoryPoint || g.canPlayDevCard(viewer, card),
+          onTap: () => card == DevCard.victoryPoint ? c.explainDevCard(card) : playDevCard(context, c, card),
+          onBlocked: () => c.explainDevCard(card),
+        ),
+    ];
+
+    final ck = g.ck;
+    if (ck != null) {
+      final counts = <ProgressCard, int>{};
+      for (final card in ck.hands[viewer]) {
+        counts[card] = (counts[card] ?? 0) + 1;
+      }
+      for (final MapEntry(key: card, value: n) in counts.entries) {
+        devTiles.add(ProgressTile(
+          card: card,
+          count: n,
+          enabled: g.canPlayProgress(viewer, card),
+          onTap: () => playProgress(context, c, card),
+          onBlocked: () => c.explainProgress(card),
+        ));
+      }
+    }
+
+    return SizedBox(
+      height: 66,
+      child: Row(children: [
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.only(top: 6, right: 6),
+            child: Row(children: [
+              if (cards.isEmpty && devTiles.isEmpty)
+                Text(tr('No cards yet', 'Ingen kort ennå'), style: TextStyle(color: Palette.inkSoft)),
+              for (final w in cards) Padding(padding: const EdgeInsets.only(right: 8), child: w),
+              if (cards.isNotEmpty && devTiles.isNotEmpty) const SizedBox(width: 8),
+              for (final w in devTiles) Padding(padding: const EdgeInsets.only(right: 8), child: w),
+            ]),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+Future<void> playDevCard(BuildContext context, GameController c, DevCard card) async {
+  final p = c.game.currentPlayer;
+  switch (card) {
+    case DevCard.knight:
+      c.act(p, const PlayKnight());
+    case DevCard.roadBuilding:
+      c.act(p, const PlayRoadBuilding());
+    case DevCard.yearOfPlenty:
+      final picked = await pickResources(context, title: tr('Year of Plenty', 'Overflod'), subtitle: tr('Take 2 cards from the bank', 'Ta 2 kort fra banken'), count: 2);
+      if (picked != null) c.act(p, PlayYearOfPlenty(picked[0], picked[1]));
+    case DevCard.monopoly:
+      final picked = await pickResources(context, title: tr('Monopoly', 'Monopol'), subtitle: tr('Take every card of one type', 'Ta alle kort av én type'), count: 1);
+      if (picked != null) c.act(p, PlayMonopoly(picked[0]));
+    case DevCard.victoryPoint:
+      break;
+  }
+}
+
+/// Plays a progress card, asking for whatever the card needs first.
+Future<void> playProgress(BuildContext context, GameController c, ProgressCard card) async {
+  final g = c.game;
+  final p = g.currentPlayer;
+  switch (card) {
+    case ProgressCard.alchemist:
+      final dice = await pickDice(context);
+      if (dice != null) c.act(p, PlayProgress(card, targets: [dice.$1, dice.$2]));
+    case ProgressCard.engineer ||
+          ProgressCard.medicine ||
+          ProgressCard.smith ||
+          ProgressCard.intrigue ||
+          ProgressCard.inventor ||
+          ProgressCard.merchant ||
+          ProgressCard.bishop ||
+          ProgressCard.diplomat:
+      c.pickForProgress(card);
+    case ProgressCard.merchantFleet:
+      final r = await pickResources(context,
+          title: tr('Merchant Fleet', 'Handelsflåte'), subtitle: tr('Trade this kind of card 2:1 with the bank this turn', 'Bytt denne korttypen 2:1 med banken denne turen'), count: 1, types: Resource.values);
+      if (r != null) c.act(p, PlayProgress(card, resources: r));
+    case ProgressCard.resourceMonopoly:
+      final r = await pickResources(context, title: tr('Resource Monopoly', 'Råvaremonopol'), subtitle: tr('Everyone gives you 2 of this', 'Alle gir deg 2 av denne'), count: 1);
+      if (r != null) c.act(p, PlayProgress(card, resources: r));
+    case ProgressCard.tradeMonopoly:
+      final r = await pickResources(context,
+          title: tr('Trade Monopoly', 'Handelsmonopol'), subtitle: tr('Everyone gives you 1 of this', 'Alle gir deg 1 av denne'), count: 1, types: Resource.commodities);
+      if (r != null) c.act(p, PlayProgress(card, resources: r));
+    case ProgressCard.commercialHarbor:
+      final offers = await pickHarborOffers(context, c);
+      if (offers != null && offers.isNotEmpty) {
+        c.act(p, PlayProgress(card, targets: offers.keys.toList(), resources: offers.values.toList()));
+      }
+    case ProgressCard.masterMerchant:
+      final picked = await pickMasterMerchant(context, c);
+      if (picked != null) c.act(p, PlayProgress(card, targets: [picked.$1], resources: picked.$2));
+    case ProgressCard.spy:
+      final picked = await pickSpy(context, c);
+      if (picked != null) c.act(p, PlayProgress(card, targets: [picked.$1, picked.$2.index]));
+    case ProgressCard.deserter:
+      final victim = await pickPlayer(context, c,
+          title: tr('Deserter', 'Desertør'),
+          subtitle: tr('Who loses a knight to you?', 'Hvem mister en ridder til deg?'),
+          players: {for (final k in g.ck!.knights.values) if (k.owner != p) k.owner}.toList()..sort());
+      if (victim != null) c.act(p, PlayProgress(card, targets: [victim]));
+    default:
+      c.act(p, PlayProgress(card));
+  }
+}
+
+class _Actions extends StatelessWidget {
+  final GameController c;
+  const _Actions(this.c);
+
+  @override
+  Widget build(BuildContext context) {
+    final g = c.game;
+    final p = g.currentPlayer;
+    final color = c.colorOf(p);
+    final pl = g.players[p];
+    final myTurn = c.myTurn;
+    final inMain = myTurn && g.phase == Phase.main;
+    // 5-6 players: building (but not trading) between turns.
+    final bonus = myTurn && g.phase == Phase.specialBuild;
+    final canBuildNow = inMain || bonus;
+
+    Widget build(BuildMode mode, PieceKind kind, int left) => _ActionButton(
+          tooltip: tr('${kind.name[0].toUpperCase()}${kind.name.substring(1)}: ${_costText(Costs.of(kind))}', "${const {PieceKind.road: 'Vei', PieceKind.settlement: 'Hus', PieceKind.city: 'By'}[kind] ?? kind.name}: ${_costText(Costs.of(kind))}"),
+          selected: c.mode == mode,
+          enabled: canBuildNow && c.canBuild(kind),
+          onTap: () => c.setMode(mode),
+          onBlocked: () => c.explainBuild(kind),
+          badge: left,
+          child: PieceIcon(kind, color, size: 26),
+        );
+
+    final rollPhase = myTurn && g.phase == Phase.roll;
+
+    return Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+      _ActionButton(
+        tooltip: tr('Trade', 'Bytt'),
+        enabled: inMain && g.tradeOffer == null && pl.hand.isNotEmpty,
+        onTap: () => showTradeDialog(context, c),
+        onBlocked: c.explainTrade,
+        child: const Icon(Icons.swap_horiz, size: 26, color: Palette.ink),
+      ),
+      build(BuildMode.road, PieceKind.road, pl.roadsLeft),
+      build(BuildMode.settlement, PieceKind.settlement, pl.settlementsLeft),
+      build(BuildMode.city, PieceKind.city, pl.citiesLeft),
+      if (g.isSeafarers) ...[
+        _ActionButton(
+          tooltip: tr('Ship: ${_costText(Costs.ship)}', 'Skip: ${_costText(Costs.ship)}'),
+          selected: c.mode == BuildMode.ship,
+          // Also a free choice when placing a starting piece or with Road Building.
+          enabled: canBuildNow
+              ? c.canBuild(PieceKind.ship)
+              : myTurn &&
+                  (g.phase == Phase.setupRoad || g.phase == Phase.roadBuilding) &&
+                  pl.shipsLeft > 0 &&
+                  g.legalShipSpots(p).isNotEmpty,
+          onTap: () => c.setMode(BuildMode.ship),
+          onBlocked: () => myTurn && (g.phase == Phase.setupRoad || g.phase == Phase.roadBuilding)
+              ? c.explain(tr("Can't place a ship", "Kan ikke sette ut et skip"), tr('There is no free sea edge to put one on here.', 'Det er ingen ledig havkant å sette et skip på her.'))
+              : c.explainBuild(PieceKind.ship),
+          badge: pl.shipsLeft,
+          child: PieceIcon(PieceKind.ship, color, size: 26),
+        ),
+        _ActionButton(
+          tooltip: tr('Move a ship (once per turn)', 'Flytt et skip (én gang per tur)'),
+          selected: c.mode == BuildMode.moveShip,
+          enabled: inMain && g.canMoveShip(p),
+          onTap: () => c.setMode(BuildMode.moveShip),
+          onBlocked: c.explainMoveShip,
+          child: const Icon(GameIcons.moveShip, size: 24, color: Palette.oceanBottom),
+        ),
+      ],
+      if (g.isKnights) ..._knightButtons(context, canBuildNow, inMain, color),
+      if (g.isFishermen)
+        _ActionButton(
+          tooltip: tr("Fish: ${g.fishCount(c.viewer)}${g.bootHolder == c.viewer ? ' (you have the old boot)' : ''}", "Fisk: ${g.fishCount(c.viewer)}${g.bootHolder == c.viewer ? ' (du har den gamle støvelen)' : ''}"),
+          enabled: true,
+          onTap: () => showFishDialog(context, c),
+          badge: g.fishCount(c.viewer),
+          child: Icon(g.bootHolder == c.viewer ? Icons.hiking : Icons.phishing, size: 24, color: Palette.oceanBottom),
+        ),
+      if (!g.isKnights)
+      _ActionButton(
+        tooltip: tr('Development card: ${_costText(Costs.devCard)}', 'Utviklingskort: ${_costText(Costs.devCard)}'),
+        enabled: canBuildNow && g.canBuyDevCard(p),
+        onTap: () => c.act(p, const BuyDevCard()),
+        onBlocked: c.explainDevCardBuy,
+        badge: g.devDeck.length,
+        child: const Icon(GameIcons.dev, size: 24, color: Palette.devCard),
+      ),
+      _ActionButton(
+        tooltip: tr('Undo your last build or bank trade', 'Angre siste bygg eller bytte med banken'),
+        enabled: c.canUndo,
+        onTap: c.undo,
+        onBlocked: c.explainUndo,
+        child: const Icon(Icons.undo, size: 24, color: Palette.ink),
+      ),
+      const SizedBox(width: 4),
+      if (g.phase == Phase.specialBuild)
+        _BigButton(
+          label: tr('Done', 'Ferdig'),
+          icon: Icons.check,
+          color: const Color(0xFF3F51B5),
+          onTap: bonus ? () => c.act(p, const EndTurn()) : null,
+          onBlocked: () => c.explain(tr('Not your bonus build', 'Ikke din byggerunde'), tr("It's ${c.nameOf(p)}'s turn to build. Wait for yours.", "Det er ${c.nameOf(p)} sin tur til å bygge. Vent på din.")),
+        )
+      else if (g.phase == Phase.roll || !g.hasRolled && !g.isSetup && g.phase != Phase.main)
+        _BigButton(
+          label: tr('Roll', 'Kast'),
+          icon: Icons.casino,
+          color: Palette.accent,
+          onTap: rollPhase ? () => c.act(p, const RollDice()) : null,
+          onBlocked: c.explainRoll,
+        )
+      else
+        _BigButton(
+          label: tr('End turn', 'Avslutt tur'),
+          icon: Icons.skip_next,
+          color: const Color(0xFF3F51B5),
+          onTap: inMain ? () => c.act(p, const EndTurn()) : null,
+          onBlocked: c.explainEndTurn,
+        ),
+    ]);
+  }
+
+  List<Widget> _knightButtons(BuildContext context, bool canBuildNow, bool inMain, Color color) {
+    final g = c.game;
+    final p = g.currentPlayer;
+    final hand = g.players[p].hand;
+    Widget knightMode(BuildMode mode, String tip, bool enabled, Widget child, VoidCallback blocked, {int? badge}) =>
+        _ActionButton(
+          tooltip: tip,
+          selected: c.mode == mode,
+          enabled: enabled,
+          onTap: () => c.setMode(mode),
+          onBlocked: blocked,
+          badge: badge,
+          child: child,
+        );
+    final free = Rules.knightsPerLevel - g.knightCount(p, 1);
+    return [
+      knightMode(BuildMode.knight, tr('Knight: ${_costText(Costs.knight)}', 'Ridder: ${_costText(Costs.knight)}'), canBuildNow && c.canBuild(PieceKind.knight),
+          PieceIcon(PieceKind.knight, color, size: 26), () => c.explainBuild(PieceKind.knight),
+          badge: free),
+      knightMode(
+          BuildMode.activateKnight,
+          tr('Activate a knight: 1 grain', 'Aktiver en ridder: 1 strå'),
+          canBuildNow && hand.covers(Costs.activateKnight) && g.activatableKnights(p).isNotEmpty,
+          const Icon(Icons.flash_on, size: 24, color: Palette.gold),
+          () => c.explainKnight(BuildMode.activateKnight)),
+      knightMode(
+          BuildMode.promoteKnight,
+          tr('Promote a knight: ${_costText(Costs.promoteKnight)}', 'Forfrem en ridder: ${_costText(Costs.promoteKnight)}'),
+          canBuildNow && hand.covers(Costs.promoteKnight) && g.promotableKnights(p).isNotEmpty,
+          const Icon(Icons.keyboard_double_arrow_up, size: 24, color: Palette.ink),
+          () => c.explainKnight(BuildMode.promoteKnight)),
+      knightMode(BuildMode.knightAction, tr('Move a knight, chase off a knight or chase the robber', 'Flytt en ridder, jag bort en ridder eller jag røveren'),
+          inMain && g.actingKnights(p).isNotEmpty, const Icon(Icons.open_with, size: 24, color: Palette.ink),
+          () => c.explainKnight(BuildMode.knightAction)),
+      knightMode(BuildMode.wall, tr('City wall: ${_costText(Costs.cityWall)} (keeps 2 more cards on a 7)', 'Bymur: ${_costText(Costs.cityWall)} (behold 2 kort til når noen kaster 7)'),
+          canBuildNow && c.canBuild(PieceKind.cityWall), PieceIcon(PieceKind.cityWall, color, size: 26),
+          () => c.explainBuild(PieceKind.cityWall),
+          badge: Rules.maxCityWalls - g.wallCount(p)),
+      _ActionButton(
+        tooltip: tr('City improvements', 'Byforbedringer'),
+        enabled: true,
+        onTap: () => showImprovements(context, c),
+        child: const Icon(GameIcons.improve, size: 24, color: Palette.ink),
+      ),
+    ];
+  }
+
+  static String _costText(ResourceSet s) => s.entries.map((e) => '${e.value} ${resourceName(e.key)}').join(', ');
+}
+
+class _ActionButton extends StatelessWidget {
+  final Widget child;
+  final String tooltip;
+  final bool enabled;
+  final bool selected;
+  final int? badge;
+  final VoidCallback onTap;
+
+  /// Tapped while greyed out: explains why it can't be used.
+  final VoidCallback? onBlocked;
+  const _ActionButton({
+    required this.child,
+    required this.tooltip,
+    required this.enabled,
+    required this.onTap,
+    this.onBlocked,
+    this.selected = false,
+    this.badge,
+  });
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: tooltip,
+        child: Opacity(
+          opacity: enabled ? 1 : 0.4,
+          child: Material(
+            color: selected ? const Color(0xFFFFE9A8) : Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+              side: BorderSide(color: selected ? Palette.gold : Palette.panelBorder, width: selected ? 2.5 : 1),
+            ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: enabled ? onTap : onBlocked,
+              child: SizedBox(
+                width: 46,
+                height: 46,
+                child: Stack(children: [
+                  Center(child: child),
+                  if (badge != null)
+                    Positioned(
+                      right: 3,
+                      bottom: 2,
+                      child: Text('$badge',
+                          style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Palette.inkSoft)),
+                    ),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+class _BigButton extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final Color color;
+  final VoidCallback? onTap;
+
+  /// Tapped while greyed out: explains why it can't be used.
+  final VoidCallback? onBlocked;
+  const _BigButton({required this.label, required this.icon, required this.color, this.onTap, this.onBlocked});
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    return SizedBox(
+      height: 46,
+      child: Opacity(
+        opacity: enabled ? 1 : 0.45,
+        child: FilledButton.icon(
+          style: FilledButton.styleFrom(
+            backgroundColor: color,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+          ),
+          // Still tappable when not available, to say why.
+          onPressed: onTap ?? onBlocked,
+          icon: Icon(icon),
+          label: Text(label, style: const TextStyle(fontWeight: FontWeight.w800)),
+        ),
+      ),
+    );
+  }
+}

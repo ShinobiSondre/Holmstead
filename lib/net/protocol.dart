@@ -1,0 +1,384 @@
+import 'dart:convert';
+
+import '../engine/actions.dart';
+import '../engine/game.dart';
+import '../engine/settings.dart';
+import '../engine/types.dart';
+
+/// Bumped whenever the messages change, so old and new app versions refuse
+/// to play together instead of drifting out of sync.
+const protocolVersion = 9;
+
+/// How the phones keep one game in sync.
+///
+/// The host runs the real game. Every phone starts from the same seed, so the
+/// board, the deck and every dice roll come out identical as long as each
+/// phone applies the same actions in the same order. Clients send the actions
+/// they want to take; the host checks them, and broadcasts the accepted ones
+/// with a digest of the resulting state so a client notices if it ever differs.
+sealed class Message {
+  const Message();
+
+  Map<String, Object?> toJson();
+
+  String encode() => jsonEncode(toJson());
+
+  static Message decode(String text) {
+    final j = jsonDecode(text) as Map<String, Object?>;
+    return switch (j['t']) {
+      'hello' => Hello(j['name'] as String, j['token'] as String, j['v'] as int, j['ph'] as String?),
+      'photo' => PlayerPhoto(j['name'] as String, j['ph'] as String?),
+      'want' => WantAction(actionFromJson(j['a'] as Map<String, Object?>)),
+      'resync' => const ResyncRequest(),
+      'color' => PickColor(j['c'] as int),
+      'hurry' => const HurryUp(),
+      'undo' => const UndoRequest(),
+      'lobby' => Lobby(
+          [for (final n in j['names'] as List) n as String],
+          j['you'] as int,
+          colors: [for (final c in j['colors'] as List) c as int],
+          settings: GameSettings.fromJson(j['set'] as Map<String, Object?>),
+        ),
+      'hurried' => Hurried(j['from'] as int, j['to'] as int),
+      'start' => StartGame(
+          seed: j['seed'] as int,
+          settings: GameSettings.fromJson(j['set'] as Map<String, Object?>),
+          names: [for (final n in j['names'] as List) n as String],
+          colors: [for (final c in j['colors'] as List) c as int],
+          you: j['you'] as int,
+          tracker: j['tracker'] as bool,
+          log: [for (final e in j['log'] as List) LoggedAction.fromJson(e as List)],
+        ),
+      'did' => Applied(j['n'] as int, LoggedAction.fromJson(j['a'] as List), j['h'] as String),
+      'err' => ErrorMessage(j['m'] as String),
+      'refuse' => Refused(j['m'] as String),
+      'bye' => HostLeft(paused: j['p'] as bool? ?? false),
+      final t => throw FormatException('Unknown message type $t'),
+    };
+  }
+}
+
+// --- Client to host -----------------------------------------------------------
+
+/// First message after connecting. [token] identifies the phone so it gets its
+/// old seat back after a dropped connection.
+class Hello extends Message {
+  final String name, token;
+  final int version;
+
+  /// The player's picture: a tiny JPEG as base64, or null.
+  final String? photo;
+  const Hello(this.name, this.token, [this.version = protocolVersion, this.photo]);
+  @override
+  Map<String, Object?> toJson() =>
+      {'t': 'hello', 'name': name, 'token': token, 'v': version, if (photo != null) 'ph': photo};
+}
+
+/// A player's picture, sent once to each phone. Both ways: the host passes
+/// on every player's picture to everyone.
+class PlayerPhoto extends Message {
+  final String name;
+  final String? photo;
+  const PlayerPhoto(this.name, this.photo);
+  @override
+  Map<String, Object?> toJson() => {'t': 'photo', 'name': name, 'ph': photo};
+}
+
+class WantAction extends Message {
+  final GameAction action;
+  const WantAction(this.action);
+  @override
+  Map<String, Object?> toJson() => {'t': 'want', 'a': actionToJson(action)};
+}
+
+/// Picks this phone's color in the lobby. The host ignores colors already taken.
+class PickColor extends Message {
+  final int color;
+  const PickColor(this.color);
+  @override
+  Map<String, Object?> toJson() => {'t': 'color', 'c': color};
+}
+
+/// Asks the host to take back this phone's last move.
+class UndoRequest extends Message {
+  const UndoRequest();
+  @override
+  Map<String, Object?> toJson() => {'t': 'undo'};
+}
+
+/// Nudges whoever's turn it is to hurry up.
+class HurryUp extends Message {
+  const HurryUp();
+  @override
+  Map<String, Object?> toJson() => {'t': 'hurry'};
+}
+
+/// Asks the host to resend the whole game, after a gap or a digest mismatch.
+class ResyncRequest extends Message {
+  const ResyncRequest();
+  @override
+  Map<String, Object?> toJson() => {'t': 'resync'};
+}
+
+// --- Host to client -----------------------------------------------------------
+
+/// Who is in the lobby before the game starts, their colors (indexes into
+/// the color choices) and the game settings the host picked.
+class Lobby extends Message {
+  final List<String> names;
+  final int you;
+  final List<int> colors;
+  final GameSettings settings;
+  const Lobby(this.names, this.you, {required this.colors, this.settings = const GameSettings()});
+  @override
+  Map<String, Object?> toJson() =>
+      {'t': 'lobby', 'names': names, 'you': you, 'colors': colors, 'set': settings.toJson()};
+}
+
+/// Player [from] told player [to] to hurry up.
+class Hurried extends Message {
+  final int from, to;
+  const Hurried(this.from, this.to);
+  @override
+  Map<String, Object?> toJson() => {'t': 'hurried', 'from': from, 'to': to};
+}
+
+/// Everything a client needs to rebuild the game: sent when the game starts,
+/// on reconnect and on resync.
+class StartGame extends Message {
+  final int seed;
+  final GameSettings settings;
+  final List<String> names;
+  final List<int> colors;
+  final int you;
+  final bool tracker;
+  final List<LoggedAction> log;
+  const StartGame({
+    required this.seed,
+    this.settings = const GameSettings(),
+    required this.names,
+    required this.colors,
+    required this.you,
+    required this.tracker,
+    required this.log,
+  });
+  @override
+  Map<String, Object?> toJson() => {
+        't': 'start',
+        'seed': seed,
+        'set': settings.toJson(),
+        'names': names,
+        'colors': colors,
+        'you': you,
+        'tracker': tracker,
+        'log': [for (final e in log) e.toJson()],
+      };
+}
+
+/// Action number [index] in the game was accepted. [digest] is the host's
+/// state digest after applying it.
+class Applied extends Message {
+  final int index;
+  final LoggedAction entry;
+  final String digest;
+  const Applied(this.index, this.entry, this.digest);
+  @override
+  Map<String, Object?> toJson() => {'t': 'did', 'n': index, 'a': entry.toJson(), 'h': digest};
+}
+
+/// The host rejected an action this client asked for.
+class ErrorMessage extends Message {
+  final String message;
+  const ErrorMessage(this.message);
+  @override
+  Map<String, Object?> toJson() => {'t': 'err', 'm': message};
+}
+
+/// The host won't let this phone in (game full, already started, wrong version).
+class Refused extends Message {
+  final String message;
+  const Refused(this.message);
+  @override
+  Map<String, Object?> toJson() => {'t': 'refuse', 'm': message};
+}
+
+/// The host stopped. If [paused], the game is saved on the host and phones
+/// should wait for it to come back.
+class HostLeft extends Message {
+  final bool paused;
+  const HostLeft({this.paused = false});
+  @override
+  Map<String, Object?> toJson() => {'t': 'bye', 'p': paused};
+}
+
+// --- Actions ------------------------------------------------------------------
+
+class LoggedAction {
+  final int player;
+  final GameAction action;
+  const LoggedAction(this.player, this.action);
+
+  List<Object?> toJson() => [player, actionToJson(action)];
+
+  factory LoggedAction.fromJson(List j) => LoggedAction(j[0] as int, actionFromJson(j[1] as Map<String, Object?>));
+}
+
+List<int> _set(ResourceSet s) => s.toList();
+ResourceSet _readSet(Object? j) => ResourceSet([for (final v in j as List) v as int]);
+Resource _res(Object? j) => Resource.values[j as int];
+
+Map<String, Object?> actionToJson(GameAction a) => switch (a) {
+      RollDice() => {'k': 'roll'},
+      PlaceSettlement(:final vertex) => {'k': 'settle', 'v': vertex},
+      PlaceRoad(:final edge) => {'k': 'road', 'e': edge},
+      PlaceCity(:final vertex) => {'k': 'city', 'v': vertex},
+      PlaceShip(:final edge) => {'k': 'ship', 'e': edge},
+      MoveShip(:final from, :final to) => {'k': 'sail', 'f': from, 'e': to},
+      PickGold(:final cards) => {'k': 'gold', 'c': _set(cards)},
+      BuyDevCard() => {'k': 'buy'},
+      PlayKnight() => {'k': 'knight'},
+      PlayRoadBuilding() => {'k': 'roads'},
+      PlayYearOfPlenty(:final first, :final second) => {'k': 'plenty', 'r': [first.index, second.index]},
+      PlayMonopoly(:final resource) => {'k': 'mono', 'r': resource.index},
+      DiscardCards(:final cards) => {'k': 'discard', 'c': _set(cards)},
+      MoveRobber(:final hex) => {'k': 'robber', 'h': hex},
+      StealFrom(:final victim) => {'k': 'steal', 'p': victim},
+      BankTrade(:final give, :final get) => {'k': 'bank', 'g': _set(give), 'w': _set(get)},
+      ProposeTrade(:final give, :final want) => {'k': 'offer', 'g': _set(give), 'w': _set(want)},
+      RespondToTrade(:final accept) => {'k': 'answer', 'y': accept},
+      ConfirmTrade(:final partner) => {'k': 'deal', 'p': partner},
+      CancelTrade() => {'k': 'cancel'},
+      EndTurn() => {'k': 'end'},
+      BuildKnight(:final vertex) => {'k': 'knight+', 'v': vertex},
+      ActivateKnight(:final vertex) => {'k': 'knight!', 'v': vertex},
+      PromoteKnight(:final vertex) => {'k': 'knight^', 'v': vertex},
+      MoveKnight(:final from, :final to) => {'k': 'knight>', 'f': from, 'v': to},
+      ChaseRobber(:final knight) => {'k': 'chase', 'v': knight},
+      RetreatKnight(:final vertex) => {'k': 'retreat', 'v': vertex},
+      BuildCityWall(:final vertex) => {'k': 'wall', 'v': vertex},
+      ImproveCity(:final track) => {'k': 'improve', 't': track.index},
+      PlayProgress(:final card, :final targets, :final resources) => {
+          'k': 'progress',
+          'c': card.index,
+          'n': targets,
+          'r': [for (final r in resources) r.index],
+        },
+      DiscardProgress(:final card) => {'k': 'unprogress', 'c': card.index},
+      PickProgressDeck(:final track) => {'k': 'deck', 't': track.index},
+      GiveCards(:final cards) => {'k': 'give', 'c': _set(cards)},
+      PillageCity(:final vertex) => {'k': 'pillage', 'v': vertex},
+      PickKnight(:final vertex) => {'k': 'pick', 'v': vertex},
+      SpendFish(:final use, :final target, :final resource) => {
+          'k': 'fish',
+          'u': use.index,
+          'p': target,
+          'r': resource?.index,
+        },
+      PassBoot(:final to) => {'k': 'boot', 'p': to},
+    };
+
+GameAction actionFromJson(Map<String, Object?> j) => switch (j['k']) {
+      'roll' => const RollDice(),
+      'settle' => PlaceSettlement(j['v'] as int),
+      'road' => PlaceRoad(j['e'] as int),
+      'city' => PlaceCity(j['v'] as int),
+      'ship' => PlaceShip(j['e'] as int),
+      'sail' => MoveShip(j['f'] as int, j['e'] as int),
+      'gold' => PickGold(_readSet(j['c'])),
+      'buy' => const BuyDevCard(),
+      'knight' => const PlayKnight(),
+      'roads' => const PlayRoadBuilding(),
+      'plenty' => PlayYearOfPlenty(_res((j['r'] as List)[0]), _res((j['r'] as List)[1])),
+      'mono' => PlayMonopoly(_res(j['r'])),
+      'discard' => DiscardCards(_readSet(j['c'])),
+      'robber' => MoveRobber(j['h'] as int),
+      'steal' => StealFrom(j['p'] as int),
+      'bank' => BankTrade(_readSet(j['g']), _readSet(j['w'])),
+      'offer' => ProposeTrade(_readSet(j['g']), _readSet(j['w'])),
+      'answer' => RespondToTrade(j['y'] as bool),
+      'deal' => ConfirmTrade(j['p'] as int),
+      'cancel' => const CancelTrade(),
+      'end' => const EndTurn(),
+      'knight+' => BuildKnight(j['v'] as int),
+      'knight!' => ActivateKnight(j['v'] as int),
+      'knight^' => PromoteKnight(j['v'] as int),
+      'knight>' => MoveKnight(j['f'] as int, j['v'] as int),
+      'chase' => ChaseRobber(j['v'] as int),
+      'retreat' => RetreatKnight(j['v'] as int),
+      'wall' => BuildCityWall(j['v'] as int),
+      'improve' => ImproveCity(Track.values[j['t'] as int]),
+      'progress' => PlayProgress(
+          ProgressCard.values[j['c'] as int],
+          targets: [for (final n in j['n'] as List) n as int],
+          resources: [for (final r in j['r'] as List) _res(r)],
+        ),
+      'unprogress' => DiscardProgress(ProgressCard.values[j['c'] as int]),
+      'deck' => PickProgressDeck(Track.values[j['t'] as int]),
+      'give' => GiveCards(_readSet(j['c'])),
+      'pillage' => PillageCity(j['v'] as int),
+      'pick' => PickKnight(j['v'] as int),
+      'fish' => SpendFish(
+          FishUse.values[j['u'] as int],
+          target: j['p'] as int,
+          resource: j['r'] == null ? null : _res(j['r']),
+        ),
+      'boot' => PassBoot(j['p'] as int),
+      final k => throw FormatException('Unknown action $k'),
+    };
+
+/// A short fingerprint of everything that matters in the game state. Two
+/// phones with the same digest show the same game.
+String gameDigest(Game g) {
+  final parts = <Object?>[
+    g.phase.index,
+    g.settings.pointsToWin,
+    g.settings.mode.index,
+    g.settings.bigMap,
+    g.firstPlayer,
+    g.currentPlayer,
+    g.pirateHex,
+    g.shipMovedThisTurn,
+    g.roadBuildingLeft,
+    g.specialBuildOwner,
+    g.specialBuildersLeft,
+    for (final MapEntry(:key, :value) in g.pendingGold.entries) '$key:$value',
+    g.turn,
+    g.robberHex,
+    g.lastRoll?.$1,
+    g.lastRoll?.$2,
+    g.devDeck.length,
+    g.events.length,
+    g.longestRoadHolder,
+    g.largestArmyHolder,
+    ...g.bank.toList(),
+    for (final p in g.players) ...[
+      ...p.hand.toList(),
+      for (final c in p.devCards) c.index,
+      -1,
+      for (final c in p.newDevCards) c.index,
+      p.knightsPlayed,
+      p.shipsLeft,
+      ...(p.islandsSettled.toList()..sort()),
+    ],
+    for (final o in g.vertexOwner) o,
+    for (final b in g.vertexBuilding) b?.index,
+    for (final o in g.edgeOwner) o,
+    for (final o in g.shipOwner) o,
+    g.settings.knights,
+    g.settings.toJson().toString(),
+    g.harbormasterHolder,
+    g.diceDeck.length,
+    g.fishBag.length,
+    g.bootHolder,
+    for (final f in g.fish) ...[...f, -1],
+    ...?g.ck?.digestParts(),
+    for (final h in g.board.hexes) h.number,
+  ];
+  // FNV-1a over the string form: stable across platforms, unlike hashCode.
+  var h = 0x811c9dc5;
+  for (final unit in parts.join(',').codeUnits) {
+    h ^= unit;
+    h = (h * 0x01000193) & 0xffffffff;
+  }
+  return h.toRadixString(16);
+}

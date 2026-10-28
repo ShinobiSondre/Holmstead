@@ -1,0 +1,662 @@
+import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+
+import '../engine/actions.dart';
+import '../engine/game.dart';
+import '../engine/settings.dart';
+import '../engine/types.dart';
+import '../engine/undo.dart';
+import '../ui/game_controller.dart';
+import '../ui/i18n.dart';
+import '../ui/palette.dart';
+import '../ui/photos.dart';
+import 'protocol.dart';
+import 'saved_games.dart';
+import 'transport.dart';
+
+const maxPlayers = Rules.maxPlayers;
+
+List<PlayerSetup> _setups(List<String> names, List<int> colors) => [
+      for (var i = 0; i < names.length; i++) PlayerSetup(names[i], Palette.playerChoices[colors[i]]),
+    ];
+
+/// One seat at the host's table. The host is seat 0 and has no [peer].
+class Seat {
+  final String name;
+  String token;
+
+  /// The connection this player is on right now, or null while disconnected.
+  String? peer;
+
+  /// Index into [Palette.playerChoices].
+  int color;
+
+  /// The player's picture as base64, if they have one.
+  String? photo;
+
+  Seat(this.name, this.token, this.peer, this.color, [this.photo]);
+}
+
+// --- Host ---------------------------------------------------------------------
+
+/// Runs on the hosting phone: keeps the lobby, owns the real game and relays
+/// every accepted action to the other phones.
+class HostSession extends ChangeNotifier {
+  final HostLink link;
+  final String hostName;
+  final bool tracker;
+
+  /// Points to win, mode and map size. Only changeable before the game starts.
+  GameSettings settings;
+
+  final List<Seat> seats;
+  GameController? controller;
+  final List<LoggedAction> log = [];
+  late final int seed;
+  String? error;
+  StreamSubscription<HostEvent>? _sub;
+  bool _closed = false;
+
+  HostSession(this.link,
+      {required this.hostName,
+      this.tracker = true,
+      this.settings = const GameSettings(),
+      int? seed,
+      String? hostPhoto})
+      : seats = [Seat(hostName, 'host', null, 0, hostPhoto)] {
+    this.seed = seed ?? Random().nextInt(1 << 31);
+    PhotoBook.instance.put(hostName, hostPhoto);
+  }
+
+  /// Picks up a game this phone hosted before. The game is rebuilt from its
+  /// log, and the other players get their seats back as their phones
+  /// reconnect.
+  HostSession.resume(this.link, SavedGame save, {String? hostPhoto})
+      : hostName = save.seats.first.name,
+        tracker = save.tracker,
+        settings = save.settings,
+        seats = [for (final s in save.seats) Seat(s.name, s.token, null, s.color)] {
+    seed = save.seed;
+    seats.first.photo = hostPhoto;
+    PhotoBook.instance.put(hostName, hostPhoto);
+    final c = _makeController();
+    for (final e in save.log) {
+      c.game.apply(e.player, e.action);
+    }
+    log.addAll(save.log);
+    c.replaceGame(c.game);
+    controller = c;
+    _updateNotice();
+  }
+
+  GameController _makeController() => GameController.networked(
+        players: _setups([for (final s in seats) s.name], colors),
+        seed: seed,
+        settings: settings,
+        localSeat: 0,
+        submit: _apply,
+        requestHurry: () => _hurry(0),
+        canUndoRemote: () => _canUndo(0),
+        requestUndo: () => _undo(0),
+        trackerEnabled: tracker,
+      );
+
+  (int, GameAction)? get _lastMove => log.isEmpty ? null : (log.last.player, log.last.action);
+
+  bool _canUndo(int seat) {
+    final c = controller;
+    return c != null && canUndoLast(c.game, seat, _lastMove);
+  }
+
+  /// Takes back [seat]'s last move: the game is rebuilt without it and every
+  /// phone gets the whole game again.
+  String? _undo(int seat) {
+    final c = controller;
+    if (c == null || !_canUndo(seat)) return "That move can't be taken back.";
+    log.removeLast();
+    c.replaceGame(replay(c.game, [for (final e in log) (e.player, e.action)], seed));
+    for (var i = 1; i < seats.length; i++) {
+      final peer = seats[i].peer;
+      if (peer != null) _send(peer, _startFor(i));
+    }
+    _save();
+    return null;
+  }
+
+  SavedGame _snapshot() => SavedGame(
+        seed: seed,
+        settings: settings,
+        seats: [for (final s in seats) SavedSeat(s.name, s.token, s.color)],
+        log: List.of(log),
+        tracker: tracker,
+      );
+
+  /// Keeps the saved copy up to date, and drops it once the game is over.
+  void _save() {
+    final c = controller;
+    if (c == null) return;
+    SavedGames.saveHosted(c.game.phase == Phase.gameOver ? null : _snapshot()).catchError((_) {});
+  }
+
+  bool get started => controller != null;
+  List<int> get colors => [for (final s in seats) s.color];
+
+  /// Gives [seat] the color [color] unless someone else already has it.
+  bool pickColor(int seat, int color) {
+    if (started || seat < 0 || seat >= seats.length) return false;
+    if (color < 0 || color >= Palette.playerChoices.length) return false;
+    if (seats.any((s) => s != seats[seat] && s.color == color)) return false;
+    seats[seat].color = color;
+    _sendLobby();
+    notifyListeners();
+    return true;
+  }
+
+  void changeSettings(GameSettings s) {
+    if (started || !s.isValid || s == settings) return;
+    settings = s;
+    _sendLobby();
+    notifyListeners();
+  }
+
+  int _freeColor() {
+    for (var c = 0; c < Palette.playerChoices.length; c++) {
+      if (!seats.any((s) => s.color == c)) return c;
+    }
+    return 0;
+  }
+
+  final Map<int, DateTime> _lastHurry = {};
+
+  /// Tells whoever's turn it is to hurry up, on behalf of [from].
+  void _hurry(int from) {
+    final c = controller;
+    if (c == null) return;
+    final to = c.game.currentPlayer;
+    if (from == to || c.game.phase == Phase.gameOver) return;
+    final now = DateTime.now();
+    final last = _lastHurry[from];
+    if (last != null && now.difference(last) < GameController.hurryCooldown) return;
+    _lastHurry[from] = now;
+    final msg = Hurried(from, to);
+    for (final s in seats) {
+      if (s.peer != null) _send(s.peer!, msg);
+    }
+    c.onHurried(from, to);
+  }
+  int get connectedCount => seats.where((s) => s.peer != null).length;
+
+  Future<void> open() async {
+    _sub = link.events.listen(_onEvent);
+    try {
+      await link.start(hostName);
+    } catch (e) {
+      error = e.toString();
+      notifyListeners();
+    }
+  }
+
+  void _onEvent(HostEvent e) {
+    if (_closed) return;
+    switch (e) {
+      case PeerConnected():
+        break; // Nothing to do until the phone says hello.
+      case PeerMessage(:final peer, :final text):
+        final Message m;
+        try {
+          m = Message.decode(text);
+        } catch (_) {
+          return;
+        }
+        _onMessage(peer, m);
+      case PeerDisconnected(:final peer):
+        final i = seats.indexWhere((s) => s.peer == peer);
+        if (i < 0) return;
+        if (started) {
+          seats[i].peer = null;
+        } else {
+          seats.removeAt(i);
+          _sendLobby();
+        }
+        _updateNotice();
+        notifyListeners();
+    }
+  }
+
+  void _onMessage(String peer, Message m) {
+    switch (m) {
+      case Hello(:final name, :final token, :final version, :final photo):
+        if (version != protocolVersion) {
+          _send(peer, const Refused('The other phone has a different version of Hexlands. Install the same version on both.'));
+          return;
+        }
+        var known = seats.indexWhere((s) => s.token == token);
+        if (known <= 0 && started) known = _lostSeatFor(name);
+        if (known > 0) {
+          seats[known].token = token;
+          seats[known].peer = peer;
+          started ? _send(peer, _startFor(known)) : _sendLobby();
+          _photoArrived(known, photo);
+        } else if (started) {
+          _send(peer, const Refused('That game has already started.'));
+          return;
+        } else if (seats.length >= maxPlayers) {
+          _send(peer, const Refused('That game is full.'));
+          return;
+        } else {
+          seats.add(Seat(_uniqueName(name), token, peer, _freeColor()));
+          _sendLobby();
+          _photoArrived(seats.length - 1, photo);
+        }
+        _updateNotice();
+        notifyListeners();
+      case WantAction(:final action):
+        final seat = seats.indexWhere((s) => s.peer == peer);
+        if (seat <= 0 || !started) return;
+        final error = _apply(seat, action);
+        if (error != null) _send(peer, ErrorMessage(error));
+      case ResyncRequest():
+        final seat = seats.indexWhere((s) => s.peer == peer);
+        if (seat > 0 && started) _send(peer, _startFor(seat));
+      case PickColor(:final color):
+        final seat = seats.indexWhere((s) => s.peer == peer);
+        if (seat > 0) pickColor(seat, color);
+      case HurryUp():
+        final seat = seats.indexWhere((s) => s.peer == peer);
+        if (seat > 0 && started) _hurry(seat);
+      case UndoRequest():
+        final seat = seats.indexWhere((s) => s.peer == peer);
+        if (seat > 0 && started) {
+          final error = _undo(seat);
+          if (error != null) _send(peer, ErrorMessage(error));
+        }
+      default:
+        break;
+    }
+  }
+
+  /// A phone that lost its saved identity (a restart after the battery
+  /// died, a reinstall) gets its seat back by name, or the only empty seat.
+  int _lostSeatFor(String name) {
+    final away = [for (var i = 1; i < seats.length; i++) if (seats[i].peer == null) i];
+    final byName = [for (final i in away) if (seats[i].name.trim().toLowerCase() == name.trim().toLowerCase()) i];
+    if (byName.length == 1) return byName.single;
+    return away.length == 1 ? away.single : -1;
+  }
+
+  /// Seat [i] (just connected) brought [photo]: keep it, give that phone
+  /// everyone's pictures, and pass the new one on to the others.
+  void _photoArrived(int i, String? photo) {
+    final seat = seats[i];
+    if (photo != null) seat.photo = photo;
+    PhotoBook.instance.put(seat.name, seat.photo);
+    final peer = seat.peer;
+    if (peer == null) return;
+    for (final s in seats) {
+      if (s.photo != null) _send(peer, PlayerPhoto(s.name, s.photo));
+    }
+    if (photo == null) return;
+    for (final s in seats) {
+      if (s != seat && s.peer != null) _send(s.peer!, PlayerPhoto(seat.name, photo));
+    }
+  }
+
+  String _uniqueName(String name) {
+    final base = name.trim().isEmpty ? tr('Player ${seats.length + 1}', 'Spiller ${seats.length + 1}') : name.trim();
+    var n = base;
+    for (var i = 2; seats.any((s) => s.name == n); i++) {
+      n = '$base $i';
+    }
+    return n;
+  }
+
+  void _sendLobby() {
+    final names = [for (final s in seats) s.name];
+    for (var i = 1; i < seats.length; i++) {
+      final peer = seats[i].peer;
+      if (peer != null) _send(peer, Lobby(names, i, colors: colors, settings: settings));
+    }
+  }
+
+  StartGame _startFor(int seat) => StartGame(
+        seed: seed,
+        settings: settings,
+        names: [for (final s in seats) s.name],
+        colors: colors,
+        you: seat,
+        tracker: tracker,
+        log: log,
+      );
+
+  /// Starts the game with everyone in the lobby. Returns the host's controller.
+  GameController start() {
+    seats.removeWhere((s) => s.peer == null && s.token != 'host');
+    final c = _makeController();
+    controller = c;
+    for (var i = 1; i < seats.length; i++) {
+      _send(seats[i].peer!, _startFor(i));
+    }
+    _save();
+    notifyListeners();
+    return c;
+  }
+
+  /// Applies an action for [seat] and tells every phone about it.
+  String? _apply(int seat, GameAction action) {
+    final c = controller!;
+    final error = c.game.apply(seat, action);
+    if (error != null) return error;
+    final entry = LoggedAction(seat, action);
+    log.add(entry);
+    final msg = Applied(log.length - 1, entry, gameDigest(c.game));
+    for (final s in seats) {
+      if (s.peer != null) _send(s.peer!, msg);
+    }
+    c.changed();
+    _save();
+    return null;
+  }
+
+  void _updateNotice() {
+    final c = controller;
+    if (c == null) return;
+    final away = [for (final s in seats.skip(1)) if (s.peer == null) s.name];
+    c.setNotice(away.isEmpty ? null : tr("Waiting for ${away.join(' and ')} to reconnect...", "Venter på at ${away.join(' og ')} kobler seg til igjen..."));
+  }
+
+  void _send(String peer, Message m) => link.send(peer, m.encode()).catchError((_) {});
+
+  /// Stops hosting. With [pause] the game stays saved so it can be resumed
+  /// later and the other phones wait for it; otherwise it ends for everyone.
+  Future<void> close({bool pause = false}) async {
+    if (_closed) return;
+    _closed = true;
+    final keep = pause && started && controller!.game.phase != Phase.gameOver;
+    if (started && !keep) await SavedGames.saveHosted(null).catchError((_) {});
+    for (final s in seats) {
+      if (s.peer != null) await link.send(s.peer!, HostLeft(paused: keep).encode()).catchError((_) {});
+    }
+    await _sub?.cancel();
+    await link.stop().catchError((_) {});
+  }
+}
+
+// --- Client -------------------------------------------------------------------
+
+enum ClientStage { scanning, connecting, lobby, playing, reconnecting, ended }
+
+/// Runs on a joining phone: finds a host, waits in its lobby, then mirrors
+/// the host's game by applying the same actions in the same order.
+class ClientSession extends ChangeNotifier {
+  final ClientLink link;
+  final String name;
+  final String token;
+
+  ClientStage stage = ClientStage.scanning;
+  List<FoundGame> found = [];
+  FoundGame? joined;
+  List<String> lobby = [];
+
+  /// Each lobby player's color, as indexes into [Palette.playerChoices].
+  List<int> lobbyColors = [];
+  GameSettings settings = const GameSettings();
+  int? seat;
+  GameController? controller;
+
+  /// Why the session ended or why the last attempt failed, for the player.
+  String? message;
+
+  StartGame? _start;
+  final List<LoggedAction> _log = [];
+  bool _resyncing = false;
+  int _badResyncs = 0;
+  bool _closed = false;
+  final _subs = <StreamSubscription>[];
+
+  /// This player's picture, sent to the host when joining.
+  final String? photo;
+
+  ClientSession(this.link, {required this.name, String? token, this.photo})
+      : token = token ?? '${Random().nextInt(1 << 31)}-${DateTime.now().microsecondsSinceEpoch}';
+
+  Future<void> scan() async {
+    if (_subs.isEmpty) {
+      _subs
+        ..add(link.found.listen((games) {
+          found = games;
+          notifyListeners();
+        }))
+        ..add(link.messages.listen(_onText))
+        ..add(link.disconnected.listen((_) => _onDisconnected()));
+    }
+    stage = ClientStage.scanning;
+    message = null;
+    notifyListeners();
+    try {
+      await link.startScan();
+    } catch (e) {
+      message = e.toString();
+      notifyListeners();
+    }
+  }
+
+  Future<void> join(FoundGame game) async {
+    joined = game;
+    stage = ClientStage.connecting;
+    message = null;
+    notifyListeners();
+    await link.stopScan().catchError((_) {});
+    try {
+      await link.connect(game);
+      await link.send(Hello(name, token, protocolVersion, photo).encode());
+    } catch (e) {
+      stage = ClientStage.scanning;
+      message = tr("Couldn't connect: $e", "Kunne ikke koble til: $e");
+      notifyListeners();
+      await scan();
+    }
+  }
+
+  void _onText(String text) {
+    if (_closed) return;
+    final Message m;
+    try {
+      m = Message.decode(text);
+    } catch (_) {
+      return;
+    }
+    switch (m) {
+      case Lobby(:final names, :final you, :final colors, settings: final lobbySettings):
+        lobby = names;
+        lobbyColors = colors;
+        settings = lobbySettings;
+        seat = you;
+        stage = ClientStage.lobby;
+        notifyListeners();
+      case StartGame():
+        _rebuild(m);
+      case Applied(:final index, :final entry, :final digest):
+        _onApplied(index, entry, digest);
+      case PlayerPhoto(name: final who, photo: final data):
+        PhotoBook.instance.put(who, data);
+      case Hurried(:final from, :final to):
+        controller?.onHurried(from, to);
+      case ErrorMessage(message: final text):
+        controller?.showError(text);
+      case Refused(message: final text):
+        _end(tRule(text));
+      case HostLeft(:final paused):
+        if (paused && stage == ClientStage.playing) {
+          _reconnect(tr('The host paused the game. Waiting for them to come back...', 'Verten har satt spillet på pause. Venter på at de kommer tilbake...'));
+        } else {
+          SavedGames.setLastJoined(null).catchError((_) {});
+          _end(tr('The host ended the game.', 'Verten avsluttet spillet.'));
+        }
+      default:
+        break;
+    }
+  }
+
+  void _rebuild(StartGame s) {
+    _start = s;
+    seat = s.you;
+    settings = s.settings;
+    final game = Game.create(playerNames: s.names, seed: s.seed, settings: s.settings);
+    for (final e in s.log) {
+      game.apply(e.player, e.action);
+    }
+    _log
+      ..clear()
+      ..addAll(s.log);
+    _resyncing = false;
+    final c = controller;
+    if (c == null) {
+      controller = GameController.networked(
+        players: _setups(s.names, s.colors),
+        seed: s.seed,
+        settings: s.settings,
+        localSeat: s.you,
+        submit: _submit,
+        requestHurry: () => link.send(const HurryUp().encode()).catchError((_) {}),
+        canUndoRemote: () {
+          final c = controller, me = seat;
+          if (c == null || me == null || _log.isEmpty || stage != ClientStage.playing) return false;
+          return canUndoLast(c.game, me, (_log.last.player, _log.last.action));
+        },
+        requestUndo: () => link.send(const UndoRequest().encode()).catchError((_) {}),
+        trackerEnabled: s.tracker,
+      )..replaceGame(game);
+    } else {
+      c.replaceGame(game);
+      c.setNotice(null);
+    }
+    stage = ClientStage.playing;
+    final gameName = joined?.name;
+    if (gameName != null) {
+      SavedGames.setLastJoined(game.phase == Phase.gameOver ? null : gameName).catchError((_) {});
+    }
+    notifyListeners();
+  }
+
+  void _onApplied(int index, LoggedAction entry, String digest) {
+    final c = controller;
+    if (c == null || _resyncing || index < _log.length) return;
+    if (index > _log.length) return _resync();
+    final error = c.game.apply(entry.player, entry.action);
+    _log.add(entry);
+    if (error != null || gameDigest(c.game) != digest) {
+      // Rebuilding from the host's log fixes a missed message. If the copies
+      // still disagree after that, something deeper is wrong; say so.
+      if (++_badResyncs > 2) {
+        c.setNotice(tr('This phone is out of sync with the host. Leave and rejoin the game.', 'Denne telefonen er ikke i takt med verten. Gå ut og bli med i spillet igjen.'));
+        return;
+      }
+      return _resync();
+    }
+    _badResyncs = 0;
+    if (c.game.phase == Phase.gameOver) SavedGames.setLastJoined(null).catchError((_) {});
+    c.changed();
+  }
+
+  void _resync() {
+    _resyncing = true;
+    link.send(const ResyncRequest().encode()).catchError((_) {});
+  }
+
+  /// Asks the host for color [color]. The new lobby list shows if it worked.
+  void pickColor(int color) {
+    if (stage != ClientStage.lobby) return;
+    if ([for (var i = 0; i < lobbyColors.length; i++) if (i != seat) lobbyColors[i]].contains(color)) return;
+    link.send(PickColor(color).encode()).catchError((_) {});
+  }
+
+  String? _submit(int player, GameAction action) {
+    if (stage != ClientStage.playing) return 'Not connected to the host.';
+    link.send(WantAction(action).encode()).catchError((_) {});
+    return null;
+  }
+
+  Future<void> _onDisconnected() async {
+    if (_closed || stage == ClientStage.ended) return;
+    final game = joined;
+    if (game == null) return;
+    if (stage != ClientStage.playing && stage != ClientStage.reconnecting) {
+      stage = ClientStage.scanning;
+      message = tr('Lost the connection to the host.', 'Mistet forbindelsen til verten.');
+      notifyListeners();
+      await scan();
+      return;
+    }
+    await _reconnect(tr('Connection lost. Reconnecting...', 'Forbindelsen ble brutt. Kobler til igjen...'));
+  }
+
+  bool _reconnecting = false;
+
+  /// Keeps trying to get back to the host until it answers or the player
+  /// leaves. Every few tries it searches again, because a host that restarted
+  /// can show up with a new Bluetooth address under the same name.
+  Future<void> _reconnect(String notice) async {
+    final game = joined;
+    if (game == null || _reconnecting) return;
+    _reconnecting = true;
+    stage = ClientStage.reconnecting;
+    controller?.setNotice(notice);
+    notifyListeners();
+    try {
+      for (var attempt = 0; !_closed && stage == ClientStage.reconnecting; attempt++) {
+        final target = _sameGame(joined!) ?? joined!;
+        try {
+          await link.connect(target);
+          joined = target;
+          await link.send(Hello(name, token, protocolVersion, photo).encode());
+          return; // The host answers with the whole game, which ends reconnecting.
+        } catch (_) {
+          if (attempt % 3 == 2) {
+            await link.startScan().catchError((_) {});
+            await Future<void>.delayed(const Duration(seconds: 4));
+            await link.stopScan().catchError((_) {});
+          } else {
+            await Future<void>.delayed(Duration(seconds: attempt < 6 ? 2 : 5));
+          }
+        }
+      }
+    } finally {
+      _reconnecting = false;
+    }
+  }
+
+  /// A game seen in the latest search that is the one this phone played in.
+  FoundGame? _sameGame(FoundGame old) {
+    for (final g in found) {
+      if (g.id == old.id) return g;
+    }
+    for (final g in found) {
+      if (g.name == old.name) return g;
+    }
+    return null;
+  }
+
+  void _end(String why) {
+    stage = ClientStage.ended;
+    message = why;
+    controller?.setNotice(why);
+    notifyListeners();
+  }
+
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    for (final s in _subs) {
+      await s.cancel();
+    }
+    await link.stopScan().catchError((_) {});
+    await link.close().catchError((_) {});
+  }
+
+  @visibleForTesting
+  int get logLength => _log.length;
+  @visibleForTesting
+  StartGame? get lastStart => _start;
+}

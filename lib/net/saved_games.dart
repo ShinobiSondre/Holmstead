@@ -1,0 +1,210 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../engine/actions.dart';
+import '../engine/game.dart';
+import '../engine/settings.dart';
+import 'protocol.dart';
+
+/// Where saves are kept. The app uses the phone's preferences; tests use memory.
+/// Save versions this app can still continue: newer versions only added
+/// options and moves, so older saves replay the same.
+const compatibleSaves = {6, 7, 8, protocolVersion};
+
+abstract class KeyValueStore {
+  Future<String?> read(String key);
+  Future<void> write(String key, String? value);
+}
+
+class MemoryStore implements KeyValueStore {
+  final _values = <String, String>{};
+  @override
+  Future<String?> read(String key) async => _values[key];
+  @override
+  Future<void> write(String key, String? value) async {
+    if (value == null) {
+      _values.remove(key);
+    } else {
+      _values[key] = value;
+    }
+  }
+}
+
+class PrefsStore implements KeyValueStore {
+  @override
+  Future<String?> read(String key) async => (await SharedPreferences.getInstance()).getString(key);
+  @override
+  Future<void> write(String key, String? value) async {
+    final p = await SharedPreferences.getInstance();
+    if (value == null) {
+      await p.remove(key);
+    } else {
+      await p.setString(key, value);
+    }
+  }
+}
+
+/// One seat in a saved hosted game.
+class SavedSeat {
+  final String name, token;
+  final int color;
+  const SavedSeat(this.name, this.token, this.color);
+  List<Object?> toJson() => [name, token, color];
+  factory SavedSeat.fromJson(List j) => SavedSeat(j[0] as String, j[1] as String, j[2] as int);
+}
+
+/// Everything needed to pick up a game again: the seed and settings rebuild
+/// the board, and replaying [log] brings it to where it was.
+class SavedGame {
+  final int seed;
+  final GameSettings settings;
+  final List<SavedSeat> seats;
+  final List<LoggedAction> log;
+
+  /// Pass and play only: player colors as ARGB values, and the handoff screen.
+  final List<int> argbColors;
+  final bool hideHands;
+  final bool tracker;
+
+  const SavedGame({
+    required this.seed,
+    required this.settings,
+    required this.seats,
+    required this.log,
+    this.argbColors = const [],
+    this.hideHands = true,
+    this.tracker = false,
+  });
+
+  Map<String, Object?> toJson() => {
+        'seed': seed,
+        'set': settings.toJson(),
+        'seats': [for (final s in seats) s.toJson()],
+        'log': [for (final e in log) e.toJson()],
+        'argb': argbColors,
+        'hide': hideHands,
+        'tracker': tracker,
+        'v': protocolVersion,
+      };
+
+  factory SavedGame.fromJson(Map<String, Object?> j) => SavedGame(
+        seed: j['seed'] as int,
+        settings: GameSettings.fromJson(j['set'] as Map<String, Object?>),
+        seats: [for (final s in j['seats'] as List) SavedSeat.fromJson(s as List)],
+        log: [for (final e in j['log'] as List) LoggedAction.fromJson(e as List)],
+        argbColors: [for (final c in j['argb'] as List) c as int],
+        hideHands: j['hide'] as bool,
+        tracker: j['tracker'] as bool,
+      );
+
+  /// How far the game got, for the "continue" button.
+  int get turnsPlayed => log.where((e) => e.action is EndTurn).length;
+}
+
+/// The phone's saved games and its player identity.
+///
+/// Storage problems never stop play: every read and write gives up after a
+/// few seconds, and the phone then just carries on without the save.
+class SavedGames {
+  static KeyValueStore store = MemoryStore();
+
+  static const _tokenKey = 'player_token';
+  static const _hostedKey = 'saved_hosted_game';
+  static const _localKey = 'saved_local_game';
+  static const _joinedKey = 'last_joined_game';
+  static const _timeout = Duration(seconds: 3);
+
+  static String? _token;
+
+  static Future<String?> _read(String key) async {
+    try {
+      return await store.read(key).timeout(_timeout);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> _write(String key, String? value) async {
+    try {
+      await store.write(key, value).timeout(_timeout);
+    } catch (_) {}
+  }
+
+  /// A random id for this phone, kept forever, so a host recognises it when
+  /// it comes back and gives it its old seat.
+  static Future<String> playerToken() async {
+    final known = _token;
+    if (known != null) return known;
+    final saved = await _read(_tokenKey);
+    if (saved != null) return _token = saved;
+    final token = '${Random.secure().nextInt(1 << 30)}-${DateTime.now().microsecondsSinceEpoch}';
+    _token = token;
+    await _write(_tokenKey, token);
+    return token;
+  }
+
+  static Future<SavedGame?> _load(String key) async {
+    final text = await _read(key);
+    if (text == null) return null;
+    try {
+      final j = jsonDecode(text) as Map<String, Object?>;
+      // Saves from an older version can't be replayed reliably.
+      if (!compatibleSaves.contains(j['v'])) return null;
+      final save = SavedGame.fromJson(j);
+      // A game that has already been won is not one to continue, even if
+      // the save that cleared it didn't get written in time.
+      if (_isFinished(save)) {
+        await _write(key, null);
+        return null;
+      }
+      return save;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static bool _isFinished(SavedGame save) {
+    final g = Game.create(
+      playerNames: [for (final seat in save.seats) seat.name],
+      seed: save.seed,
+      settings: save.settings,
+    );
+    for (final e in save.log) {
+      g.apply(e.player, e.action);
+      if (g.phase == Phase.gameOver) return true;
+    }
+    return false;
+  }
+
+  static Future<SavedGame?> hosted() => _load(_hostedKey);
+  static Future<SavedGame?> local() => _load(_localKey);
+
+  static Future<void> saveHosted(SavedGame? g) => _write(_hostedKey, g == null ? null : jsonEncode(g.toJson()));
+  static Future<void> saveLocal(SavedGame? g) => _write(_localKey, g == null ? null : jsonEncode(g.toJson()));
+
+  static const _choicesKey = 'last_choices';
+
+  /// What the player picked last time on the start screen and in the lobby,
+  /// so it's all filled in again next time.
+  static Future<Map<String, Object?>> choices() async {
+    final text = await _read(_choicesKey);
+    if (text == null) return {};
+    try {
+      return jsonDecode(text) as Map<String, Object?>;
+    } catch (_) {
+      return {};
+    }
+  }
+
+  /// Merges [values] into the remembered choices.
+  static Future<void> remember(Map<String, Object?> values) async {
+    final all = {...await choices(), ...values};
+    await _write(_choicesKey, jsonEncode(all));
+  }
+
+  /// The name of the hosted game this phone last played in, to offer a rejoin.
+  static Future<String?> lastJoined() => _read(_joinedKey);
+  static Future<void> setLastJoined(String? name) => _write(_joinedKey, name);
+}

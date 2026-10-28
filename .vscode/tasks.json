@@ -1,0 +1,27 @@
+{
+  // Terminal > Run Task... in Codespaces.
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Preview in the browser (hot reload)",
+      "type": "shell",
+      "command": "flutter run -d web-server --web-port 8080 --web-hostname 0.0.0.0",
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "Run the tests",
+      "type": "shell",
+      "command": "flutter test",
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "Build the APK here",
+      "type": "shell",
+      "command": "flutter build apk --release && echo 'APK: build/app/outputs/flutter-apk/app-release.apk'",
+      "group": "build",
+      "problemMatcher": []
+    }
+  ]
+}

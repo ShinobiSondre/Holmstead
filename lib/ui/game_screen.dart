@@ -1,0 +1,493 @@
+import 'package:flutter/material.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
+
+import '../engine/events.dart';
+import '../engine/game.dart';
+import '../engine/types.dart';
+import 'board_view.dart';
+import 'dialogs.dart';
+import 'game_controller.dart';
+import 'hand_bar.dart';
+import 'knights_ui.dart';
+import 'how_to_play.dart';
+import 'palette.dart';
+import 'panels.dart';
+import 'pieces.dart';
+import 'sounds.dart';
+import 'splash_layer.dart';
+import 'stats.dart';
+import 'i18n.dart';
+
+/// Who is leaving decides what leaving means.
+enum LeaveStyle {
+  /// Pass and play: the game is saved and can be continued.
+  local,
+
+  /// A joining phone: its seat is kept and it can rejoin.
+  joined,
+
+  /// The host: pause (others wait, resume later) or end it for everyone.
+  host,
+}
+
+class GameScreen extends StatefulWidget {
+  final GameController controller;
+  final LeaveStyle leaveStyle;
+
+  /// Disconnects from the other phones when this screen closes. [endForAll]
+  /// is true when the host chose to end the game instead of pausing it.
+  final Future<void> Function(bool endForAll)? onLeave;
+
+  const GameScreen({super.key, required this.controller, this.leaveStyle = LeaveStyle.local, this.onLeave});
+
+  @override
+  State<GameScreen> createState() => _GameScreenState();
+}
+
+class _GameScreenState extends State<GameScreen> {
+  int _seenError = 0;
+
+  GameController get c => widget.controller;
+
+  @override
+  void initState() {
+    super.initState();
+    c.addListener(_onChange);
+    // A sleeping phone drops its Bluetooth connection, so keep the screen on.
+    WakelockPlus.enable().catchError((_) {});
+  }
+
+  @override
+  void dispose() {
+    _boardZoomed.dispose();
+    c.removeListener(_onChange);
+    WakelockPlus.disable().catchError((_) {});
+    widget.onLeave?.call(_endForAll);
+    super.dispose();
+  }
+
+  bool _endForAll = false;
+  bool _leaving = false;
+
+  Future<void> _confirmLeave() async {
+    if (c.game.phase == Phase.gameOver) {
+      _leave(endForAll: true);
+      return;
+    }
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (context) {
+        final (text, actions) = switch (widget.leaveStyle) {
+          LeaveStyle.local => (
+              tr('Your game is saved. Continue it any time from the start screen.', 'Spillet er lagret. Fortsett når du vil fra startskjermen.'),
+              <Widget>[FilledButton(onPressed: () => Navigator.pop(context, 'leave'), child: Text(tr('Save & leave', 'Lagre og gå ut')))],
+            ),
+          LeaveStyle.joined => (
+              tr('Your seat is kept. Tap Join on the start screen to rejoin the game.', 'Plassen din blir holdt av. Trykk Bli med på startskjermen for å komme tilbake.'),
+              <Widget>[FilledButton(onPressed: () => Navigator.pop(context, 'leave'), child: Text(tr('Leave', 'Gå ut')))],
+            ),
+          LeaveStyle.host => (
+              tr('Pause: the game is saved and the others wait. Tap "Resume hosted game" on the start screen to carry on, and their phones reconnect by themselves.', 'Pause: spillet lagres og de andre venter. Trykk «Fortsett spillet du var vert for» på startskjermen, så kobler telefonene deres seg til av seg selv.'),
+              <Widget>[
+                TextButton(
+                  style: TextButton.styleFrom(foregroundColor: Palette.tokenRed),
+                  onPressed: () => Navigator.pop(context, 'end'),
+                  child: Text(tr('End for everyone', 'Avslutt for alle')),
+                ),
+                FilledButton(onPressed: () => Navigator.pop(context, 'leave'), child: Text(tr('Pause & leave', 'Pause og gå ut'))),
+              ],
+            ),
+        };
+        return AlertDialog(
+          title: Text(tr('Leave the game?', 'Gå ut av spillet?')),
+          content: Text(text),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Stay', 'Bli'))),
+            ...actions,
+          ],
+        );
+      },
+    );
+    if (choice == null || !mounted) return;
+    _leave(endForAll: choice == 'end');
+  }
+
+  void _leave({required bool endForAll}) {
+    _endForAll = endForAll;
+    _leaving = true;
+    Navigator.of(context).pop();
+  }
+
+  void _onChange() {
+    if (c.infoSerial != _seenError) {
+      _seenError = c.infoSerial;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(c.lastInfo ?? ''), duration: const Duration(seconds: 2)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: _leaving,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmLeave();
+      },
+      child: Scaffold(
+      body: AnimatedBuilder(
+        animation: c,
+        builder: (context, _) {
+          final overlay = phaseOverlay(c, onNewGame: () => _leave(endForAll: true));
+          return Container(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Palette.oceanTop, Palette.oceanBottom],
+              ),
+            ),
+            child: Stack(children: [
+              SafeArea(
+                bottom: false,
+                child: LayoutBuilder(builder: (context, box) {
+                  // Landscape (a laptop, a phone on its side, a fold opened
+                  // sideways) gets the sidebar. Upright screens, from a fold's
+                  // narrow cover screen to its nearly square inner screen, get
+                  // the stacked layout, which gives the board the most room.
+                  final wide = box.maxWidth > box.maxHeight * 1.05 && box.maxWidth >= 640;
+                  return wide ? _wideLayout(box) : _tallLayout(box);
+                }),
+              ),
+              if (overlay != null) Positioned.fill(child: overlay),
+              Positioned.fill(child: SplashLayer(controller: c)),
+              if (c.notice != null)
+                Positioned(top: 0, left: 0, right: 0, child: SafeArea(child: _NoticeBanner(c.notice!))),
+            ]),
+          );
+        },
+      ),
+      ),
+    );
+  }
+
+  /// Board left, sidebar right (bank, log, players), hand and actions along the bottom.
+  /// On short screens (phones in landscape) the log shrinks to its latest line.
+  Widget _wideLayout(BoxConstraints box) {
+    // The sidebar stays narrow so the board and your hand get the room.
+    final side = box.maxWidth >= 1300 ? 300.0 : (box.maxWidth >= 1000 ? 270.0 : 240.0);
+    final short = box.maxHeight < 520;
+    final players = [
+      for (var p = 0; p < c.game.playerCount; p++)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: PlayerPanel(controller: c, player: p, compact: short),
+        ),
+    ];
+    return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Expanded(
+        child: Column(children: [
+          Expanded(child: _boardArea()),
+          HandBar(controller: c, stacked: !short && box.maxWidth - side < 760),
+        ]),
+      ),
+      SizedBox(
+        width: side,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(14, short ? 4 : 8, 10, short ? 4 : 8),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            FittedBox(fit: BoxFit.scaleDown, child: BankPanel(controller: c, cardWidth: short ? 18 : 24)),
+            if (short) ...[
+              Expanded(child: ListView(padding: EdgeInsets.zero, children: players)),
+              const SizedBox(height: 4),
+              _LatestEvent(c),
+            ] else ...[
+              const SizedBox(height: 8),
+              Expanded(child: PanelBox(padding: EdgeInsets.zero, child: GameLog(controller: c))),
+              const SizedBox(height: 2),
+              ...players,
+            ],
+          ]),
+        ),
+      ),
+    ]);
+  }
+
+  /// Phone held upright: players on top, board in the middle, hand at the bottom.
+  Widget _tallLayout(BoxConstraints box) {
+    final n = c.game.playerCount;
+    // More player boxes per row on a wide upright screen (an open fold).
+    final perRow = box.maxWidth >= 900 ? (n > 4 ? 3 : n) : (box.maxWidth >= 560 ? 3 : 2);
+    final tileWidth = (box.maxWidth - 8 * 2 - 6 * (perRow - 1)) / perRow;
+    // Wide enough to keep cards and buttons on one row, which leaves the board taller.
+    // Knights games have many more buttons, so they keep the stacked bar.
+    final roomy = box.maxWidth >= 900 && !c.game.isKnights;
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+        child: Wrap(spacing: 6, runSpacing: 6, children: [
+          for (var p = 0; p < n; p++)
+            SizedBox(width: tileWidth, child: PlayerPanel(controller: c, player: p, compact: true)),
+        ]),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+        child: FittedBox(fit: BoxFit.scaleDown, child: BankPanel(controller: c, cardWidth: 18)),
+      ),
+      Expanded(child: _boardArea()),
+      _LatestEvent(c),
+      HandBar(controller: c, stacked: !roomy),
+    ]);
+  }
+
+  /// Whether the board is zoomed in: the instruction then fades away.
+  final _boardZoomed = ValueNotifier(false);
+
+  /// The board fills the whole area. The buttons and the instruction float
+  /// on top; the board leaves room for them when shown whole, and when zoomed
+  /// in it reaches all the way to the top while the instruction fades out.
+  Widget _boardArea() {
+    final topRoom = 100.0 + (c.game.isKnights ? 52 : 0);
+    return Stack(children: [
+        Positioned.fill(
+          child: BoardView(controller: c, fitInsets: EdgeInsets.only(top: topRoom - 8), zoomed: _boardZoomed),
+        ),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 2, 4, 0),
+              child: Row(children: [
+                _RoundButton(
+                  child: IconButton(
+                    tooltip: tr('Leave the game', 'Gå ut av spillet'),
+                    color: Colors.white,
+                    onPressed: _confirmLeave,
+                    icon: const Icon(Icons.logout),
+                  ),
+                ),
+                _RoundButton(
+                  child: IconButton(
+                    tooltip: tr('Statistics', 'Statistikk'),
+                    color: Colors.white,
+                    onPressed: () => showStats(context, c),
+                    icon: const Icon(Icons.bar_chart),
+                  ),
+                ),
+                _RoundButton(child: HowToPlayButton(settings: c.game.settings, players: c.game.playerCount)),
+                const Spacer(),
+                // Shrinks to fit rather than running into the buttons on the left.
+                const Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: _RoundButton(child: AudioToggles()),
+                  ),
+                ),
+              ]),
+            ),
+            // Taps go through the instruction to the board underneath.
+            IgnorePointer(
+              child: ValueListenableBuilder<bool>(
+                valueListenable: _boardZoomed,
+                builder: (context, zoomed, _) => AnimatedOpacity(
+                  duration: const Duration(milliseconds: 250),
+                  opacity: zoomed ? 0.35 : 1,
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 2, 10, 4),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                        decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.45), borderRadius: BorderRadius.circular(20)),
+                        child: Text(c.prompt,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                      ),
+                    ),
+                    if (c.game.isKnights)
+                      FittedBox(fit: BoxFit.scaleDown, child: BarbarianVoyage(c.game)),
+                  ]),
+                ),
+              ),
+            ),
+          ]),
+        ),
+        if (c.canHurry)
+          Positioned(
+            left: 10,
+            bottom: 10,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: Palette.tokenRed,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              ),
+              onPressed: c.hurry,
+              icon: const Icon(Icons.alarm),
+              label: Text(tr('Hurry up!', 'Skynd deg!'), style: TextStyle(fontWeight: FontWeight.w800)),
+            ),
+          ),
+        if (c.game.hasRolled && c.game.lastRoll != null)
+          Positioned(
+            right: 10,
+            bottom: 10,
+            child: Row(children: c.game.isKnights
+                ? [
+                    DieFace(c.game.lastRoll!.$1, size: 34, color: Palette.redDie, pips: Colors.white),
+                    const SizedBox(width: 6),
+                    DieFace(c.game.lastRoll!.$2, size: 34, color: Palette.yellowDie),
+                    const SizedBox(width: 6),
+                    _EventDie(c.game.ck!.gate),
+                  ]
+                : [
+                    DieFace(c.game.lastRoll!.$1, size: 34),
+                    const SizedBox(width: 6),
+                    DieFace(c.game.lastRoll!.$2, size: 34),
+                  ]),
+          ),
+      ]);
+  }
+}
+
+/// Knights & Barbarians: the event die shows the barbarian ship or a city
+/// gate in a track's color.
+class _EventDie extends StatelessWidget {
+  final Track? gate;
+  const _EventDie(this.gate);
+
+  @override
+  Widget build(BuildContext context) {
+    final color = gate == null ? Colors.white : Palette.track(gate!);
+    return Tooltip(
+      message: gate == null ? tr('Event die: the barbarians sail closer', 'Hendelsesterning: barbarene seiler nærmere') : tr('Event die: ${trackName(gate!)} city gate', 'Hendelsesterning: byport for ${trackName(gate!)}'),
+      child: Container(
+        width: 34,
+        height: 34,
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(7),
+          border: Border.all(color: Palette.panelBorder),
+          boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 2, offset: Offset(0, 1))],
+        ),
+        child: Icon(gate == null ? GameIcons.barbarianShip : Icons.door_front_door,
+            color: gate == null ? Palette.barbarian : Palette.onColor(color), size: 22),
+      ),
+    );
+  }
+}
+
+/// A soft dark circle behind a floating button, so it shows on any tile.
+class _RoundButton extends StatelessWidget {
+  final Widget child;
+  const _RoundButton({required this.child});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.all(2),
+        decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.28), borderRadius: BorderRadius.circular(24)),
+        child: child,
+      );
+}
+
+/// Music and sound effect on/off buttons.
+class AudioToggles extends StatelessWidget {
+  final Color color;
+  const AudioToggles({super.key, this.color = Colors.white});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Sounds.instance;
+    return AnimatedBuilder(
+      animation: s,
+      builder: (context, _) => Row(mainAxisSize: MainAxisSize.min, children: [
+        // Each phone picks its own language.
+        Tooltip(
+          message: tr('Language: English. Tap for Norwegian.', 'Språk: norsk. Trykk for engelsk.'),
+          child: TextButton.icon(
+            style: TextButton.styleFrom(foregroundColor: color, padding: const EdgeInsets.symmetric(horizontal: 8)),
+            onPressed: () => Language.instance.set(Language.instance.norwegian ? Lang.en : Lang.no),
+            icon: const Icon(Icons.translate, size: 18),
+            label: Text(Language.instance.norwegian ? 'NO' : 'EN', style: const TextStyle(fontWeight: FontWeight.w900)),
+          ),
+        ),
+        IconButton(
+          tooltip: s.musicOn ? tr('Music off', 'Musikk av') : tr('Music on', 'Musikk på'),
+          color: color,
+          onPressed: s.toggleMusic,
+          icon: Icon(s.musicOn ? Icons.music_note : Icons.music_off),
+        ),
+        if (s.musicOn)
+          IconButton(
+            tooltip: tr('Next song (now: ${s.songName})', 'Neste sang (nå: ${s.songName})'),
+            color: color,
+            onPressed: s.nextSong,
+            icon: const Icon(Icons.skip_next),
+          ),
+        IconButton(
+          tooltip: s.effectsOn ? tr('Sounds off', 'Lyder av') : tr('Sounds on', 'Lyder på'),
+          color: color,
+          onPressed: s.toggleEffects,
+          icon: Icon(s.effectsOn ? Icons.volume_up : Icons.volume_off),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Connection trouble, shown across the top of the screen.
+class _NoticeBanner extends StatelessWidget {
+  final String text;
+  const _NoticeBanner(this.text);
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.all(8),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFF3CD),
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 6)],
+        ),
+        child: Row(children: [
+          const Icon(Icons.bluetooth_disabled, color: Color(0xFF8A6D00)),
+          const SizedBox(width: 10),
+          Expanded(child: Text(text, style: const TextStyle(fontWeight: FontWeight.w700))),
+        ]),
+      );
+}
+
+/// The most recent log line, tap to open the full log. Used on narrow screens.
+class _LatestEvent extends StatelessWidget {
+  final GameController c;
+  const _LatestEvent(this.c);
+
+  @override
+  Widget build(BuildContext context) {
+    final events = c.game.events.where((e) => e is! TurnStarted).toList();
+    return GestureDetector(
+      onTap: () => showModalBottomSheet(
+        context: context,
+        backgroundColor: Palette.panel,
+        builder: (_) => SizedBox(height: 420, child: AnimatedBuilder(animation: c, builder: (_, _) => GameLog(controller: c))),
+      ),
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(8, 0, 8, 6),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(color: Palette.panel.withValues(alpha: 0.92), borderRadius: BorderRadius.circular(10)),
+        child: Row(children: [
+          const Icon(Icons.history, size: 16, color: Palette.inkSoft),
+          const SizedBox(width: 6),
+          Expanded(
+            child: events.isEmpty
+                ? Text(tr('Game log', 'Spillogg'), style: TextStyle(color: Palette.inkSoft))
+                : Text.rich(TextSpan(children: describeEvent(events.last, c)),
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+          ),
+          const Icon(Icons.expand_less, size: 18, color: Palette.inkSoft),
+        ]),
+      ),
+    );
+  }
+}

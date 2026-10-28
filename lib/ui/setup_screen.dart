@@ -1,0 +1,650 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+
+import '../engine/game.dart';
+import '../engine/settings.dart';
+import '../engine/types.dart';
+import '../net/ble_transport.dart';
+import '../net/protocol.dart';
+import '../net/saved_games.dart';
+import '../net/session.dart';
+import 'game_controller.dart';
+import 'game_screen.dart';
+import 'how_to_play.dart';
+import 'lobby_widgets.dart';
+import 'sounds.dart';
+import 'network_screens.dart';
+import 'palette.dart';
+import 'panels.dart';
+import 'photos.dart';
+import 'i18n.dart';
+
+class SetupScreen extends StatefulWidget {
+  const SetupScreen({super.key});
+
+  @override
+  State<SetupScreen> createState() => _SetupScreenState();
+}
+
+class _SetupScreenState extends State<SetupScreen> {
+  int _count = 4;
+  final _names = [for (var i = 1; i <= Rules.maxPlayers; i++) TextEditingController(text: tr('Player $i', 'Spiller $i'))];
+  final _colors = [0, 1, 2, 3, 4, 5];
+  bool _hideHands = true;
+  var _settings = const GameSettings();
+  bool _passAndPlayOpen = false;
+  final _myName = TextEditingController();
+
+  /// Pictures: this phone's player, and each pass and play seat.
+  String? _myPhoto;
+  final List<String?> _photos = List.filled(Rules.maxPlayers, null);
+
+  /// Games that were left unfinished and can be picked up again.
+  SavedGame? _localSave, _hostedSave;
+
+  /// The game this phone last joined on someone else's phone.
+  String? _joinedGame;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadChoices();
+    _loadSaves();
+  }
+
+  /// Fills in everything as it was picked last time.
+  Future<void> _loadChoices() async {
+    final c = await SavedGames.choices();
+    Sounds.instance.restore(c);
+    Sounds.instance.startMusic();
+    if (!mounted) return;
+    setState(() {
+      final count = c['count'];
+      if (count is int && count >= 2 && count <= Rules.maxPlayers) _count = count;
+      final names = c['names'];
+      if (names is List) {
+        for (var i = 0; i < names.length && i < _names.length; i++) {
+          if (names[i] is String) _names[i].text = names[i] as String;
+        }
+      }
+      final colors = c['colors'];
+      if (colors is List && colors.every((x) => x is int) && colors.toSet().length == colors.length) {
+        for (var i = 0; i < _colors.length && i < colors.length; i++) {
+          _colors[i] = (colors[i] as int).clamp(0, Palette.playerChoices.length - 1);
+        }
+        // Any seats not saved get the colors nobody else has.
+        final used = <int>{};
+        for (var i = 0; i < _colors.length; i++) {
+          if (!used.add(_colors[i])) {
+            _colors[i] = [for (var c = 0; c < Palette.playerChoices.length; c++) c].firstWhere((c) => !used.contains(c));
+            used.add(_colors[i]);
+          }
+        }
+      }
+      if (c['hide'] is bool) _hideHands = c['hide'] as bool;
+      final me = c['me'];
+      if (me is String) _myName.text = me;
+      final photo = c['photo'];
+      if (photo is String) _myPhoto = photo;
+      final photos = c['photos'];
+      if (photos is List) {
+        for (var i = 0; i < photos.length && i < _photos.length; i++) {
+          _photos[i] = photos[i] is String ? photos[i] as String : null;
+        }
+      }
+      final set = c['settings'];
+      if (set is Map<String, Object?>) {
+        try {
+          final s = GameSettings.fromJson(set);
+          if (s.isValid) _settings = s;
+        } catch (_) {}
+      }
+    });
+  }
+
+  void _rememberPassAndPlay() => SavedGames.remember({
+        'count': _count,
+        'names': [for (final n in _names) n.text],
+        'colors': _colors,
+        'hide': _hideHands,
+        'settings': _settings.toJson(),
+        'photos': _photos,
+      });
+
+  Future<void> _loadSaves() async {
+    final local = await SavedGames.local();
+    final hosted = await SavedGames.hosted();
+    final joined = await SavedGames.lastJoined();
+    if (mounted) {
+      setState(() {
+        _localSave = local;
+        _hostedSave = hosted;
+        _joinedGame = joined;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final n in _names) {
+      n.dispose();
+    }
+    _myName.dispose();
+    super.dispose();
+  }
+
+  String get _nameForNearby => _myName.text.trim().isEmpty ? tr('Player', 'Spiller') : _myName.text.trim();
+
+  void _host() {
+    SavedGames.remember({'me': _myName.text});
+    Navigator.of(context)
+        .push(MaterialPageRoute(
+          builder: (_) => HostLobbyScreen(
+            name: _nameForNearby,
+            tracker: false,
+            createLink: BleHostLink.new,
+            settings: _settings,
+            photo: _myPhoto,
+          ),
+        ))
+        .then((_) => _reloadAfterGame());
+  }
+
+  void _join({String? rejoin}) {
+    SavedGames.remember({'me': _myName.text});
+    Navigator.of(context)
+        .push(MaterialPageRoute(
+            builder: (_) => JoinScreen(
+                name: _nameForNearby, createLink: BleClientLink.new, autoJoin: rejoin, photo: _myPhoto)))
+        .then((_) => _reloadAfterGame());
+  }
+
+  /// Back from a game: the closing game writes its save a moment after the
+  /// screen goes, so look again once that has happened.
+  Future<void> _reloadAfterGame() async {
+    await _loadSaves();
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    await _loadSaves();
+    // Settings may have changed in the host lobby.
+    final c = await SavedGames.choices();
+    final set = c['settings'];
+    if (mounted && set is Map<String, Object?>) {
+      try {
+        final s = GameSettings.fromJson(set);
+        if (s.isValid) setState(() => _settings = s);
+      } catch (_) {}
+    }
+  }
+
+  void _start() {
+    final players = [
+      for (var i = 0; i < _count; i++)
+        PlayerSetup(
+          _names[i].text.trim().isEmpty ? tr('Player ${i + 1}', 'Spiller ${i + 1}') : _names[i].text.trim(),
+          Palette.playerChoices[_colors[i]],
+        ),
+    ];
+    final controller = GameController(
+      players: players,
+      seed: Random().nextInt(1 << 31),
+      trackerEnabled: false,
+      hideHandsBetweenTurns: _hideHands,
+      settings: _settings,
+    );
+    _rememberPassAndPlay();
+    for (var i = 0; i < _count; i++) {
+      PhotoBook.instance.put(players[i].name, _photos[i]);
+    }
+    _playLocal(controller, players);
+  }
+
+  void _continueLocal() {
+    final save = _localSave;
+    if (save == null) return;
+    final players = [
+      for (var i = 0; i < save.seats.length; i++) PlayerSetup(save.seats[i].name, Color(save.argbColors[i])),
+    ];
+    final controller = GameController(
+      players: players,
+      seed: save.seed,
+      trackerEnabled: false,
+      hideHandsBetweenTurns: save.hideHands,
+      settings: save.settings,
+    )..restore([for (final e in save.log) (e.player, e.action)]);
+    // Pictures come from the seats with the same names.
+    for (var i = 0; i < _names.length; i++) {
+      final name = _names[i].text.trim();
+      if (save.seats.any((s) => s.name == name)) PhotoBook.instance.put(name, _photos[i]);
+    }
+    _playLocal(controller, players);
+  }
+
+  /// Opens a pass and play game and saves it after every move.
+  void _playLocal(GameController c, List<PlayerSetup> players) {
+    var savedMoves = -1;
+    void save() {
+      if (c.history.length == savedMoves) return;
+      savedMoves = c.history.length;
+      final over = c.game.phase == Phase.gameOver;
+      SavedGames.saveLocal(over
+              ? null
+              : SavedGame(
+                  seed: c.seed,
+                  settings: c.game.settings,
+                  seats: [for (final p in players) SavedSeat(p.name, '', 0)],
+                  log: [for (final (p, a) in c.history) LoggedAction(p, a)],
+                  argbColors: [for (final p in players) p.color.toARGB32()],
+                  hideHands: c.hideHandsBetweenTurns,
+                ))
+          .catchError((_) {});
+    }
+
+    c.addListener(save);
+    save();
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => GameScreen(controller: c)))
+        .then((_) => _reloadAfterGame());
+  }
+
+  /// Hosts the saved game again. The other phones reconnect by themselves.
+  void _resumeHosted() {
+    final save = _hostedSave;
+    if (save == null) return;
+    final session = HostSession.resume(BleHostLink(), save, hostPhoto: _myPhoto);
+    WidgetsBinding.instance.addPostFrameCallback((_) => session.open());
+    Navigator.of(context)
+        .push(MaterialPageRoute(
+          builder: (_) => GameScreen(
+            controller: session.controller!,
+            leaveStyle: LeaveStyle.host,
+            onLeave: (endForAll) => session.close(pause: !endForAll),
+          ),
+        ))
+        .then((_) => _reloadAfterGame());
+  }
+
+  Future<void> _discard({required bool hosted}) async {
+    await (hosted ? SavedGames.saveHosted(null) : SavedGames.saveLocal(null));
+    await _loadSaves();
+  }
+
+  Widget _continueSection() {
+    Widget row(SavedGame g, String kind, VoidCallback onTap, {required bool hosted}) => Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: ListTile(
+            tileColor: Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            leading: Icon(hosted ? Icons.wifi_tethering : Icons.people, color: Palette.accent),
+            title: Text(kind, style: const TextStyle(fontWeight: FontWeight.w800)),
+            subtitle: Text(tr("${g.seats.map((s) => s.name).join(', ')} - ${g.settings.mode == GameMode.seafarers ? 'Seafarers' : 'Original'}${g.settings.knights ? ' + Knights' : ''}, turn ${g.turnsPlayed + 1}", "${g.seats.map((s) => s.name).join(', ')} - ${g.settings.mode == GameMode.seafarers ? 'Sjøfarere' : 'Original'}${g.settings.knights ? ' + Riddere' : ''}, tur ${g.turnsPlayed + 1}")),
+            onTap: onTap,
+            trailing: IconButton(
+              tooltip: tr('Delete this saved game', 'Slett dette lagrede spillet'),
+              icon: const Icon(Icons.delete_outline),
+              onPressed: () => _discard(hosted: hosted),
+            ),
+          ),
+        );
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Icon(Icons.history, color: Palette.oceanBottom),
+        SizedBox(width: 6),
+        Text(tr('Continue a game', 'Fortsett et spill'), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+      ]),
+      if (_hostedSave != null) row(_hostedSave!, tr('Resume hosted game', 'Fortsett spillet du var vert for'), _resumeHosted, hosted: true),
+      if (_localSave != null) row(_localSave!, tr('Continue pass & play', 'Fortsett spillet på én telefon'), _continueLocal, hosted: false),
+      if (_joinedGame != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: ListTile(
+            tileColor: Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            leading: const Icon(Icons.bluetooth_searching, color: Palette.accent),
+            title: Text(tr('Rejoin game', 'Bli med igjen'), style: TextStyle(fontWeight: FontWeight.w800)),
+            subtitle: Text(tr('"$_joinedGame" - the host phone must be hosting it', '«$_joinedGame» - verten må ha spillet åpent')),
+            onTap: () => _join(rejoin: _joinedGame),
+            trailing: IconButton(
+              tooltip: tr('Forget this game', 'Glem dette spillet'),
+              icon: const Icon(Icons.delete_outline),
+              onPressed: () async {
+                await SavedGames.setLastJoined(null);
+                await _loadSaves();
+              },
+            ),
+          ),
+        ),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Palette.oceanTop, Palette.oceanBottom],
+          ),
+        ),
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: Column(children: [
+                  SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                    TextButton.icon(
+                      style: TextButton.styleFrom(foregroundColor: Colors.white),
+                      onPressed: () => showHowToPlay(context, settings: _settings, players: _count),
+                      icon: const Icon(Icons.menu_book),
+                      label: Text(tr('How to play', 'Slik spiller du'), style: TextStyle(fontWeight: FontWeight.w800)),
+                    ),
+                    const AudioToggles(),
+                  ])),
+                  const Icon(Icons.hexagon, size: 64, color: Palette.sand),
+                  const Text('Hexlands',
+                      style: TextStyle(fontSize: 34, fontWeight: FontWeight.w900, color: Colors.white)),
+                  Text(tr('Settle, trade and build. Offline.', 'Bosett, bytt og bygg. Uten internett.'), style: TextStyle(color: Colors.white70)),
+                  const SizedBox(height: 20),
+                  if (_localSave != null || _hostedSave != null || _joinedGame != null) ...[
+                    _card(_continueSection()),
+                    const SizedBox(height: 14),
+                  ],
+                  _card(_nearbySection()),
+                  const SizedBox(height: 22),
+                  // Pass and play is folded away until asked for; most games are nearby.
+                  InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () => setState(() => _passAndPlayOpen = !_passAndPlayOpen),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Row(children: [
+                        Expanded(
+                          child: Text(tr('Or pass one phone around', 'Eller send én telefon rundt'),
+                              style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
+                        ),
+                        AnimatedRotation(
+                          turns: _passAndPlayOpen ? 0.5 : 0,
+                          duration: const Duration(milliseconds: 200),
+                          child: const Icon(Icons.expand_more, color: Colors.white),
+                        ),
+                      ]),
+                    ),
+                  ),
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOut,
+                    alignment: Alignment.topCenter,
+                    child: !_passAndPlayOpen
+                        ? const SizedBox(width: double.infinity)
+                        : Column(children: [
+                            const SizedBox(height: 8),
+                            _card(_playersSection()),
+                            const SizedBox(height: 12),
+                            _card(_optionsSection()),
+                            const SizedBox(height: 16),
+                            SizedBox(
+                              width: double.infinity,
+                              height: 52,
+                              child: FilledButton.icon(
+                                style: FilledButton.styleFrom(backgroundColor: Palette.accent),
+                                onPressed: _start,
+                                icon: const Icon(Icons.play_arrow),
+                                label: Text(tr('Start pass & play', 'Start spill på én telefon'),
+                                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                              ),
+                            ),
+                          ]),
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _card(Widget child) => Material(
+        color: Palette.panel,
+        borderRadius: BorderRadius.circular(14),
+        elevation: 4,
+        child: Padding(padding: const EdgeInsets.all(14), child: child),
+      );
+
+  Widget _playersSection() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(tr('Players', 'Spillere'), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+        const SizedBox(height: 6),
+        SizedBox(
+          width: double.infinity,
+          child: SegmentedButton<int>(
+            segments: const [
+              ButtonSegment(value: 2, label: Text('2')),
+              ButtonSegment(value: 3, label: Text('3')),
+              ButtonSegment(value: 4, label: Text('4')),
+              ButtonSegment(value: 5, label: Text('5')),
+              ButtonSegment(value: 6, label: Text('6')),
+            ],
+            showSelectedIcon: false,
+            selected: {_count},
+            onSelectionChanged: (s) => setState(() => _count = s.first),
+          ),
+        ),
+        if (_count > 4)
+          Padding(
+            padding: EdgeInsets.only(top: 6),
+            child: Text(tr('5-6 players: a bigger board, more cards, and a bonus build for everyone between turns.', '5-6 spillere: et større brett, flere kort og en ekstra byggerunde for alle mellom turene.'),
+                style: TextStyle(color: Palette.inkSoft, fontSize: 12.5)),
+          ),
+        const SizedBox(height: 8),
+        for (var i = 0; i < _count; i++) _playerRow(i),
+      ]);
+
+  Widget _playerRow(int i) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(children: [
+          _PhotoButton(
+            photo: _photos[i],
+            name: _names[i].text,
+            color: Palette.playerChoices[_colors[i]],
+            size: 34,
+            onChanged: (p) {
+              setState(() => _photos[i] = p);
+              _rememberPassAndPlay();
+            },
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: TextField(
+              controller: _names[i],
+              decoration: const InputDecoration(isDense: true, border: OutlineInputBorder()),
+            ),
+          ),
+          const SizedBox(width: 8),
+          for (var c = 0; c < Palette.playerChoices.length; c++) _colorDot(i, c),
+        ]),
+      );
+
+  Widget _colorDot(int player, int color) {
+    final selected = _colors[player] == color;
+    final takenByOther = [for (var i = 0; i < _count; i++) if (i != player) _colors[i]].contains(color);
+    final c = Palette.playerChoices[color];
+    return GestureDetector(
+      onTap: takenByOther ? null : () => setState(() => _colors[player] = color),
+      child: Container(
+        width: 24,
+        height: 24,
+        margin: const EdgeInsets.symmetric(horizontal: 2),
+        decoration: BoxDecoration(
+          color: takenByOther ? c.withValues(alpha: 0.2) : c,
+          shape: BoxShape.circle,
+          border: Border.all(color: selected ? Palette.ink : Palette.darker(c, 0.3), width: selected ? 3 : 1),
+        ),
+      ),
+    );
+  }
+
+  Widget _optionsSection() => Column(children: [
+        SettingsEditor(
+          value: _settings,
+          onChanged: (v) {
+            setState(() => _settings = v);
+            SavedGames.remember({'settings': v.toJson()});
+          },
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(tr('Hide cards between turns', 'Skjul kortene mellom turene')),
+          subtitle: Text(tr('Shows a "pass the device" screen', 'Viser en «gi telefonen videre»-skjerm')),
+          value: _hideHands,
+          onChanged: (v) => setState(() => _hideHands = v),
+        ),
+      ]);
+
+  Widget _nearbySection() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(Icons.bluetooth, color: Palette.oceanBottom),
+          SizedBox(width: 6),
+          Text(tr('Play on two phones', 'Spill på flere telefoner'), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+        ]),
+        const SizedBox(height: 4),
+        Text(tr('Over Bluetooth, no internet needed. Works between iPhone and Android.', 'Over Bluetooth, uten internett. Virker mellom iPhone og Android.'),
+            style: TextStyle(color: Palette.inkSoft)),
+        const SizedBox(height: 10),
+        Row(children: [
+          _PhotoButton(
+            photo: _myPhoto,
+            name: _myName.text,
+            color: Palette.oceanBottom,
+            size: 44,
+            onChanged: (p) {
+              setState(() => _myPhoto = p);
+              SavedGames.remember({'photo': p});
+            },
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: TextField(
+          controller: _myName,
+          textCapitalization: TextCapitalization.words,
+          maxLength: 16,
+          decoration: InputDecoration(
+            isDense: true,
+            border: OutlineInputBorder(),
+            labelText: tr('Your name', 'Navnet ditt'),
+            counterText: '',
+          ),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: Palette.accent, minimumSize: const Size(0, 46)),
+              onPressed: _host,
+              icon: const Icon(Icons.wifi_tethering),
+              label: Text(tr('Host', 'Vert'), style: TextStyle(fontWeight: FontWeight.w800)),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: Palette.oceanBottom, minimumSize: const Size(0, 46)),
+              onPressed: _join,
+              icon: const Icon(Icons.bluetooth_searching),
+              label: Text(tr('Join', 'Bli med'), style: TextStyle(fontWeight: FontWeight.w800)),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 6),
+        Text(tr('One phone taps Host, the other taps Join.', 'Én telefon trykker Vert, de andre trykker Bli med.'), style: TextStyle(color: Palette.inkSoft, fontSize: 12.5)),
+      ]);
+}
+
+/// A round picture button: tap to pick a photo, take one, or remove it.
+class _PhotoButton extends StatelessWidget {
+  final String? photo;
+  final String name;
+  final Color color;
+  final double size;
+  final ValueChanged<String?> onChanged;
+  const _PhotoButton({required this.photo, required this.name, required this.color, required this.onChanged, this.size = 40});
+
+  bool get _hasCamera => defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
+
+  Future<void> _choose(BuildContext context) async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.photo_library),
+            title: Text(tr('Choose a photo', 'Velg et bilde')),
+            onTap: () => Navigator.pop(context, 'pick'),
+          ),
+          if (_hasCamera)
+            ListTile(
+              leading: const Icon(Icons.photo_camera),
+              title: Text(tr('Take a photo', 'Ta et bilde')),
+              onTap: () => Navigator.pop(context, 'camera'),
+            ),
+          if (photo != null)
+            ListTile(
+              leading: const Icon(Icons.delete_outline),
+              title: Text(tr('Remove picture', 'Fjern bildet')),
+              onTap: () => Navigator.pop(context, 'remove'),
+            ),
+        ]),
+      ),
+    );
+    if (choice == null) return;
+    if (choice == 'remove') return onChanged(null);
+    final picked = await pickPhoto(camera: choice == 'camera');
+    if (picked != null) onChanged(picked);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bytes = photo == null ? null : _decode(photo!);
+    return Tooltip(
+      message: tr('Player picture', 'Spillerbilde'),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: () => _choose(context),
+        child: Stack(clipBehavior: Clip.none, children: [
+          PlayerAvatar(name.trim().isEmpty ? '?' : name.trim(), color, size: size, photo: bytes),
+          if (bytes == null)
+            Positioned(
+              right: -3,
+              bottom: -3,
+              child: Container(
+                padding: const EdgeInsets.all(2),
+                decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                child: Icon(Icons.add_a_photo, size: size * 0.32, color: Palette.inkSoft),
+              ),
+            ),
+        ]),
+      ),
+    );
+  }
+
+  static final _cache = <String, Uint8List>{};
+  static Uint8List? _decode(String data) {
+    try {
+      return _cache.putIfAbsent(data, () => base64Decode(data));
+    } catch (_) {
+      return null;
+    }
+  }
+}

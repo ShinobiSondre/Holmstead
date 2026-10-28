@@ -1,0 +1,932 @@
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+
+import '../engine/actions.dart';
+import '../engine/card_tracker.dart';
+import '../engine/events.dart';
+import '../engine/game.dart';
+import '../engine/settings.dart';
+import '../engine/types.dart';
+import '../engine/undo.dart';
+import 'i18n.dart';
+import 'palette.dart';
+import 'sounds.dart';
+
+enum BuildMode {
+  none, road, settlement, city, ship, moveShip,
+
+  /// Knights & Barbarians.
+  knight, activateKnight, promoteKnight, knightAction, wall,
+
+  /// Picking spots on the board for a progress card.
+  progress,
+}
+
+class PlayerSetup {
+  final String name;
+  final Color color;
+  const PlayerSetup(this.name, this.color);
+}
+
+/// What the board should highlight and accept taps on.
+class BoardTargets {
+  final Set<int> vertices, edges, hexes;
+  const BoardTargets({this.vertices = const {}, this.edges = const {}, this.hexes = const {}});
+  static const none = BoardTargets();
+}
+
+/// A big announcement shown over the board for a moment.
+sealed class Splash {
+  const Splash();
+}
+
+/// Someone took Longest Road or Largest Army.
+class AwardSplash extends Splash {
+  final Award award;
+  final int player;
+  const AwardSplash(this.award, this.player);
+}
+
+/// The robber stole a card. [resource] is set when this phone may see which
+/// card it was (the thief and the victim, on their own phones).
+class StealSplash extends Splash {
+  final int thief, victim;
+  final Resource? resource;
+  const StealSplash(this.thief, this.victim, this.resource);
+}
+
+/// Seafarers: someone's first settlement on a new island.
+class IslandSplash extends Splash {
+  final int player;
+  const IslandSplash(this.player);
+}
+
+/// Something the player tried can't be done, and why.
+class BlockedSplash extends Splash {
+  final String title, reason;
+
+  /// Cards still missing, when not affording it is the reason.
+  final ResourceSet? missing;
+  const BlockedSplash(this.title, this.reason, {this.missing});
+}
+
+/// Knights & Barbarians: the barbarians landed.
+class BarbarianSplash extends Splash {
+  final BarbarianAttack attack;
+
+  /// Who got the Defender point, if anyone.
+  final int? defender;
+  const BarbarianSplash(this.attack, this.defender);
+}
+
+/// Knights & Barbarians: a metropolis was raised.
+class MetropolisSplash extends Splash {
+  final Track track;
+  final int player;
+  const MetropolisSplash(this.track, this.player);
+}
+
+/// Another player wants this phone's player to hurry up.
+class HurrySplash extends Splash {
+  final int from;
+  const HurrySplash(this.from);
+}
+
+/// Called instead of applying an action directly when the game is played over
+/// a connection. Returns an error, or null once the action is applied or sent.
+typedef SubmitAction = String? Function(int player, GameAction action);
+
+/// Holds the game and tracks UI-only state: build mode, whose hand is shown,
+/// and the per-player card trackers.
+///
+/// On one device (pass and play) every seat is controlled here. On several
+/// phones [localSeat] is this phone's player, and actions go through [submit].
+class GameController extends ChangeNotifier {
+  Game game;
+  final List<Color> colors;
+  final bool trackerEnabled;
+  final bool hideHandsBetweenTurns;
+
+  final int? localSeat;
+  final SubmitAction? submit;
+
+  /// The seed the game was built from. With [history] it rebuilds the game.
+  final int seed;
+
+  /// Every action applied on this device, in order. Pass and play only:
+  /// it's what gets saved so the game can be continued later.
+  final List<(int, GameAction)> history = [];
+
+  /// Sends a "hurry up" to whoever's turn it is. Only on several phones.
+  final VoidCallback? requestHurry;
+
+  /// On several phones: whether this phone's last move can be taken back,
+  /// and asking the host to do it.
+  final bool Function()? canUndoRemote;
+  final VoidCallback? requestUndo;
+
+  /// Connection trouble to show over the board, e.g. "Reconnecting...".
+  String? notice;
+
+  BuildMode mode = BuildMode.none;
+  final Map<int, CardTracker> _trackers = {};
+  int? _revealedFor;
+
+  /// Bumped on every error so the UI can show a snackbar once per error.
+  int errorSerial = 0;
+  String? lastError;
+
+  GameController({
+    required List<PlayerSetup> players,
+    required this.seed,
+    this.trackerEnabled = true,
+    this.hideHandsBetweenTurns = true,
+    GameSettings settings = const GameSettings(),
+  })  : game = Game.create(playerNames: [for (final p in players) p.name], seed: seed, settings: settings),
+        colors = [for (final p in players) p.color],
+        localSeat = null,
+        submit = null,
+        requestHurry = null,
+        canUndoRemote = null,
+        requestUndo = null {
+    _seenEvents = game.events.length;
+  }
+
+  GameController.networked({
+    required List<PlayerSetup> players,
+    required this.seed,
+    required int this.localSeat,
+    required SubmitAction this.submit,
+    this.requestHurry,
+    this.canUndoRemote,
+    this.requestUndo,
+    GameSettings settings = const GameSettings(),
+    this.trackerEnabled = true,
+  })  : game = Game.create(playerNames: [for (final p in players) p.name], seed: seed, settings: settings),
+        colors = [for (final p in players) p.color],
+        hideHandsBetweenTurns = false {
+    _seenEvents = game.events.length;
+  }
+
+  // --- Announcements --------------------------------------------------------
+
+  /// Game events already turned into sounds and splashes.
+  int _seenEvents = 0;
+  final List<Splash> _splashes = [];
+
+  /// The announcement on screen right now, if any.
+  Splash? get splash => _splashes.firstOrNull;
+
+  void dismissSplash() {
+    if (_splashes.isEmpty) return;
+    _splashes.removeAt(0);
+    notifyListeners();
+  }
+
+  /// Turns new game events into sounds and big announcements.
+  void _announce() {
+    final events = game.events;
+    for (; _seenEvents < events.length; _seenEvents++) {
+      switch (events[_seenEvents]) {
+        case DiceRolled():
+          Sounds.instance.play(Sfx.dice);
+        case Built():
+          Sounds.instance.play(Sfx.build);
+        case AwardChanged(:final award, :final player?):
+          _splashes.add(AwardSplash(award, player));
+          Sounds.instance.play(Sfx.fanfare);
+        case final Stolen e:
+          // On one shared device everyone is looking, so the card stays secret.
+          final mine = isNetworked && e.visibleTo(localSeat!);
+          _splashes.add(StealSplash(e.thief, e.victim, mine ? e.resource : null));
+          Sounds.instance.play(Sfx.steal);
+        case TurnStarted(:final player):
+          if (isNetworked && player == localSeat) Sounds.instance.play(Sfx.yourTurn);
+        case IslandSettled(:final player):
+          _splashes.add(IslandSplash(player));
+          Sounds.instance.play(Sfx.fanfare);
+        case final BarbarianAttack a:
+          final next = _seenEvents + 1 < events.length ? events[_seenEvents + 1] : null;
+          _splashes.add(BarbarianSplash(a, next is DefenderAwarded ? next.player : null));
+          Sounds.instance.play(a.barbariansWon ? Sfx.steal : Sfx.fanfare);
+        case MetropolisChanged(:final track, :final player):
+          _splashes.add(MetropolisSplash(track, player));
+          Sounds.instance.play(Sfx.fanfare);
+        case ProgressDrawn(:final player, :final point?):
+          showInfo(tr('${nameOf(player)} drew ${progressName(point)}: +1 victory point!', '${nameOf(player)} trakk ${progressName(point)}: +1 seierspoeng!'));
+        case ProgressPlayed(:final player, :final card):
+          if (!isNetworked || player != localSeat) showInfo(tr('${nameOf(player)} played ${progressName(card)}', '${nameOf(player)} spilte ${progressName(card)}'));
+        case BarbariansAdvanced(:final position):
+          if (position == Rules.barbarianDistance - 1) showInfo(tr('The barbarians are one step from landing!', 'Barbarene er ett steg fra å gå i land!'));
+        case GameWon():
+          Sounds.instance.play(Sfx.fanfare);
+        default:
+          break;
+      }
+    }
+  }
+
+  // --- Hurry up -------------------------------------------------------------
+
+  DateTime? _lastHurry;
+  static const hurryCooldown = Duration(seconds: 15);
+
+  /// Whether this phone can tell the current player to hurry up.
+  bool get canHurry =>
+      requestHurry != null && game.phase != Phase.gameOver && !controls(game.currentPlayer);
+
+  void hurry() {
+    if (!canHurry) return;
+    final last = _lastHurry;
+    if (last != null && DateTime.now().difference(last) < hurryCooldown) {
+      showInfo(tr('Give ${nameOf(game.currentPlayer)} a moment before hurrying again.', 'Gi ${nameOf(game.currentPlayer)} litt tid før du maser igjen.'));
+      return;
+    }
+    _lastHurry = DateTime.now();
+    requestHurry!();
+    showInfo(tr('You told ${nameOf(game.currentPlayer)} to hurry up!', 'Du ba ${nameOf(game.currentPlayer)} skynde seg!'));
+  }
+
+  /// Player [from] told player [to] to hurry up.
+  void onHurried(int from, int to) {
+    if (to == localSeat) {
+      _splashes.add(HurrySplash(from));
+      Sounds.instance.play(Sfx.hurry);
+      notifyListeners();
+    } else if (from != localSeat) {
+      showInfo(tr('${nameOf(from)} told ${nameOf(to)} to hurry up!', '${nameOf(from)} ba ${nameOf(to)} skynde seg!'));
+    }
+  }
+
+  bool get isNetworked => localSeat != null;
+
+  /// Whether this device may act for [player].
+  bool controls(int player) => localSeat == null || localSeat == player;
+
+  /// Whether the player whose turn it is can use this device right now.
+  bool get myTurn => !needsHandoff && controls(game.currentPlayer);
+
+  /// The player whose hand is on screen right now.
+  int get viewer {
+    if (localSeat != null) return localSeat!;
+    if (game.phase == Phase.discard && game.pendingDiscards.isNotEmpty) {
+      return game.pendingDiscards.keys.first;
+    }
+    if (game.phase == Phase.goldPick && game.pendingGold.isNotEmpty) {
+      return game.pendingGold.keys.first;
+    }
+    return chooser ?? game.currentPlayer;
+  }
+
+  /// Knights & Barbarians: who has to choose something right now, when that
+  /// isn't simply the player whose turn it is.
+  int? get chooser {
+    final k = game.ck;
+    if (k == null) return null;
+    return switch (game.phase) {
+      Phase.pillage => k.pendingPillage.firstOrNull,
+      Phase.pickProgress => k.pendingPicks.firstOrNull,
+      Phase.progressDiscard => k.pendingProgressDiscard.firstOrNull,
+      Phase.retreat => k.retreating?.owner,
+      Phase.deserter => game.deserterChooser,
+      Phase.giveCards => k.pendingGives.keys.firstOrNull,
+      _ => null,
+    };
+  }
+
+  bool get needsHandoff =>
+      localSeat == null &&
+      hideHandsBetweenTurns && game.phase != Phase.gameOver && _revealedFor != viewer;
+
+  bool _startRollSeen = false;
+
+  /// The dice roll that picked the first player, shown once before setup.
+  StartingRoll? get startingRoll {
+    if (_startRollSeen || game.setupStep > 0 || game.phase != Phase.setupSettlement) return null;
+    return game.events.whereType<StartingRoll>().firstOrNull;
+  }
+
+  void dismissStartingRoll() {
+    _startRollSeen = true;
+    notifyListeners();
+  }
+
+  void reveal() {
+    _revealedFor = viewer;
+    notifyListeners();
+  }
+
+  Color colorOf(int p) => colors[p];
+  String nameOf(int p) => game.players[p].name;
+
+  CardTracker tracker(int forViewer) =>
+      _trackers.putIfAbsent(forViewer, () => CardTracker(game.playerCount, forViewer))..sync(game.events);
+
+  String? act(int player, GameAction action) {
+    final error = !controls(player)
+        ? tr('Wait for your turn.', 'Vent på din tur.')
+        : submit != null
+            ? submit!(player, action)
+            : game.apply(player, action);
+    if (error == null && submit == null) history.add((player, action));
+    if (error != null) {
+      showError(error);
+    } else {
+      mode = BuildMode.none;
+      _announce();
+    }
+    notifyListeners();
+    return error;
+  }
+
+  // --- Undo -----------------------------------------------------------------
+
+  /// Whether the player on this device can take back their last move.
+  bool get canUndo {
+    if (isNetworked) return canUndoRemote?.call() ?? false;
+    final last = history.lastOrNull;
+    return last != null && canUndoLast(game, last.$1, last);
+  }
+
+  void undo() {
+    if (!canUndo) return;
+    if (isNetworked) {
+      requestUndo?.call();
+      return;
+    }
+    history.removeLast();
+    replaceGame(replay(game, history, seed));
+  }
+
+  /// Replays saved [actions] onto a fresh game, to continue it.
+  void restore(List<(int, GameAction)> actions) {
+    for (final (p, a) in actions) {
+      if (game.apply(p, a) == null) history.add((p, a));
+    }
+    _seenEvents = game.events.length;
+    _startRollSeen = game.setupStep > 0 || game.turn > 0;
+    notifyListeners();
+  }
+
+  /// Explains a refused move with a pop-up.
+  void showError(String message) => explain(tr("Can't do that", "Det går ikke"), message);
+
+  /// Shows why something can't be done. A newer explanation replaces one
+  /// still on screen instead of queueing up behind it.
+  void explain(String title, String reason, {ResourceSet? missing}) {
+    // Reasons from the rules come in English.
+    reason = tRule(reason);
+    lastError = reason;
+    errorSerial++;
+    final current = splash;
+    if (current is BlockedSplash) _splashes.removeAt(0);
+    _splashes.insert(0, BlockedSplash(title, reason, missing: missing != null && missing.isNotEmpty ? missing : null));
+    notifyListeners();
+  }
+
+  /// A short note at the bottom of the screen, for things that went fine.
+  int infoSerial = 0;
+  String? lastInfo;
+  void showInfo(String message) {
+    lastInfo = message;
+    infoSerial++;
+    notifyListeners();
+  }
+
+  // --- Why a button is greyed out ------------------------------------------
+
+  /// What the current phase is waiting for, as a reason for a blocked move.
+  String? _phaseBlock() {
+    final p = game.currentPlayer;
+    if (game.phase == Phase.gameOver) return tr('The game is over.', 'Spillet er over.');
+    if (!controls(p) || needsHandoff) return tr("It's ${nameOf(p)}'s turn. Wait for yours.", "Det er ${nameOf(p)} sin tur. Vent på din.");
+    return switch (game.phase) {
+      Phase.setupSettlement || Phase.setupRoad => tr('Place your starting pieces first.', 'Sett ut startbrikkene dine først.'),
+      Phase.roll => tr('Roll the dice first.', 'Kast terningene først.'),
+      Phase.discard => tr('Wait until everyone has discarded.', 'Vent til alle har kastet kort.'),
+      Phase.moveRobber => game.isSeafarers ? tr('Move the robber or the pirate first.', 'Flytt røveren eller piraten først.') : tr('Move the robber first.', 'Flytt røveren først.'),
+      Phase.steal => tr('Choose who to steal from first.', 'Velg hvem du stjeler fra først.'),
+      Phase.roadBuilding => tr('Place your free roads first.', 'Sett ut gratisveiene dine først.'),
+      Phase.goldPick => tr('Wait until the gold has been picked.', 'Vent til gullet er valgt.'),
+      Phase.pillage => tr('Wait until the barbarians have pillaged.', 'Vent til barbarene har plyndret.'),
+      Phase.pickProgress => tr('Wait until the defenders have picked their cards.', 'Vent til forsvarerne har valgt kortene sine.'),
+      Phase.progressDiscard => tr('Wait until extra progress cards are put back.', 'Vent til ekstra fremskrittskort er lagt tilbake.'),
+      Phase.retreat => tr('Wait until the chased-off knight has moved.', 'Vent til den bortjagede ridderen har flyttet seg.'),
+      Phase.deserter => tr('Finish the Deserter first.', 'Gjør ferdig Desertøren først.'),
+      Phase.giveCards => tr('Wait until the cards have been handed over.', 'Vent til kortene er gitt.'),
+      _ => null,
+    };
+  }
+
+  ResourceSet _missing(ResourceSet cost) {
+    final hand = game.players[game.currentPlayer].hand;
+    return ResourceSet([for (final r in Resource.values) cost[r] > hand[r] ? cost[r] - hand[r] : 0]);
+  }
+
+  static Map<PieceKind, String> get _pieceNames => {
+    PieceKind.road: tr('road', 'vei'),
+    PieceKind.settlement: tr('settlement', 'hus'),
+    PieceKind.city: tr('city', 'by'),
+    PieceKind.ship: tr('ship', 'skip'),
+    PieceKind.knight: tr('knight', 'ridder'),
+    PieceKind.cityWall: tr('city wall', 'bymur'),
+  };
+
+  void explainBuild(PieceKind k) {
+    final name = _pieceNames[k]!;
+    final title = tr("Can't build a $name", "Kan ikke bygge $name");
+    final phase = _phaseBlock();
+    if (phase != null) return explain(title, phase);
+    final p = game.currentPlayer, pl = game.players[p];
+    final left = switch (k) {
+      PieceKind.road => pl.roadsLeft,
+      PieceKind.settlement => pl.settlementsLeft,
+      PieceKind.city => pl.citiesLeft,
+      PieceKind.ship => pl.shipsLeft,
+      PieceKind.knight => game.freeKnight(p, 1) ? 1 : 0,
+      PieceKind.cityWall => Rules.maxCityWalls - game.wallCount(p),
+    };
+    if (left == 0 && k == PieceKind.knight) return explain(title, tr('Both your basic knights are already on the board.', 'Begge de vanlige ridderne dine er allerede på brettet.'));
+    if (left == 0 && k == PieceKind.cityWall) return explain(title, tr('You already have ${Rules.maxCityWalls} city walls.', 'Du har allerede ${Rules.maxCityWalls} bymurer.'));
+    if (left == 0) {
+      return explain(title, k == PieceKind.city ? tr('All 4 of your cities are on the board.', 'Alle de 4 byene dine er på brettet.') : tr('You have used all your ${name}s.', 'Du har brukt opp alle brikkene dine av den typen.'));
+    }
+    final missing = _missing(Costs.of(k));
+    if (missing.isNotEmpty) return explain(title, tr('You need more cards.', 'Du trenger flere kort.'), missing: missing);
+    explain(title, switch (k) {
+      PieceKind.road => tr('There is nowhere to put one. A road must join one of your roads, settlements or cities.', 'Det er ingen plass til en. En vei må henge sammen med en av veiene, husene eller byene dine.'),
+      PieceKind.settlement => tr('There is no free spot. A settlement needs one of your roads (or ships) leading to it, and the corners next to it must be empty.', 'Det er ingen ledig plass. Et hus trenger en av veiene (eller skipene) dine fram til seg, og hjørnene ved siden av må være tomme.'),
+      PieceKind.city => tr('A city replaces one of your settlements, and you have none on the board.', 'En by erstatter et av husene dine, og du har ingen på brettet.'),
+      PieceKind.ship => tr('There is nowhere to put one. A ship goes on a sea edge next to your coastal settlement or at the end of your ship line, and not next to the pirate.', 'Det er ingen plass til et. Et skip står på en kant mot havet ved huset ditt på kysten eller ved enden av skipsrekken din, og ikke ved piraten.'),
+      PieceKind.knight => tr('A knight needs an empty corner along one of your roads.', 'En ridder trenger et tomt hjørne langs en av veiene dine.'),
+      PieceKind.cityWall => tr('A city wall goes around one of your cities, and each city takes one.', 'En bymur står rundt en av byene dine, og hver by kan ha én.'),
+    });
+  }
+
+  /// Knights & Barbarians buttons that work on knights already standing.
+  void explainKnight(BuildMode m) {
+    final title = switch (m) {
+      BuildMode.activateKnight => tr("Can't activate a knight", "Kan ikke aktivere en ridder"),
+      BuildMode.promoteKnight => tr("Can't promote a knight", "Kan ikke forfremme en ridder"),
+      _ => tr("No knight can act", "Ingen ridder kan gjøre noe"),
+    };
+    final phase = _phaseBlock();
+    if (phase != null) return explain(title, phase);
+    final p = game.currentPlayer;
+    final mine = game.ck!.knights.values.where((k) => k.owner == p).toList();
+    if (mine.isEmpty) return explain(title, tr('You have no knights yet. Build one first (1 wool and 1 ore).', 'Du har ingen riddere ennå. Bygg en først (1 sau og 1 malm).'));
+    switch (m) {
+      case BuildMode.activateKnight:
+        if (game.activatableKnights(p).isEmpty) return explain(title, tr('All your knights are already active.', 'Alle ridderne dine er allerede aktive.'));
+        return explain(title, tr('Activating costs 1 grain.', 'Å aktivere koster 1 strå.'), missing: _missing(Costs.activateKnight));
+      case BuildMode.promoteKnight:
+        if (game.promotableKnights(p).isEmpty) {
+          return explain(title, tr('Each knight can go up one level a turn, if you have a piece of the next level left. Mighty knights need the Fortress (politics level 3).', 'Hver ridder kan gå opp ett nivå per tur, hvis du har en brikke på neste nivå igjen. Mektige riddere trenger Festningen (politikk nivå 3).'));
+        }
+        return explain(title, tr('Promoting costs 1 wool and 1 ore.', 'Å forfremme koster 1 sau og 1 malm.'), missing: _missing(Costs.promoteKnight));
+      default:
+        if (game.phase == Phase.specialBuild) return explain(title, tr('Knights only act on your own turn.', 'Riddere gjør bare ting på din egen tur.'));
+        return explain(title, tr('Only an active knight can act, and not on the turn it was activated. It can move along your roads, chase off a weaker knight, or chase the robber (once the barbarians have attacked).', 'Bare en aktiv ridder kan gjøre noe, og ikke samme tur som den ble aktivert. Den kan gå langs veiene dine, jage bort en svakere ridder eller jage røveren (når barbarene har angrepet).'));
+    }
+  }
+
+  void explainImprove(Track t) {
+    final title = tr("Can't build ${improvementName(t, min(Rules.maxImprovement, game.ck!.level(game.currentPlayer, t) + 1))}", "Kan ikke bygge ${improvementName(t, min(Rules.maxImprovement, game.ck!.level(game.currentPlayer, t) + 1))}");
+    final phase = _phaseBlock();
+    if (phase != null) return explain(title, phase);
+    final p = game.currentPlayer;
+    final reason = game.improveBlockedReason(p, t);
+    if (reason == null) return;
+    final cost = game.improvementCost(p, t);
+    final have = game.players[p].hand[t.commodity];
+    explain(title, reason,
+        missing: have < cost ? ResourceSet.single(t.commodity, cost - have) : null);
+  }
+
+  void explainProgress(ProgressCard card) {
+    final p = game.currentPlayer;
+    final reason = controls(p) && !needsHandoff
+        ? game.progressBlockedReason(p, card)
+        : tr("It's ${nameOf(p)}'s turn. Wait for yours.", "Det er ${nameOf(p)} sin tur. Vent på din.");
+    explain(tr("Can't play ${progressName(card)}", "Kan ikke spille ${progressName(card)}"), reason ?? tr('Not right now.', 'Ikke akkurat nå.'));
+  }
+
+  void explainDevCardBuy() {
+    final title = tr("Can't buy a development card", "Kan ikke kjøpe et utviklingskort");
+    final phase = _phaseBlock();
+    if (phase != null) return explain(title, phase);
+    if (game.devDeck.isEmpty) return explain(title, tr('All development cards have been bought.', 'Alle utviklingskortene er kjøpt.'));
+    explain(title, tr('You need more cards.', 'Du trenger flere kort.'), missing: _missing(Costs.devCard));
+  }
+
+  void explainTrade() {
+    final title = tr("Can't trade now", "Kan ikke bytte nå");
+    final phase = _phaseBlock();
+    if (phase != null) return explain(title, phase);
+    if (game.phase == Phase.specialBuild) {
+      return explain(title, tr('This is a bonus build between turns: you can build and buy development cards, but trading waits for your own turn.', 'Dette er en ekstra byggerunde mellom turene: du kan bygge og kjøpe utviklingskort, men bytting venter til din egen tur.'));
+    }
+    if (game.tradeOffer != null) return explain(title, tr('Finish or cancel the trade offer first.', 'Gjør ferdig eller avbryt byttetilbudet først.'));
+    explain(title, tr('You have no cards to trade.', 'Du har ingen kort å bytte.'));
+  }
+
+  void explainMoveShip() {
+    final title = tr("Can't move a ship", "Kan ikke flytte et skip");
+    final phase = _phaseBlock();
+    if (phase != null) return explain(title, phase);
+    if (game.phase == Phase.specialBuild) return explain(title, tr('Ships can only sail on your own turn.', 'Skip kan bare seile på din egen tur.'));
+    if (game.shipMovedThisTurn) return explain(title, tr('You already moved a ship this turn. One move per turn.', 'Du har allerede flyttet et skip denne turen. Ett flytt per tur.'));
+    explain(title, tr('Only a ship at the open end of a line can sail: not one built this turn, not one next to the pirate, and it needs somewhere to go.', 'Bare et skip ytterst på en rekke kan seile: ikke et som ble bygd denne turen, ikke et ved piraten, og det må ha et sted å seile.'));
+  }
+
+  void explainUndo() {
+    explain(tr('Nothing to undo', 'Ingenting å angre'), tr('You can take back your own builds, ship moves and bank trades from this turn. Dice rolls, development cards, the robber and trades with players stay done.', 'Du kan angre egne bygg, skipsflytt og bytter med banken denne turen. Terningkast, utviklingskort, røveren og bytter med spillere kan ikke angres.'));
+  }
+
+  void explainRoll() {
+    final title = tr("Can't roll", "Kan ikke kaste");
+    final p = game.currentPlayer;
+    if (!controls(p) || needsHandoff) return explain(title, tr("It's ${nameOf(p)}'s turn. Wait for yours.", "Det er ${nameOf(p)} sin tur. Vent på din."));
+    if (game.hasRolled) return explain(title, tr('You already rolled this turn.', 'Du har allerede kastet denne turen.'));
+    explain(title, _phaseBlock() ?? tr('Not right now.', 'Ikke akkurat nå.'));
+  }
+
+  void explainEndTurn() => explain(tr("Can't end your turn yet", "Kan ikke avslutte turen ennå"), _phaseBlock() ?? tr('Not right now.', 'Ikke akkurat nå.'));
+
+  void explainDevCard(DevCard card) {
+    final p = game.currentPlayer;
+    final reason = controls(p) && !needsHandoff
+        ? game.devCardBlockedReason(p, card)
+        : tr("It's ${nameOf(p)}'s turn. Wait for yours.", "Det er ${nameOf(p)} sin tur. Vent på din.");
+    explain(tr("Can't play this card", "Kan ikke spille dette kortet"), reason ?? tr('Not right now.', 'Ikke akkurat nå.'));
+  }
+
+  /// Call after the game changed outside [act], e.g. a move from another phone.
+  void changed() {
+    _announce();
+    notifyListeners();
+  }
+
+  /// Swaps in a rebuilt copy of the game, e.g. after resyncing with the host.
+  void replaceGame(Game g) {
+    game = g;
+    // A rebuilt game replays every event; don't announce the old ones again.
+    _seenEvents = g.events.length;
+    _trackers.clear();
+    if (mode != BuildMode.none && !myTurn) mode = BuildMode.none;
+    notifyListeners();
+  }
+
+  void setNotice(String? text) {
+    if (notice == text) return;
+    notice = text;
+    notifyListeners();
+  }
+
+  void setMode(BuildMode m) {
+    mode = mode == m ? BuildMode.none : m;
+    _movingShip = null;
+    _actingKnight = null;
+    _pick = null;
+    notifyListeners();
+  }
+
+  /// Seafarers: the ship picked up in [BuildMode.moveShip], waiting for where to go.
+  int? _movingShip;
+  int? get movingShip => _movingShip;
+
+  /// Knights & Barbarians: the knight picked in [BuildMode.knightAction].
+  int? _actingKnight;
+  int? get actingKnight => _actingKnight;
+
+  /// A progress card waiting for spots on the board.
+  _ProgressPick? _pick;
+  ProgressCard? get pickingFor => _pick?.card;
+
+  /// Starts picking board spots for [card]; plays it once enough are picked.
+  void pickForProgress(ProgressCard card) {
+    final kind = switch (card) {
+      ProgressCard.inventor || ProgressCard.merchant || ProgressCard.bishop => _PickKind.hex,
+      ProgressCard.diplomat => _PickKind.edge,
+      _ => _PickKind.vertex,
+    };
+    final need = switch (card) {
+      ProgressCard.inventor => 2,
+      ProgressCard.smith => min(2, game.promotableKnights(game.currentPlayer).length),
+      _ => 1,
+    };
+    mode = BuildMode.progress;
+    _pick = _ProgressPick(card, kind, need);
+    notifyListeners();
+  }
+
+  Set<int> _progressSpots(int p) {
+    final pick = _pick;
+    if (pick == null) return {};
+    final all = switch (pick.card) {
+      ProgressCard.engineer => game.wallSpots(p),
+      ProgressCard.medicine => game.legalCitySpots(p),
+      ProgressCard.smith => game.promotableKnights(p),
+      ProgressCard.intrigue => game.intrigueTargets(p),
+      ProgressCard.inventor => game.inventorHexes(),
+      ProgressCard.merchant => game.merchantHexes(p),
+      ProgressCard.bishop => [for (final h in game.board.hexes) if (h.isLand && h.id != game.robberHex) h.id],
+      ProgressCard.diplomat => game.openRoads(),
+      _ => <int>[],
+    };
+    return {for (final x in all) if (!pick.picked.contains(x)) x};
+  }
+
+  void _tapForProgress(int id) {
+    final pick = _pick!;
+    pick.picked.add(id);
+    if (pick.picked.length < pick.need) {
+      notifyListeners();
+      return;
+    }
+    _pick = null;
+    act(game.currentPlayer, PlayProgress(pick.card, targets: List.of(pick.picked)));
+  }
+
+  /// Edges where only a ship fits (not a road), for setup and Road Building.
+  Set<int> _shipOnlySpots(int p) {
+    if (game.players[p].shipsLeft == 0) return {};
+    final roads = game.legalRoadSpots(p).toSet();
+    return {for (final e in game.legalShipSpots(p)) if (!roads.contains(e)) e};
+  }
+
+  Set<int> _freeRoadSpots(int p) =>
+      game.phase == Phase.roadBuilding && game.players[p].roadsLeft == 0 ? {} : game.legalRoadSpots(p).toSet();
+
+  /// Whether the player who has to choose right now can use this device.
+  bool get _chooserHere {
+    final who = chooser;
+    return who != null && controls(who) && !needsHandoff;
+  }
+
+  BoardTargets get targets {
+    final p = game.currentPlayer;
+    // Knights & Barbarians choices made by whoever is asked, on the board.
+    switch (game.phase) {
+      case Phase.pillage:
+        return _chooserHere ? BoardTargets(vertices: game.pillageable(chooser!).toSet()) : BoardTargets.none;
+      case Phase.retreat:
+        return _chooserHere ? BoardTargets(vertices: game.retreatSpots().toSet()) : BoardTargets.none;
+      case Phase.deserter:
+        return _chooserHere ? BoardTargets(vertices: game.deserterSpots().toSet()) : BoardTargets.none;
+      default:
+        break;
+    }
+    if (!myTurn) return BoardTargets.none;
+    switch (game.phase) {
+      case Phase.setupSettlement:
+        return BoardTargets(vertices: game.legalSettlementSpots(p).toSet());
+      case Phase.setupRoad:
+      case Phase.roadBuilding:
+        if (mode == BuildMode.ship) return BoardTargets(edges: game.legalShipSpots(p).toSet());
+        return BoardTargets(edges: {..._freeRoadSpots(p), ..._shipOnlySpots(p)});
+      case Phase.moveRobber:
+        return BoardTargets(hexes: game.legalRobberHexes().toSet());
+      case Phase.main:
+      case Phase.specialBuild:
+        return switch (mode) {
+          BuildMode.road => BoardTargets(edges: game.legalRoadSpots(p).toSet()),
+          BuildMode.settlement => BoardTargets(vertices: game.legalSettlementSpots(p).toSet()),
+          BuildMode.city => BoardTargets(vertices: game.legalCitySpots(p).toSet()),
+          BuildMode.ship => BoardTargets(edges: game.legalShipSpots(p).toSet()),
+          BuildMode.moveShip => _movingShip == null
+              ? BoardTargets(edges: {
+                  for (final e in game.movableShips(p))
+                    if (game.shipDestinations(p, e).isNotEmpty) e,
+                })
+              : BoardTargets(edges: game.shipDestinations(p, _movingShip!).toSet()),
+          BuildMode.knight => BoardTargets(vertices: game.legalKnightSpots(p).toSet()),
+          BuildMode.activateKnight => BoardTargets(vertices: game.activatableKnights(p).toSet()),
+          BuildMode.promoteKnight => BoardTargets(vertices: game.promotableKnights(p).toSet()),
+          BuildMode.wall => BoardTargets(vertices: game.wallSpots(p).toSet()),
+          BuildMode.knightAction => _actingKnight == null
+              ? BoardTargets(vertices: game.actingKnights(p).toSet())
+              : BoardTargets(
+                  vertices: game.knightDestinations(p, _actingKnight!).toSet(),
+                  hexes: game.canChaseRobber(p, _actingKnight!) ? {game.robberHex} : const {},
+                ),
+          BuildMode.progress => switch (_pick?.kind) {
+              _PickKind.hex => BoardTargets(hexes: _progressSpots(p)),
+              _PickKind.edge => BoardTargets(edges: _progressSpots(p)),
+              _PickKind.vertex => BoardTargets(vertices: _progressSpots(p)),
+              null => BoardTargets.none,
+            },
+          BuildMode.none => BoardTargets.none,
+        };
+      default:
+        return BoardTargets.none;
+    }
+  }
+
+  void tapVertex(int v) {
+    final p = game.currentPlayer;
+    switch (game.phase) {
+      case Phase.pillage:
+        act(chooser!, PillageCity(v));
+        return;
+      case Phase.retreat:
+        act(chooser!, RetreatKnight(v));
+        return;
+      case Phase.deserter:
+        act(chooser!, PickKnight(v));
+        return;
+      case Phase.main || Phase.specialBuild:
+        switch (mode) {
+          case BuildMode.city:
+            act(p, PlaceCity(v));
+          case BuildMode.knight:
+            act(p, BuildKnight(v));
+          case BuildMode.activateKnight:
+            act(p, ActivateKnight(v));
+          case BuildMode.promoteKnight:
+            act(p, PromoteKnight(v));
+          case BuildMode.wall:
+            act(p, BuildCityWall(v));
+          case BuildMode.knightAction:
+            final from = _actingKnight;
+            if (from == null) {
+              _actingKnight = v;
+              notifyListeners();
+            } else {
+              _actingKnight = null;
+              act(p, MoveKnight(from, v));
+            }
+          case BuildMode.progress:
+            _tapForProgress(v);
+          default:
+            act(p, PlaceSettlement(v));
+        }
+      default:
+        act(p, PlaceSettlement(v));
+    }
+  }
+
+  void tapEdge(int e) {
+    final p = game.currentPlayer;
+    final phase = game.phase;
+    if (phase == Phase.setupRoad || phase == Phase.roadBuilding) {
+      // Coastlines take a road unless the ship button is on.
+      final asShip = mode == BuildMode.ship || !_freeRoadSpots(p).contains(e);
+      act(p, asShip ? PlaceShip(e) : PlaceRoad(e));
+      return;
+    }
+    switch (mode) {
+      case BuildMode.ship:
+        act(p, PlaceShip(e));
+      case BuildMode.progress:
+        _tapForProgress(e);
+      case BuildMode.moveShip:
+        final from = _movingShip;
+        if (from == null) {
+          _movingShip = e;
+          notifyListeners();
+        } else {
+          _movingShip = null;
+          act(p, MoveShip(from, e));
+        }
+      default:
+        act(p, PlaceRoad(e));
+    }
+  }
+
+  void tapHex(int h) {
+    final p = game.currentPlayer;
+    if (game.phase != Phase.moveRobber && mode == BuildMode.progress) return _tapForProgress(h);
+    if (game.phase != Phase.moveRobber && mode == BuildMode.knightAction && _actingKnight != null) {
+      final k = _actingKnight!;
+      _actingKnight = null;
+      act(p, ChaseRobber(k));
+      return;
+    }
+    act(p, MoveRobber(h));
+  }
+
+  /// The instruction shown at the top of the board.
+  String get prompt {
+    final p = game.currentPlayer;
+    // On your own phone the prompt talks to you; otherwise it names the player.
+    String to(int player, String text) =>
+        isNetworked && player == localSeat ? '${text[0].toUpperCase()}${text.substring(1)}' : '${nameOf(player)}: $text';
+    String waiting(String text) => tr('Waiting for ${nameOf(p)} to $text', 'Venter på at ${nameOf(p)} skal $text');
+    final mine = controls(p);
+    switch (game.phase) {
+      case Phase.setupSettlement:
+        final which = game.setupRound == 1 ? tr('first', 'første') : tr('second', 'andre');
+        return mine ? to(p, tr('place your $which settlement', 'sett ut ditt $which hus')) : waiting(tr('place a settlement', 'sette ut et hus'));
+      case Phase.setupRoad:
+        if (!mine) return waiting(game.isSeafarers ? tr('place a road or ship', 'sette ut en vei eller et skip') : tr('place a road', 'sette ut en vei'));
+        if (mode == BuildMode.ship) return to(p, tr('place a ship next to it', 'sett et skip ved siden av'));
+        return to(p, game.isSeafarers ? tr('place a road (or tap the ship button for a ship)', 'sett ut en vei (eller trykk skipsknappen for et skip)') : tr('place a road next to it', 'sett en vei ved siden av'));
+      case Phase.roll:
+        return mine ? to(p, tr('roll the dice', 'kast terningene')) : waiting(tr('roll', 'kaste'));
+      case Phase.discard:
+        final n = game.pendingDiscards[viewer];
+        if (n != null) return to(viewer, tr('discard $n cards', 'kast $n kort'));
+        final who = game.pendingDiscards.keys.map(nameOf).join(tr(' and ', ' og '));
+        return tr('Waiting for $who to discard', 'Venter på at $who skal kaste kort');
+      case Phase.moveRobber:
+        final what = game.isSeafarers ? tr('the robber or the pirate', 'røveren eller piraten') : tr('the robber', 'røveren');
+        return mine ? to(p, tr('move $what', 'flytt $what')) : waiting(tr('move $what', 'flytt $what'));
+      case Phase.steal:
+        return mine ? to(p, tr('choose who to steal from', 'velg hvem du stjeler fra')) : waiting(tr('steal a card', 'stjele et kort'));
+      case Phase.roadBuilding:
+        final left = game.roadBuildingLeft;
+        final piece = game.isSeafarers ? tr('road or ship', 'vei eller skip') : tr('road', 'vei');
+        return mine
+            ? to(p, tr("place $left free $piece${left == 1 ? '' : 's'}", "sett ut $left gratis ${left == 1 ? piece : (game.isSeafarers ? 'veier eller skip' : 'veier')}"))
+            : waiting(tr('place free ${piece}s', "sette ut gratis ${game.isSeafarers ? 'veier eller skip' : 'veier'}"));
+      case Phase.goldPick:
+        final n = game.goldOwed(viewer);
+        if (n > 0 && controls(viewer)) return to(viewer, tr("pick $n card${n == 1 ? '' : 's'} from the gold field", 'velg $n kort fra gullfeltet'));
+        final who = game.pendingGold.keys.map(nameOf).join(tr(' and ', ' og '));
+        return tr('Waiting for $who to pick gold', 'Venter på at $who skal velge gull');
+      case Phase.main:
+        if (!mine) return tr('${nameOf(p)} is playing', '${nameOf(p)} spiller');
+        return switch (mode) {
+          BuildMode.road => tr('Tap where to build a road', 'Trykk der du vil bygge en vei'),
+          BuildMode.settlement => tr('Tap where to build a settlement', 'Trykk der du vil bygge et hus'),
+          BuildMode.city => tr('Tap a settlement to upgrade', 'Trykk på et hus for å oppgradere'),
+          BuildMode.ship => tr('Tap where to build a ship', 'Trykk der du vil bygge et skip'),
+          BuildMode.moveShip => _movingShip == null ? tr('Tap the ship to move', 'Trykk på skipet du vil flytte') : tr('Tap where the ship should sail', 'Trykk der skipet skal seile'),
+          BuildMode.knight => tr('Tap a free corner on your road for the knight', 'Trykk på et ledig hjørne ved veien din for ridderen'),
+          BuildMode.activateKnight => tr('Tap a knight to activate (1 grain)', 'Trykk på en ridder for å aktivere (1 strå)'),
+          BuildMode.promoteKnight => tr('Tap a knight to promote', 'Trykk på en ridder for å forfremme'),
+          BuildMode.wall => tr('Tap a city to wall it in', 'Trykk på en by for å bygge mur'),
+          BuildMode.knightAction => _actingKnight == null
+              ? tr('Tap an active knight', 'Trykk på en aktiv ridder')
+              : (game.canChaseRobber(p, _actingKnight!)
+                  ? tr('Tap where it goes, or the robber to chase it away', 'Trykk der den skal, eller på røveren for å jage den')
+                  : tr('Tap where the knight goes', 'Trykk der ridderen skal')),
+          BuildMode.progress => _pickPrompt(),
+          BuildMode.none => to(p, tr('build, trade or end your turn', 'bygg, bytt eller avslutt turen')),
+        };
+      case Phase.pillage:
+        final who = chooser!;
+        return _chooserHere ? to(who, tr('the barbarians pillage one of your cities. Tap which', 'barbarene plyndrer en av byene dine. Trykk på hvilken')) : tr('Waiting for ${nameOf(who)} to pick a city to lose', 'Venter på at ${nameOf(who)} skal velge en by å miste');
+      case Phase.pickProgress:
+        final who = chooser!;
+        return _chooserHere ? to(who, tr('pick a progress deck to draw from', 'velg en fremskrittsbunke å trekke fra')) : tr('Waiting for ${nameOf(who)} to pick a deck', 'Venter på at ${nameOf(who)} skal velge en bunke');
+      case Phase.progressDiscard:
+        final who = chooser!;
+        return _chooserHere ? to(who, tr('too many progress cards: put one back', 'for mange fremskrittskort: legg ett tilbake')) : tr('Waiting for ${nameOf(who)} to put a card back', 'Venter på at ${nameOf(who)} skal legge tilbake et kort');
+      case Phase.retreat:
+        final who = chooser!;
+        return _chooserHere ? to(who, tr('your knight was chased off. Tap where it retreats', 'ridderen din ble jaget bort. Trykk der den skal trekke seg tilbake')) : tr('Waiting for ${nameOf(who)} to move their knight', 'Venter på at ${nameOf(who)} skal flytte ridderen sin');
+      case Phase.deserter:
+        final who = chooser!;
+        if (!_chooserHere) return tr('Waiting for ${nameOf(who)} (Deserter)', 'Venter på ${nameOf(who)} (Desertør)');
+        return game.ck!.deserterVictim != null
+            ? to(who, tr('a knight deserts you. Tap which one leaves', 'en ridder deserterer. Trykk på hvilken som drar'))
+            : to(who, tr('tap where your new knight stands', 'trykk der den nye ridderen din skal stå'));
+      case Phase.giveCards:
+        final who = chooser!;
+        return _chooserHere ? to(who, tr('hand over the cards you owe', 'gi bort kortene du skylder')) : tr('Waiting for ${nameOf(who)} to give cards', 'Venter på at ${nameOf(who)} skal gi kort');
+      case Phase.specialBuild:
+        if (!mine) return tr('Bonus build: waiting for ${nameOf(p)}', 'Ekstra byggerunde: venter på ${nameOf(p)}');
+        return switch (mode) {
+          BuildMode.road => tr('Tap where to build a road', 'Trykk der du vil bygge en vei'),
+          BuildMode.settlement => tr('Tap where to build a settlement', 'Trykk der du vil bygge et hus'),
+          BuildMode.city => tr('Tap a settlement to upgrade', 'Trykk på et hus for å oppgradere'),
+          BuildMode.ship => tr('Tap where to build a ship', 'Trykk der du vil bygge et skip'),
+          _ => to(p, tr('bonus build! Build something or tap Done', 'ekstra byggerunde! Bygg noe eller trykk Ferdig')),
+        };
+      case Phase.gameOver:
+        return tr('${nameOf(game.winner!)} wins!', '${nameOf(game.winner!)} vinner!');
+    }
+  }
+
+  bool canBuild(PieceKind k) => game.canBuild(game.currentPlayer, k);
+
+  String _pickPrompt() {
+    final pick = _pick;
+    if (pick == null) return '';
+    final left = pick.need - pick.picked.length;
+    return switch (pick.card) {
+      ProgressCard.engineer => tr('Tap a city for the free wall', 'Trykk på en by for gratismuren'),
+      ProgressCard.medicine => tr('Tap a settlement to upgrade', 'Trykk på et hus for å oppgradere'),
+      ProgressCard.smith => tr("Tap ${left == 1 ? 'a knight' : '$left knights'} to promote", "Trykk på ${left == 1 ? 'en ridder' : '$left riddere'} for å forfremme"),
+      ProgressCard.intrigue => tr('Tap the knight to chase off', 'Trykk på ridderen du vil jage bort'),
+      ProgressCard.inventor => tr("Tap ${left == 1 ? 'one more number' : 'two numbers'} to swap", "Trykk på ${left == 1 ? 'ett tall til' : 'to tall'} for å bytte"),
+      ProgressCard.merchant => tr('Tap a tile next to your town for the merchant', 'Trykk på en rute ved byen din for kjøpmannen'),
+      ProgressCard.bishop => tr('Tap where the robber goes', 'Trykk der røveren skal'),
+      ProgressCard.diplomat => tr('Tap a road with a loose end', 'Trykk på en vei med en løs ende'),
+      _ => '',
+    };
+  }
+}
+
+enum _PickKind { vertex, edge, hex }
+
+class _ProgressPick {
+  final ProgressCard card;
+  final _PickKind kind;
+  final int need;
+  final List<int> picked = [];
+  _ProgressPick(this.card, this.kind, this.need);
+}

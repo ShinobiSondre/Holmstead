@@ -1,0 +1,119 @@
+import 'types.dart';
+
+/// Which rules the game is played with.
+enum GameMode {
+  /// The base game on one island.
+  original,
+
+  /// Ships, open sea, small islands, gold fields and the pirate.
+  seafarers,
+}
+
+/// Scenarios from Merchants & Raiders. They change the board and add a
+/// piece or two of their own.
+enum Scenario {
+  none,
+
+  /// A lake instead of the desert and fishing grounds off the coast. Fish
+  /// buy small favours; the old boot slows its holder down.
+  fishermen,
+}
+
+/// Everything chosen before a game starts. Every phone builds the same game
+/// from the same settings and seed.
+class GameSettings {
+  final int pointsToWin;
+  final GameMode mode;
+
+  /// A larger board, also for two players.
+  final bool bigMap;
+
+  /// Knights & Barbarians: city improvements, commodities, knights,
+  /// barbarians and progress cards instead of development cards.
+  final bool knights;
+
+  /// The robber leaves players with 2 points or fewer alone.
+  final bool friendlyRobber;
+
+  /// 2 points for whoever has the most harbor points (settlement on a
+  /// harbor 1, city 2), from 3 up.
+  final bool harbormaster;
+
+  /// A deck of all 36 dice results instead of rolling, so every number
+  /// comes up as often as it should. Reshuffled when 5 cards are left.
+  final bool balancedDice;
+
+  final Scenario scenario;
+
+  const GameSettings({
+    this.pointsToWin = Rules.victoryPointsToWin,
+    this.mode = GameMode.original,
+    this.bigMap = false,
+    this.knights = false,
+    this.friendlyRobber = false,
+    this.harbormaster = false,
+    this.balancedDice = false,
+    this.scenario = Scenario.none,
+  });
+
+  GameSettings copyWith({
+    int? pointsToWin,
+    GameMode? mode,
+    bool? bigMap,
+    bool? knights,
+    bool? friendlyRobber,
+    bool? harbormaster,
+    bool? balancedDice,
+    Scenario? scenario,
+  }) =>
+      GameSettings(
+        pointsToWin: pointsToWin ?? this.pointsToWin,
+        mode: mode ?? this.mode,
+        bigMap: bigMap ?? this.bigMap,
+        knights: knights ?? this.knights,
+        friendlyRobber: friendlyRobber ?? this.friendlyRobber,
+        harbormaster: harbormaster ?? this.harbormaster,
+        balancedDice: balancedDice ?? this.balancedDice,
+        scenario: scenario ?? this.scenario,
+      );
+
+  bool get isValid => pointsToWin >= Rules.minPointsToWin && pointsToWin <= Rules.maxPointsToWin;
+
+  Map<String, Object?> toJson() => {
+        'vp': pointsToWin,
+        'mode': mode.index,
+        'big': bigMap,
+        'ck': knights,
+        'friendly': friendlyRobber,
+        'harbor': harbormaster,
+        'deck': balancedDice,
+        'scn': scenario.index,
+      };
+
+  factory GameSettings.fromJson(Map<String, Object?> j) => GameSettings(
+        pointsToWin: j['vp'] as int,
+        mode: GameMode.values[j['mode'] as int],
+        bigMap: j['big'] as bool,
+        knights: j['ck'] as bool? ?? false,
+        friendlyRobber: j['friendly'] as bool? ?? false,
+        harbormaster: j['harbor'] as bool? ?? false,
+        balancedDice: j['deck'] as bool? ?? false,
+        scenario: Scenario.values[(j['scn'] as int? ?? 0).clamp(0, Scenario.values.length - 1)],
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is GameSettings &&
+      other.pointsToWin == pointsToWin &&
+      other.mode == mode &&
+      other.bigMap == bigMap &&
+      other.knights == knights &&
+      other.friendlyRobber == friendlyRobber &&
+      other.harbormaster == harbormaster &&
+      other.balancedDice == balancedDice &&
+      other.scenario == scenario;
+
+  @override
+  int get hashCode =>
+      Object.hash(pointsToWin, mode, bigMap, knights, friendlyRobber, harbormaster, balancedDice, scenario);
+}

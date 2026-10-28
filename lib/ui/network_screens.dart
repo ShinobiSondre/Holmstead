@@ -1,0 +1,413 @@
+import 'package:flutter/material.dart';
+
+import '../net/saved_games.dart';
+import '../net/session.dart';
+import '../net/transport.dart';
+import 'game_screen.dart';
+import '../engine/settings.dart';
+import 'how_to_play.dart';
+import 'lobby_widgets.dart';
+import 'palette.dart';
+import 'panels.dart';
+import 'photos.dart';
+import 'i18n.dart';
+
+/// Shared look for the lobby screens: ocean background, one centered card.
+class _LobbyScaffold extends StatelessWidget {
+  final String title;
+  final Widget child;
+  const _LobbyScaffold({required this.title, required this.child});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(
+          title: Text(title),
+          backgroundColor: Palette.oceanTop,
+          foregroundColor: Colors.white,
+          actions: const [HowToPlayButton()],
+        ),
+        body: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Palette.oceanTop, Palette.oceanBottom],
+            ),
+          ),
+          child: SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 480),
+                  child: Material(
+                    color: Palette.panel,
+                    borderRadius: BorderRadius.circular(14),
+                    elevation: 4,
+                    child: Padding(padding: const EdgeInsets.all(18), child: child),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+Widget _seatRow(String name, Color color, {String? note, bool faded = false}) => Opacity(
+      opacity: faded ? 0.45 : 1,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(children: [
+          PlayerAvatar(name, color, size: 30),
+          const SizedBox(width: 10),
+          Expanded(child: Text(name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
+          if (note != null) Text(note, style: const TextStyle(color: Palette.inkSoft)),
+        ]),
+      ),
+    );
+
+Widget _problem(String text, {VoidCallback? onRetry}) => Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(color: const Color(0xFFFDECEA), borderRadius: BorderRadius.circular(10)),
+      child: Row(children: [
+        const Icon(Icons.error_outline, color: Palette.tokenRed),
+        const SizedBox(width: 8),
+        Expanded(child: Text(text)),
+        if (onRetry != null) TextButton(onPressed: onRetry, child: Text(tr('Try again', 'Prøv igjen'))),
+      ]),
+    );
+
+String get _bluetoothHint => tr('On a plane: turn on airplane mode, then switch Bluetooth back on. Keep the app open on both phones while you play.', 'På fly: slå på flymodus, og slå så Bluetooth på igjen. Hold appen åpen på alle telefonene mens dere spiller.');
+
+// --- Host ---------------------------------------------------------------------
+
+class HostLobbyScreen extends StatefulWidget {
+  final String name;
+  final bool tracker;
+  final HostLink Function() createLink;
+
+  /// The settings picked last time, to start from.
+  final GameSettings settings;
+
+  /// The host's picture, if they picked one.
+  final String? photo;
+  const HostLobbyScreen(
+      {super.key,
+      required this.name,
+      required this.tracker,
+      required this.createLink,
+      this.settings = const GameSettings(),
+      this.photo});
+
+  @override
+  State<HostLobbyScreen> createState() => _HostLobbyScreenState();
+}
+
+class _HostLobbyScreenState extends State<HostLobbyScreen> {
+  late HostSession _session;
+  bool _handedOff = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _openSession();
+  }
+
+  void _openSession() {
+    final session =
+        HostSession(widget.createLink(),
+            hostName: widget.name, tracker: widget.tracker, settings: widget.settings, hostPhoto: widget.photo);
+    _session = session;
+    session.addListener(_changed);
+    WidgetsBinding.instance.addPostFrameCallback((_) => session.open());
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _retry() async {
+    _session.removeListener(_changed);
+    await _session.close();
+    setState(_openSession);
+  }
+
+  void _start() {
+    final controller = _session.start();
+    _handedOff = true;
+    _session.removeListener(_changed);
+    final session = _session;
+    Navigator.of(context).pushReplacement(MaterialPageRoute(
+      builder: (_) => GameScreen(
+        controller: controller,
+        leaveStyle: LeaveStyle.host,
+        onLeave: (endForAll) => session.close(pause: !endForAll),
+      ),
+    ));
+  }
+
+  @override
+  void dispose() {
+    if (!_handedOff) {
+      _session.removeListener(_changed);
+      _session.close();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final seats = _session.seats;
+    final ready = seats.length >= 2 && _session.error == null;
+    return _LobbyScaffold(
+      title: tr('Host a game', 'Vær vert for et spill'),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          const Icon(Icons.bluetooth_audio, color: Palette.oceanBottom, size: 30),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              _session.error == null ? tr('Your game "${widget.name}" is visible nearby', 'Spillet ditt «${widget.name}» er synlig i nærheten') : tr('Bluetooth is not ready', 'Bluetooth er ikke klart'),
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
+            ),
+          ),
+        ]),
+        if (_session.error != null) _problem(_session.error!, onRetry: _retry),
+        const SizedBox(height: 6),
+        Text(tr('On the other phone, open Hexlands and tap Join.', 'Åpne Hexlands på den andre telefonen og trykk Bli med.'), style: TextStyle(color: Palette.inkSoft)),
+        const Divider(height: 26),
+        Text(tr('Players (${seats.length}/$maxPlayers)', 'Spillere (${seats.length}/$maxPlayers)'), style: const TextStyle(fontWeight: FontWeight.w800)),
+        const SizedBox(height: 4),
+        for (var i = 0; i < seats.length; i++)
+          _seatRow(seats[i].name, Palette.playerChoices[seats[i].color], note: i == 0 ? tr('you, host', 'deg, vert') : tr('joined', 'med')),
+        if (seats.length < maxPlayers)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(children: [
+              const SizedBox(width: 30, height: 30, child: Padding(
+                padding: EdgeInsets.all(6),
+                child: CircularProgressIndicator(strokeWidth: 2.5),
+              )),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(seats.length < 2 ? tr('Waiting for another phone...', 'Venter på en annen telefon...') : tr('More can join, or start now', 'Flere kan bli med, eller start nå'),
+                    style: const TextStyle(color: Palette.inkSoft)),
+              ),
+            ]),
+          ),
+        const Divider(height: 26),
+        Text(tr('Your color', 'Fargen din'), style: TextStyle(fontWeight: FontWeight.w800)),
+        const SizedBox(height: 8),
+        ColorPicker(
+          selected: seats[0].color,
+          taken: {for (final s in seats.skip(1)) s.color},
+          onPick: (c) => _session.pickColor(0, c),
+        ),
+        const Divider(height: 26),
+        Text(tr('Game settings', 'Spillinnstillinger'), style: TextStyle(fontWeight: FontWeight.w800)),
+        SettingsEditor(
+          value: _session.settings,
+          onChanged: (v) {
+            _session.changeSettings(v);
+            SavedGames.remember({'settings': v.toJson()});
+          },
+        ),
+        const SizedBox(height: 14),
+        SizedBox(
+          height: 50,
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: Palette.accent),
+            onPressed: ready ? _start : null,
+            icon: const Icon(Icons.play_arrow),
+            label: Text(tr('Start game', 'Start spillet'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text(_bluetoothHint, style: TextStyle(color: Palette.inkSoft, fontSize: 12.5)),
+      ]),
+    );
+  }
+}
+
+// --- Join ---------------------------------------------------------------------
+
+class JoinScreen extends StatefulWidget {
+  final String name;
+  final ClientLink Function() createLink;
+
+  /// Joins this game by itself as soon as it shows up: rejoining.
+  final String? autoJoin;
+
+  /// This player's picture, if they picked one.
+  final String? photo;
+  const JoinScreen({super.key, required this.name, required this.createLink, this.autoJoin, this.photo});
+
+  @override
+  State<JoinScreen> createState() => _JoinScreenState();
+}
+
+class _JoinScreenState extends State<JoinScreen> {
+  ClientSession? _ready;
+  bool _handedOff = false;
+  bool _disposed = false;
+
+  /// The game this phone last played in, so it can be offered as a rejoin.
+  String? _lastGame;
+
+  ClientSession get _session => _ready!;
+
+  @override
+  void initState() {
+    super.initState();
+    _open();
+  }
+
+  /// The phone's saved identity lets a host hand back its old seat.
+  Future<void> _open() async {
+    String? token, last;
+    try {
+      token = await SavedGames.playerToken();
+      last = await SavedGames.lastJoined();
+    } catch (_) {
+      // Without a saved identity the phone can still join; it just can't
+      // reclaim an old seat.
+    }
+    if (_disposed) return;
+    final session = ClientSession(widget.createLink(), name: widget.name, token: token, photo: widget.photo);
+    PhotoBook.instance.put(widget.name, widget.photo);
+    session.addListener(_changed);
+    setState(() {
+      _ready = session;
+      _lastGame = last;
+    });
+    // Start after the next frame: the scan notifies listeners right away.
+    WidgetsBinding.instance.addPostFrameCallback((_) => session.scan());
+  }
+
+  bool _autoJoined = false;
+
+  void _changed() {
+    if (!mounted) return;
+    final want = widget.autoJoin;
+    if (want != null && !_autoJoined && _session.stage == ClientStage.scanning) {
+      final game = _session.found.where((g) => g.name == want).firstOrNull;
+      if (game != null) {
+        _autoJoined = true;
+        _session.join(game);
+      }
+    }
+    if (_session.stage == ClientStage.playing && !_handedOff) {
+      _handedOff = true;
+      _session.removeListener(_changed);
+      final session = _session;
+      Navigator.of(context).pushReplacement(MaterialPageRoute(
+        builder: (_) => GameScreen(
+          controller: session.controller!,
+          leaveStyle: LeaveStyle.joined,
+          onLeave: (_) => session.close(),
+        ),
+      ));
+      return;
+    }
+    setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    final s = _ready;
+    if (!_handedOff && s != null) {
+      s.removeListener(_changed);
+      s.close();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _ready;
+    if (s == null) return _LobbyScaffold(title: tr('Join a game', 'Bli med i et spill'), child: _busy(tr('Getting ready...', 'Gjør klar...')));
+    return _LobbyScaffold(
+      title: tr('Join a game', 'Bli med i et spill'),
+      child: switch (s.stage) {
+        ClientStage.scanning => _scanning(s),
+        ClientStage.connecting || ClientStage.reconnecting => _busy(tr('Connecting to "${s.joined?.name}"...', 'Kobler til «${s.joined?.name}»...')),
+        ClientStage.lobby => _lobby(s),
+        ClientStage.playing => _busy(tr('Starting...', 'Starter...')),
+        ClientStage.ended => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            _problem(s.message ?? tr('The game ended.', 'Spillet er over.')),
+            const SizedBox(height: 12),
+            FilledButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Back', 'Tilbake'))),
+          ]),
+      },
+    );
+  }
+
+  Widget _busy(String text) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 20),
+        child: Column(children: [
+          const CircularProgressIndicator(),
+          const SizedBox(height: 14),
+          Text(text, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700)),
+        ]),
+      );
+
+  Widget _scanning(ClientSession s) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5)),
+          SizedBox(width: 12),
+          Expanded(
+            child: Text(tr('Looking for games nearby...', 'Ser etter spill i nærheten...'), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+          ),
+        ]),
+        const SizedBox(height: 6),
+        Text(tr('On the other phone, tap Host first.', 'Trykk Vert på den andre telefonen først.'), style: TextStyle(color: Palette.inkSoft)),
+        if (s.message != null) _problem(s.message!, onRetry: s.scan),
+        const SizedBox(height: 12),
+        if (s.found.isEmpty)
+          Padding(
+            padding: EdgeInsets.symmetric(vertical: 16),
+            child: Text(tr('No games found yet', 'Ingen spill funnet ennå'), textAlign: TextAlign.center, style: TextStyle(color: Palette.inkSoft)),
+          ),
+        for (final g in s.found)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: ListTile(
+              tileColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              leading: const Icon(Icons.hexagon, color: Palette.oceanBottom, size: 32),
+              title: Text(g.name, style: const TextStyle(fontWeight: FontWeight.w800)),
+              subtitle: Text(g.name == _lastGame ? tr('Your game - tap to rejoin', 'Spillet ditt - trykk for å bli med igjen') : tr('Tap to join', 'Trykk for å bli med')),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => s.join(g),
+            ),
+          ),
+        const SizedBox(height: 8),
+        Text(_bluetoothHint, style: TextStyle(color: Palette.inkSoft, fontSize: 12.5)),
+      ]);
+
+  Widget _lobby(ClientSession s) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(tr('Joined "${s.joined?.name}"', 'Med i «${s.joined?.name}»'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+        const SizedBox(height: 4),
+        Text(tr('Waiting for the host to start the game...', 'Venter på at verten starter spillet...'), style: TextStyle(color: Palette.inkSoft)),
+        const Divider(height: 26),
+        for (var i = 0; i < s.lobby.length; i++)
+          _seatRow(s.lobby[i], Palette.playerChoices[i < s.lobbyColors.length ? s.lobbyColors[i] : i],
+              note: i == s.seat ? tr('you', 'deg') : (i == 0 ? tr('host', 'vert') : null)),
+        if (s.seat != null && s.seat! < s.lobbyColors.length) ...[
+          const Divider(height: 26),
+          Text(tr('Your color', 'Fargen din'), style: TextStyle(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          ColorPicker(
+            selected: s.lobbyColors[s.seat!],
+            taken: {for (var i = 0; i < s.lobbyColors.length; i++) if (i != s.seat) s.lobbyColors[i]},
+            onPick: s.pickColor,
+          ),
+        ],
+        const Divider(height: 26),
+        Text(tr('Game settings (the host picks these)', 'Spillinnstillinger (verten velger)'), style: TextStyle(fontWeight: FontWeight.w800)),
+        SettingsEditor(value: s.settings),
+      ]);
+}

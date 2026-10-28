@@ -1,0 +1,629 @@
+import 'package:flutter/material.dart';
+
+import '../engine/actions.dart';
+import '../engine/events.dart';
+import '../engine/game.dart';
+import '../engine/types.dart';
+import 'cards.dart';
+import 'game_controller.dart';
+import 'knights_ui.dart';
+import 'palette.dart';
+import 'panels.dart';
+import 'pieces.dart';
+import 'stats.dart';
+import 'i18n.dart';
+
+/// A resource card with - and + under it.
+class ResourceStepper extends StatelessWidget {
+  final Resource resource;
+  final int value;
+  final int max;
+  final String? caption;
+
+  /// How many cards a tap on the card itself adds, e.g. 4 for a 4:1 bank
+  /// trade. The - and + buttons always move one card at a time.
+  final int lot;
+  final ValueChanged<int> onChanged;
+  const ResourceStepper({
+    super.key,
+    required this.resource,
+    required this.value,
+    required this.max,
+    required this.onChanged,
+    this.caption,
+    this.lot = 1,
+  });
+
+  /// Where a tap on the card goes: up to the next whole lot if the hand has
+  /// enough, otherwise one more card.
+  int? get _tapValue {
+    final nextLot = (value ~/ lot + 1) * lot;
+    if (nextLot <= max) return nextLot;
+    return value < max ? value + 1 : null;
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(mainAxisSize: MainAxisSize.min, children: [
+        ResourceCard(resource,
+            width: 40,
+            count: value > 0 ? value : null,
+            dimmed: max == 0,
+            onTap: _tapValue == null ? null : () => onChanged(_tapValue!)),
+        if (caption != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(caption!, style: const TextStyle(fontSize: 10, color: Palette.inkSoft, fontWeight: FontWeight.w700)),
+          ),
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          _tinyButton(Icons.remove, value > 0 ? () => onChanged(value - 1) : null),
+          _tinyButton(Icons.add, value < max ? () => onChanged(value + 1) : null),
+        ]),
+      ]);
+
+  Widget _tinyButton(IconData icon, VoidCallback? onTap) => SizedBox(
+        width: 24,
+        height: 26,
+        child: IconButton(padding: EdgeInsets.zero, iconSize: 16, onPressed: onTap, icon: Icon(icon)),
+      );
+}
+
+class ResourceSetEditor extends StatelessWidget {
+  final ResourceSet value;
+  final ResourceSet? limits;
+  final Map<Resource, String>? captions;
+
+  /// Cards added per tap on each resource card (see [ResourceStepper.lot]).
+  final Map<Resource, int>? lots;
+
+  /// Which kinds of cards to show: commodities only in Knights & Barbarians.
+  final List<Resource> types;
+  final ValueChanged<ResourceSet> onChanged;
+  const ResourceSetEditor(
+      {super.key,
+      required this.value,
+      required this.onChanged,
+      this.limits,
+      this.captions,
+      this.lots,
+      this.types = Resource.basics});
+
+  @override
+  Widget build(BuildContext context) => Wrap(spacing: 6, runSpacing: 6, children: [
+        for (final r in types)
+          ResourceStepper(
+            resource: r,
+            value: value[r],
+            max: limits?[r] ?? 19,
+            caption: captions?[r],
+            lot: lots?[r] ?? 1,
+            onChanged: (n) => onChanged(value.copy()..[r] = n),
+          ),
+      ]);
+}
+
+/// Trade screen in the style of the online game: pick what you give and what
+/// you want, then trade with the bank or offer it to the other players.
+Future<void> showTradeDialog(BuildContext context, GameController c) {
+  return showDialog(
+    context: context,
+    builder: (context) => _TradeDialog(c),
+  );
+}
+
+class _TradeDialog extends StatefulWidget {
+  final GameController c;
+  const _TradeDialog(this.c);
+
+  @override
+  State<_TradeDialog> createState() => _TradeDialogState();
+}
+
+class _TradeDialogState extends State<_TradeDialog> {
+  var give = ResourceSet();
+  var want = ResourceSet();
+
+  @override
+  Widget build(BuildContext context) {
+    final g = widget.c.game;
+    final p = g.currentPlayer;
+    final hand = g.players[p].hand;
+    final ratios = g.tradeRatios(p);
+    final overlap = Resource.values.any((r) => give[r] > 0 && want[r] > 0);
+
+    // Bank trade is valid when every given resource splits into whole lots.
+    var lots = 0;
+    var divisible = true;
+    for (final r in Resource.values) {
+      if (give[r] % ratios[r]! != 0) divisible = false;
+      lots += give[r] ~/ ratios[r]!;
+    }
+    final bankOk =
+        give.isNotEmpty && want.isNotEmpty && !overlap && divisible && lots == want.total && g.bank.covers(want);
+    final offerOk = give.isNotEmpty && want.isNotEmpty && !overlap;
+
+    return AlertDialog(
+      title: Text(tr('Trade', 'Bytt')),
+      content: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(tr('You give', 'Du gir'), style: TextStyle(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          ResourceSetEditor(
+            value: give,
+            limits: hand,
+            captions: {for (final r in Resource.values) r: '${ratios[r]}:1'},
+            // Tapping a card adds a whole bank lot at your ratio (4, 3 or 2).
+            lots: ratios,
+            types: g.cardTypes,
+            onChanged: (v) => setState(() => give = v),
+          ),
+          const SizedBox(height: 14),
+          Text(tr('You get', 'Du får'), style: TextStyle(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          ResourceSetEditor(value: want, types: g.cardTypes, onChanged: (v) => setState(() => want = v)),
+          const SizedBox(height: 10),
+          Text(
+            overlap
+                ? tr("You can't trade a resource for itself.", "Du kan ikke bytte et kort mot det samme kortet.")
+                : tr('Tap a card to add a full bank lot at the ratio under it (ports improve it). Use - and + for single cards.', 'Trykk på et kort for å legge til en hel bunke etter prisen under det (havner gjør det billigere). Bruk - og + for ett og ett kort.'),
+            style: TextStyle(fontSize: 12, color: overlap ? Palette.tokenRed : Palette.inkSoft),
+          ),
+        ]),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel', 'Avbryt'))),
+        OutlinedButton.icon(
+          onPressed: bankOk
+              ? () {
+                  if (widget.c.act(p, BankTrade(give, want)) == null) Navigator.pop(context);
+                }
+              : null,
+          icon: const Icon(Icons.account_balance),
+          label: Text(tr('Bank', 'Bank')),
+        ),
+        FilledButton.icon(
+          onPressed: offerOk
+              ? () {
+                  if (widget.c.act(p, ProposeTrade(give, want)) == null) Navigator.pop(context);
+                }
+              : null,
+          icon: const Icon(Icons.groups),
+          label: Text(tr('Offer to players', 'Tilby spillerne')),
+        ),
+      ],
+    );
+  }
+}
+
+/// Lets the player pick [count] resources (repeats allowed). Returns null if cancelled.
+Future<List<Resource>?> pickResources(BuildContext context,
+    {required String title, required String subtitle, required int count, List<Resource> types = Resource.basics}) {
+  return showDialog<List<Resource>>(
+    context: context,
+    builder: (context) => _ResourcePicker(title: title, subtitle: subtitle, count: count, types: types),
+  );
+}
+
+class _ResourcePicker extends StatefulWidget {
+  final String title, subtitle;
+  final int count;
+  final List<Resource> types;
+  const _ResourcePicker({required this.title, required this.subtitle, required this.count, required this.types});
+
+  @override
+  State<_ResourcePicker> createState() => _ResourcePickerState();
+}
+
+class _ResourcePickerState extends State<_ResourcePicker> {
+  final picked = <Resource>[];
+
+  @override
+  Widget build(BuildContext context) {
+    final set = ResourceSet();
+    for (final r in picked) {
+      set[r]++;
+    }
+    return AlertDialog(
+      title: Text(widget.title),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text(widget.subtitle),
+        const SizedBox(height: 14),
+        Wrap(spacing: 10, runSpacing: 10, children: [
+          for (final r in widget.types)
+            ResourceCard(r,
+                width: 44,
+                count: set[r] > 0 ? set[r] : null,
+                onTap: () => setState(() {
+                      if (picked.length == widget.count) picked.removeAt(0);
+                      picked.add(r);
+                    })),
+        ]),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel', 'Avbryt'))),
+        FilledButton(
+          onPressed: picked.length == widget.count ? () => Navigator.pop(context, picked) : null,
+          child: Text(tr('Play', 'Spill')),
+        ),
+      ],
+    );
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Overlays that appear automatically depending on the game phase.
+
+class OverlayCard extends StatelessWidget {
+  final Widget child;
+  final bool dim;
+  const OverlayCard({super.key, required this.child, this.dim = true});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        color: dim ? Colors.black54 : Colors.transparent,
+        alignment: Alignment.center,
+        padding: const EdgeInsets.all(16),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: Material(
+            color: Palette.panel,
+            elevation: 12,
+            borderRadius: BorderRadius.circular(16),
+            child: Padding(padding: const EdgeInsets.all(20), child: SingleChildScrollView(child: child)),
+          ),
+        ),
+      );
+}
+
+/// Shows everyone's starting roll and who won it, before the first settlement.
+class StartingRollOverlay extends StatelessWidget {
+  final GameController c;
+  final StartingRoll roll;
+  const StartingRollOverlay(this.c, this.roll, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final first = roll.first;
+    return OverlayCard(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text(tr('Who goes first?', 'Hvem starter?'), style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 4),
+        Text(tr('Everyone rolled the dice. Highest roll starts.', 'Alle kastet terningene. Høyest kast starter.'), style: TextStyle(color: Palette.inkSoft)),
+        for (var i = 0; i < roll.rounds.length; i++) ...[
+          if (i > 0)
+            Padding(
+              padding: EdgeInsets.only(top: 10),
+              child: Text(tr('Tie! They roll again', 'Likt! De kaster igjen'), style: TextStyle(fontWeight: FontWeight.w800, color: Palette.tokenRed)),
+            ),
+          const SizedBox(height: 8),
+          for (final MapEntry(key: p, value: d) in roll.rounds[i].entries)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(children: [
+                PlayerAvatar(c.nameOf(p), c.colorOf(p), size: 28),
+                const SizedBox(width: 8),
+                Expanded(child: Text(c.nameOf(p), style: const TextStyle(fontWeight: FontWeight.w700))),
+                DieFace(d.$1, size: 26),
+                const SizedBox(width: 4),
+                DieFace(d.$2, size: 26),
+                SizedBox(
+                  width: 34,
+                  child: Text('${d.$1 + d.$2}',
+                      textAlign: TextAlign.right, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+                ),
+              ]),
+            ),
+        ],
+        const Divider(height: 24),
+        Text(tr('${c.nameOf(first)} goes first!', '${c.nameOf(first)} starter!'),
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: readableColor(c.colorOf(first)))),
+        const SizedBox(height: 14),
+        FilledButton(onPressed: c.dismissStartingRoll, child: Text(tr("Let's go", "Kjør på"))),
+      ]),
+    );
+  }
+}
+
+class HandoffOverlay extends StatelessWidget {
+  final GameController c;
+  const HandoffOverlay(this.c, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final v = c.viewer;
+    return Container(
+      color: Palette.oceanBottom.withValues(alpha: 0.96),
+      alignment: Alignment.center,
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        PlayerAvatar(c.nameOf(v), c.colorOf(v), size: 72),
+        const SizedBox(height: 16),
+        Text(tr('Pass the device to ${c.nameOf(v)}', 'Gi telefonen til ${c.nameOf(v)}'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 20),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Palette.ink),
+          onPressed: c.reveal,
+          icon: const Icon(Icons.visibility),
+          label: Text(tr("I'm ${c.nameOf(v)}, show my cards", "Jeg er ${c.nameOf(v)}, vis kortene mine")),
+        ),
+        if (c.canUndo) ...[
+          const SizedBox(height: 12),
+          TextButton.icon(
+            style: TextButton.styleFrom(foregroundColor: Colors.white),
+            onPressed: c.undo,
+            icon: const Icon(Icons.undo),
+            label: Text(tr('Wait, undo the last move', 'Vent, angre siste trekk')),
+          ),
+        ],
+      ]),
+    );
+  }
+}
+
+class DiscardOverlay extends StatefulWidget {
+  final GameController c;
+  const DiscardOverlay(this.c, {super.key});
+
+  @override
+  State<DiscardOverlay> createState() => _DiscardOverlayState();
+}
+
+class _DiscardOverlayState extends State<DiscardOverlay> {
+  var picked = ResourceSet();
+  int? forPlayer;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.c;
+    final p = c.viewer;
+    if (forPlayer != p) {
+      forPlayer = p;
+      picked = ResourceSet();
+    }
+    final need = c.game.pendingDiscards[p] ?? 0;
+    return OverlayCard(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text(tr('${c.nameOf(p)}, discard $need cards', '${c.nameOf(p)}, kast $need kort'),
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 4),
+        Text(
+            c.game.isKnights && c.game.phase == Phase.discard && c.game.ck!.sabotage
+                ? tr('A Saboteur strikes: you have as many points as them or more.', 'En sabotør slår til: du har like mange poeng som dem eller flere.')
+                : tr('A 7 was rolled and you have more than ${c.game.discardLimit(p)} cards.', 'Noen kastet 7, og du har mer enn ${c.game.discardLimit(p)} kort.'),
+            style: const TextStyle(color: Palette.inkSoft)),
+        const SizedBox(height: 14),
+        ResourceSetEditor(
+            value: picked,
+            limits: c.game.players[p].hand,
+            types: c.game.cardTypes,
+            onChanged: (v) => setState(() => picked = v)),
+        const SizedBox(height: 14),
+        FilledButton(
+          onPressed: picked.total == need ? () => c.act(p, DiscardCards(picked)) : null,
+          child: Text(tr('Discard ${picked.total} / $need', 'Kast ${picked.total} / $need')),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Seafarers: a gold field paid out; choose which resources to take.
+class GoldOverlay extends StatefulWidget {
+  final GameController c;
+  const GoldOverlay(this.c, {super.key});
+
+  @override
+  State<GoldOverlay> createState() => _GoldOverlayState();
+}
+
+class _GoldOverlayState extends State<GoldOverlay> {
+  var picked = ResourceSet();
+  int? forPlayer;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.c;
+    final p = c.viewer;
+    if (forPlayer != p) {
+      forPlayer = p;
+      picked = ResourceSet();
+    }
+    final need = c.game.goldOwed(p);
+    return OverlayCard(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Icon(Icons.diamond, color: Palette.gold, size: 40),
+        Text(
+            c.game.isKnights && !c.game.isSeafarers
+                ? tr('${c.nameOf(p)}, your aqueduct pays you!', '${c.nameOf(p)}, akvedukten din gir deg et kort!')
+                : tr('${c.nameOf(p)}, the gold field pays you!', '${c.nameOf(p)}, gullfeltet gir deg kort!'),
+            textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 4),
+        Text(tr("Pick any $need card${need == 1 ? '' : 's'} from the bank.", 'Velg $need valgfrie kort fra banken.'), style: const TextStyle(color: Palette.inkSoft)),
+        const SizedBox(height: 14),
+        ResourceSetEditor(
+          value: picked,
+          limits: c.game.bank,
+          onChanged: (v) => setState(() => picked = v.total <= need ? v : picked),
+        ),
+        const SizedBox(height: 14),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: Palette.accent),
+          onPressed: picked.total == need ? () => c.act(p, PickGold(picked)) : null,
+          child: Text(tr('Take ${picked.total} / $need', 'Ta ${picked.total} / $need')),
+        ),
+      ]),
+    );
+  }
+}
+
+class StealOverlay extends StatelessWidget {
+  final GameController c;
+  const StealOverlay(this.c, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final g = c.game;
+    return OverlayCard(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text(tr('Steal a card from', 'Stjel et kort fra'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 14),
+        for (final v in g.stealCandidates)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: ListTile(
+              tileColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              leading: PlayerAvatar(c.nameOf(v), c.colorOf(v)),
+              title: Text(c.nameOf(v), style: const TextStyle(fontWeight: FontWeight.w800)),
+              subtitle: Text(tr('${g.players[v].hand.total} cards', '${g.players[v].hand.total} kort')),
+              onTap: () => c.act(g.currentPlayer, StealFrom(v)),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
+class TradeOfferOverlay extends StatelessWidget {
+  final GameController c;
+  const TradeOfferOverlay(this.c, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final g = c.game;
+    final offer = g.tradeOffer!;
+    return OverlayCard(
+      dim: false,
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text.rich(
+          TextSpan(children: [
+            TextSpan(
+                text: c.nameOf(offer.from),
+                style: TextStyle(fontWeight: FontWeight.w800, color: readableColor(c.colorOf(offer.from)))),
+            TextSpan(text: tr(' offers a trade', ' tilbyr et bytte')),
+          ]),
+          style: const TextStyle(fontSize: 17),
+        ),
+        const SizedBox(height: 10),
+        Row(children: [
+          SizedBox(width: 60, child: Text(tr('Gives', 'Gir'), style: TextStyle(fontWeight: FontWeight.w700))),
+          ResourceSetView(offer.give, size: 20),
+        ]),
+        const SizedBox(height: 6),
+        Row(children: [
+          SizedBox(width: 60, child: Text(tr('Wants', 'Vil ha'), style: TextStyle(fontWeight: FontWeight.w700))),
+          ResourceSetView(offer.want, size: 20),
+        ]),
+        const Divider(height: 22),
+        for (final pl in g.players)
+          if (pl.id != offer.from) _responseRow(pl.id, offer),
+        const SizedBox(height: 8),
+        if (c.controls(offer.from))
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(onPressed: () => c.act(offer.from, const CancelTrade()), child: Text(tr('Cancel offer', 'Avbryt tilbudet'))),
+          ),
+      ]),
+    );
+  }
+
+  Widget _responseRow(int p, TradeOffer offer) {
+    final g = c.game;
+    final response = offer.responses[p];
+    final canPay = g.players[p].hand.covers(offer.want);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(children: [
+        PlayerAvatar(c.nameOf(p), c.colorOf(p), size: 26),
+        const SizedBox(width: 8),
+        Expanded(child: Text(c.nameOf(p), style: const TextStyle(fontWeight: FontWeight.w700))),
+        if (response == true && c.controls(offer.from))
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Palette.accent),
+            onPressed: () => c.act(offer.from, ConfirmTrade(p)),
+            child: Text(tr('Trade', 'Bytt')),
+          )
+        else if (response == true)
+          Text(tr('Accepted', 'Sa ja'), style: TextStyle(color: Palette.accent, fontWeight: FontWeight.w700))
+        else if (response == false)
+          Text(tr('Declined', 'Sa nei'), style: TextStyle(color: Palette.inkSoft))
+        else if (!c.controls(p))
+          Text(tr('Thinking...', 'Tenker...'), style: TextStyle(color: Palette.inkSoft))
+        else ...[
+          IconButton(
+            tooltip: canPay ? tr('Accept', 'Godta') : tr("Doesn't have the cards", "Har ikke kortene"),
+            onPressed: canPay ? () => c.act(p, const RespondToTrade(true)) : null,
+            color: Palette.accent,
+            icon: const Icon(Icons.check_circle),
+          ),
+          IconButton(
+            tooltip: tr('Decline', 'Avslå'),
+            onPressed: () => c.act(p, const RespondToTrade(false)),
+            color: Palette.tokenRed,
+            icon: const Icon(Icons.cancel),
+          ),
+        ],
+      ]),
+    );
+  }
+}
+
+class GameOverOverlay extends StatelessWidget {
+  final GameController c;
+  final VoidCallback onNewGame;
+  const GameOverOverlay(this.c, {super.key, required this.onNewGame});
+
+  @override
+  Widget build(BuildContext context) {
+    final g = c.game;
+    final ranking = [for (final p in g.players) p.id]
+      ..sort((a, b) => g.victoryPoints(b).compareTo(g.victoryPoints(a)));
+    return OverlayCard(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Icon(Icons.emoji_events, size: 56, color: Palette.gold),
+        Text(tr('${c.nameOf(g.winner!)} wins!', '${c.nameOf(g.winner!)} vinner!'), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 14),
+        for (final p in ranking)
+          ListTile(
+            dense: true,
+            leading: PlayerAvatar(c.nameOf(p), c.colorOf(p), size: 28),
+            title: Text(c.nameOf(p), style: const TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: g.players[p].hiddenVictoryPoints > 0
+                ? Text(tr('incl. ${g.players[p].hiddenVictoryPoints} victory point card(s)', 'inkl. ${g.players[p].hiddenVictoryPoints} seierspoengkort'))
+                : null,
+            trailing: Text(tr('${g.victoryPoints(p)} VP', '${g.victoryPoints(p)} poeng'), style: const TextStyle(fontWeight: FontWeight.w800)),
+          ),
+        const SizedBox(height: 10),
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          OutlinedButton.icon(
+            onPressed: () => showStats(context, c),
+            icon: const Icon(Icons.bar_chart),
+            label: Text(tr('Statistics', 'Statistikk')),
+          ),
+          const SizedBox(width: 10),
+          FilledButton(onPressed: onNewGame, child: Text(tr('New game', 'Nytt spill'))),
+        ]),
+      ]),
+    );
+  }
+}
+
+/// Which overlay (if any) the game phase calls for.
+Widget? phaseOverlay(GameController c, {required VoidCallback onNewGame}) {
+  final g = c.game;
+  if (g.phase == Phase.gameOver) return GameOverOverlay(c, onNewGame: onNewGame);
+  final roll = c.startingRoll;
+  if (roll != null) return StartingRollOverlay(c, roll);
+  if (c.needsHandoff) return HandoffOverlay(c);
+  if (g.phase == Phase.discard && g.pendingDiscards.containsKey(c.viewer)) return DiscardOverlay(c);
+  if (g.phase == Phase.goldPick && c.game.goldOwed(c.viewer) > 0) return GoldOverlay(c);
+  if (g.phase == Phase.steal && c.myTurn) return StealOverlay(c);
+  final who = c.chooser;
+  if (who != null && c.controls(who)) {
+    if (g.phase == Phase.pickProgress) return PickDeckOverlay(c);
+    if (g.phase == Phase.progressDiscard) return ProgressDiscardOverlay(c);
+    if (g.phase == Phase.giveCards) return GiveCardsOverlay(c);
+  }
+  if (g.tradeOffer != null) return TradeOfferOverlay(c);
+  return null;
+}

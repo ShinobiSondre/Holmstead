@@ -1,0 +1,504 @@
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+
+import '../engine/board.dart';
+import '../engine/game.dart';
+import '../engine/types.dart';
+import 'game_controller.dart';
+import 'palette.dart';
+import 'pieces.dart';
+
+/// The hex board. Fits itself to the available space, supports pinch zoom,
+/// and turns taps into placements on highlighted spots.
+class BoardView extends StatefulWidget {
+  final GameController controller;
+
+  /// Space at the edges kept clear when the whole board is shown (under the
+  /// buttons and instructions). Zoomed in, the board still uses every pixel.
+  final EdgeInsets fitInsets;
+
+  /// Set to whether the board is zoomed in, so the screen can make room.
+  final ValueNotifier<bool>? zoomed;
+  const BoardView({super.key, required this.controller, this.fitInsets = EdgeInsets.zero, this.zoomed});
+
+  @override
+  State<BoardView> createState() => _BoardViewState();
+}
+
+class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
+  late final AnimationController _pulse =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))..repeat(reverse: true);
+
+  /// Pinch zoom, and the zoom-in that comes before placing on a phone.
+  final _zoom = TransformationController();
+  late final AnimationController _zoomAnim =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 260));
+  Animation<Matrix4>? _zoomTween;
+
+  /// On phones the spots are small under a finger, so the first tap zooms in
+  /// on that area and only a tap while zoomed in places the piece.
+  static bool get _zoomBeforePlacing =>
+      defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
+  static const _placeZoom = 2.3;
+
+  @override
+  void initState() {
+    super.initState();
+    _zoomAnim.addListener(() {
+      final t = _zoomTween;
+      if (t != null) _zoom.value = t.value;
+    });
+    _zoom.addListener(() {
+      final z = widget.zoomed;
+      if (z != null) z.value = _zoom.value.getMaxScaleOnAxis() > 1.05;
+    });
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    _zoomAnim.dispose();
+    _zoom.dispose();
+    super.dispose();
+  }
+
+  void _animateZoom(Matrix4 to) {
+    _zoomTween = Matrix4Tween(begin: _zoom.value, end: to)
+        .animate(CurvedAnimation(parent: _zoomAnim, curve: Curves.easeOutCubic));
+    _zoomAnim.forward(from: 0);
+  }
+
+  /// Zooms in to [scale] with [focus] (in board-view pixels) in the middle,
+  /// kept inside the board.
+  void _zoomTo(Offset focus, Size size, double scale) {
+    final tx = (size.width / 2 - focus.dx * scale).clamp(size.width - size.width * scale, 0.0);
+    final ty = (size.height / 2 - focus.dy * scale).clamp(size.height - size.height * scale, 0.0);
+    _animateZoom(Matrix4(scale, 0, 0, 0, 0, scale, 0, 0, 0, 0, 1, 0, tx, ty, 0, 1));
+  }
+
+  bool get _zoomedIn => _zoom.value.getMaxScaleOnAxis() > 1.6;
+
+  /// Set while zoomed in by a placing tap. Once there's nothing left to
+  /// place (piece built, turn over) the board zooms back out.
+  bool _zoomedForPlacing = false;
+
+  /// The board's size last time, to notice a fold, unfold or turn.
+  Size? _lastSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.controller;
+    return LayoutBuilder(builder: (context, constraints) {
+      final size = Size(constraints.maxWidth, constraints.maxHeight);
+      // Folding or unfolding the phone (or turning it) changes the board's
+      // size. A zoom made for the old size would point at the wrong spot.
+      if (_lastSize != null && _lastSize != size && _zoom.value != Matrix4.identity()) {
+        _zoomedForPlacing = false;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _zoom.value = Matrix4.identity();
+        });
+      }
+      _lastSize = size;
+      final geo = _BoardGeometry(c.game.board, size, widget.fitInsets);
+      final targets = c.targets;
+      if (_zoomedForPlacing && targets.vertices.isEmpty && targets.edges.isEmpty) {
+        _zoomedForPlacing = false;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _animateZoom(Matrix4.identity());
+        });
+      }
+      return InteractiveViewer(
+        transformationController: _zoom,
+        minScale: 1,
+        maxScale: 3,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapUp: (d) => _onTap(geo, targets, d.localPosition, size),
+          child: CustomPaint(
+            size: size,
+            painter: _BoardPainter(c.game, c.colors, geo, targets, _pulse, c.actingKnight),
+          ),
+        ),
+      );
+    });
+  }
+
+  void _onTap(_BoardGeometry geo, BoardTargets targets, Offset pos, Size size) {
+    final c = widget.controller;
+    final b = c.game.board;
+    final p = geo.toBoard(pos);
+
+    // Placing on a phone: zoom in on the tapped area first.
+    final placing = targets.vertices.isNotEmpty || targets.edges.isNotEmpty;
+    if (_zoomBeforePlacing && placing && !_zoomedIn) {
+      _zoomTo(pos, size, _placeZoom);
+      _zoomedForPlacing = true;
+      return;
+    }
+
+    int? nearest(Iterable<int> ids, Offset Function(int) at, double maxDist) {
+      int? best;
+      var bestD = maxDist;
+      for (final id in ids) {
+        final d = (at(id) - p).distance;
+        if (d < bestD) {
+          bestD = d;
+          best = id;
+        }
+      }
+      return best;
+    }
+
+    final v = nearest(targets.vertices, (id) => Offset(b.vertices[id].x, b.vertices[id].y), 0.45);
+    if (v != null) return c.tapVertex(v);
+    final e = nearest(targets.edges, (id) => geo.edgeMid(id), 0.45);
+    if (e != null) return c.tapEdge(e);
+    final h = nearest(targets.hexes, (id) => Offset(b.hexes[id].x, b.hexes[id].y), 0.9);
+    if (h != null) return c.tapHex(h);
+  }
+}
+
+/// Maps board units (hex circumradius = 1) to screen pixels.
+class _BoardGeometry {
+  final Board board;
+  late final double scale;
+  late final Offset origin;
+
+  static const _margin = 1.15; // room for ports outside the coast
+
+  _BoardGeometry(this.board, Size size, [EdgeInsets insets = EdgeInsets.zero]) {
+    var minX = double.infinity, maxX = -double.infinity, minY = double.infinity, maxY = -double.infinity;
+    for (final v in board.vertices) {
+      minX = min(minX, v.x);
+      maxX = max(maxX, v.x);
+      minY = min(minY, v.y);
+      maxY = max(maxY, v.y);
+    }
+    final w = maxX - minX + 2 * _margin, h = maxY - minY + 2 * _margin;
+    // Fit inside the free part of the area; the rest is still drawn on.
+    final free = Size(max(1, size.width - insets.horizontal), max(1, size.height - insets.vertical));
+    scale = min(free.width / w, free.height / h);
+    origin = Offset(insets.left + free.width / 2 - (minX + maxX) / 2 * scale,
+        insets.top + free.height / 2 - (minY + maxY) / 2 * scale);
+  }
+
+  Offset toScreen(double x, double y) => origin + Offset(x * scale, y * scale);
+  Offset toBoard(Offset screen) => (screen - origin) / scale;
+
+  Offset vertex(int id) => toScreen(board.vertices[id].x, board.vertices[id].y);
+  Offset hexCenter(int id) => toScreen(board.hexes[id].x, board.hexes[id].y);
+
+  Offset edgeMid(int id) {
+    final e = board.edges[id];
+    final a = board.vertices[e.a], b = board.vertices[e.b];
+    return Offset((a.x + b.x) / 2, (a.y + b.y) / 2);
+  }
+
+  Path hexPath(Hex h, double inset) {
+    final path = Path();
+    for (var i = 0; i < 6; i++) {
+      final angle = (60 * i - 30) * pi / 180;
+      final pt = toScreen(h.x + cos(angle) * inset, h.y + sin(angle) * inset);
+      i == 0 ? path.moveTo(pt.dx, pt.dy) : path.lineTo(pt.dx, pt.dy);
+    }
+    return path..close();
+  }
+}
+
+class _BoardPainter extends CustomPainter {
+  final Game game;
+  final List<Color> colors;
+  final _BoardGeometry geo;
+  final BoardTargets targets;
+  final Animation<double> pulse;
+
+  /// Knights & Barbarians: the knight picked to act, ringed.
+  final int? selectedKnight;
+
+  _BoardPainter(this.game, this.colors, this.geo, this.targets, this.pulse, this.selectedKnight) : super(repaint: pulse);
+
+  double get u => geo.scale;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final board = game.board;
+
+    // Open sea first, so beaches and land sit on top of it.
+    for (final h in board.hexes) {
+      if (!h.isSea) continue;
+      final path = geo.hexPath(h, 0.99);
+      canvas.drawPath(path, Paint()..color = Palette.terrain(Terrain.sea));
+      canvas.drawPath(
+          path,
+          Paint()
+            ..color = Colors.white.withValues(alpha: 0.12)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = u * 0.03);
+      PiecePainter.icon(canvas, GameIcons.terrain(Terrain.sea), geo.hexCenter(h.id), u * 0.5,
+          Colors.white.withValues(alpha: 0.13));
+    }
+
+    // Beach rim under the land.
+    final sand = Paint()..color = Palette.sand;
+    for (final h in board.hexes) {
+      if (h.isLand) canvas.drawPath(geo.hexPath(h, 1.13), sand);
+    }
+
+    final rolled = game.hasRolled ? game.lastRoll : null;
+    final rolledTotal = rolled == null ? null : rolled.$1 + rolled.$2;
+
+    for (final h in board.hexes) {
+      if (h.isSea) continue;
+      final path = geo.hexPath(h, 0.97);
+      final color = Palette.terrain(h.terrain);
+      canvas.drawPath(path, Paint()..color = color);
+      canvas.drawPath(
+          path,
+          Paint()
+            ..color = Palette.darker(color, 0.25)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = u * 0.05);
+      final center = geo.hexCenter(h.id);
+      PiecePainter.icon(canvas, GameIcons.terrain(h.terrain), center - Offset(0, u * 0.5), u * 0.42,
+          Palette.darker(color, 0.3).withValues(alpha: 0.7));
+
+      if (h.number != null) _drawToken(canvas, center + Offset(0, u * 0.08), h.number!);
+      if (h.terrain == Terrain.lake) {
+        PiecePainter.text(canvas, '2 3 11 12', center + Offset(0, u * 0.12),
+            TextStyle(fontSize: u * 0.2, fontWeight: FontWeight.w900, color: Colors.white));
+      }
+
+      if (rolledTotal != null && h.number == rolledTotal && h.id != game.robberHex) {
+        canvas.drawPath(
+            geo.hexPath(h, 0.9),
+            Paint()
+              ..color = Colors.white.withValues(alpha: 0.85)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = u * 0.07);
+      }
+      if (h.id == game.robberHex) {
+        canvas.drawPath(path, Paint()..color = Colors.black.withValues(alpha: 0.22));
+        _drawRobber(canvas, center + Offset(-u * 0.42, u * 0.12));
+      }
+    }
+
+    for (final port in board.ports) {
+      _drawPort(canvas, port);
+    }
+    for (final f in board.fishingGrounds) {
+      _drawFishingGround(canvas, f);
+    }
+
+    for (final e in board.edges) {
+      final owner = game.edgeOwner[e.id];
+      if (owner != null) PiecePainter.road(canvas, geo.vertex(e.a), geo.vertex(e.b), u * 0.15, colors[owner]);
+      final captain = game.shipOwner[e.id];
+      if (captain != null) {
+        final a = geo.vertex(e.a), b = geo.vertex(e.b);
+        PiecePainter.ship(canvas, Offset.lerp(a, b, 0.5)!, atan2(b.dy - a.dy, b.dx - a.dx), u * 0.28, colors[captain]);
+      }
+    }
+
+    final pirate = game.pirateHex;
+    if (pirate != null) {
+      final at = geo.hexCenter(pirate);
+      PiecePainter.ship(canvas, at, -0.52, u * 0.34, const Color(0xFF2B2B2B), sail: const Color(0xFF555555));
+      PiecePainter.text(canvas, '☠', at + Offset(-u * 0.12, u * 0.06), TextStyle(fontSize: u * 0.26, color: Colors.white));
+    }
+
+    final ck = game.ck;
+    for (final v in ck?.walls ?? const <int>{}) {
+      PiecePainter.wall(canvas, geo.vertex(v), u * 0.2);
+    }
+    for (var v = 0; v < board.vertices.length; v++) {
+      final owner = game.vertexOwner[v];
+      if (owner == null) continue;
+      final at = geo.vertex(v);
+      if (game.vertexBuilding[v] == Building.city) {
+        PiecePainter.city(canvas, at, u * 0.2, colors[owner]);
+      } else {
+        PiecePainter.settlement(canvas, at, u * 0.2, colors[owner]);
+      }
+    }
+    if (ck != null) {
+      for (final MapEntry(key: t, value: v) in ck.metropolis.entries) {
+        final at = geo.vertex(v) + Offset(u * 0.2, -u * 0.26);
+        canvas.drawCircle(at, u * 0.13, Paint()..color = Colors.white);
+        PiecePainter.icon(canvas, Icons.castle, at, u * 0.2, Palette.track(t));
+      }
+      for (final MapEntry(key: v, value: k) in ck.knights.entries) {
+        PiecePainter.knight(canvas, geo.vertex(v), u * 0.17, colors[k.owner], level: k.level, active: k.active);
+      }
+      final m = ck.merchantHex;
+      if (m != null) {
+        final at = geo.hexCenter(m) + Offset(u * 0.42, u * 0.12);
+        canvas.drawCircle(at, u * 0.16, Paint()..color = colors[ck.merchantOwner!]);
+        canvas.drawCircle(
+            at,
+            u * 0.16,
+            Paint()
+              ..color = Palette.ink
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = u * 0.03);
+        PiecePainter.icon(canvas, Icons.person, at, u * 0.22, Palette.onColor(colors[ck.merchantOwner!]));
+      }
+    }
+
+    _drawTargets(canvas);
+    final acting = selectedKnight;
+    if (acting != null) {
+      canvas.drawCircle(
+          geo.vertex(acting),
+          u * 0.26,
+          Paint()
+            ..color = Colors.white
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = u * 0.05);
+    }
+  }
+
+  void _drawToken(Canvas canvas, Offset c, int n) {
+    final r = u * 0.3;
+    canvas.drawCircle(c + Offset(0, u * 0.02), r, Paint()..color = Colors.black26);
+    canvas.drawCircle(c, r, Paint()..color = Palette.token);
+    canvas.drawCircle(
+        c,
+        r,
+        Paint()
+          ..color = const Color(0xFFBFA77A)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = u * 0.025);
+    final red = n == 6 || n == 8;
+    final color = red ? Palette.tokenRed : Palette.ink;
+    PiecePainter.text(canvas, '$n', c - Offset(0, u * 0.05),
+        TextStyle(fontSize: u * (red ? 0.3 : 0.26), fontWeight: FontWeight.w800, color: color));
+    final pips = 6 - (7 - n).abs();
+    final pipR = u * 0.025;
+    final startX = c.dx - (pips - 1) * pipR * 1.5;
+    for (var i = 0; i < pips; i++) {
+      canvas.drawCircle(Offset(startX + i * pipR * 3, c.dy + u * 0.17), pipR, Paint()..color = color);
+    }
+  }
+
+  void _drawRobber(Canvas canvas, Offset c) {
+    final paint = Paint()..color = const Color(0xFF3A3A3A);
+    final body = Path()
+      ..moveTo(c.dx - u * 0.14, c.dy + u * 0.2)
+      ..quadraticBezierTo(c.dx - u * 0.12, c.dy - u * 0.05, c.dx - u * 0.05, c.dy - u * 0.1)
+      ..lineTo(c.dx + u * 0.05, c.dy - u * 0.1)
+      ..quadraticBezierTo(c.dx + u * 0.12, c.dy - u * 0.05, c.dx + u * 0.14, c.dy + u * 0.2)
+      ..close();
+    canvas.drawShadow(body, Colors.black, u * 0.05, false);
+    canvas.drawPath(body, paint);
+    canvas.drawCircle(c - Offset(0, u * 0.17), u * 0.09, paint);
+  }
+
+  /// Fishermen: a fishing ground off the coast, with its number.
+  void _drawFishingGround(Canvas canvas, FishingGround f) {
+    final b = game.board;
+    final e = b.edges[f.edge];
+    final land = b.hexes[e.hexes.firstWhere((h) => b.hexes[h].isLand)];
+    final va = b.vertices[e.a], vb = b.vertices[e.b];
+    final mid = Offset((va.x + vb.x) / 2, (va.y + vb.y) / 2);
+    final out = mid - Offset(land.x, land.y);
+    final dir = out / out.distance;
+    final c = geo.toScreen(mid.dx + dir.dx * 0.6, mid.dy + dir.dy * 0.6);
+    final net = Paint()
+      ..color = Colors.white.withValues(alpha: 0.7)
+      ..strokeWidth = u * 0.03;
+    canvas.drawLine(geo.vertex(e.a), c, net);
+    canvas.drawLine(geo.vertex(e.b), c, net);
+    final r = u * 0.3;
+    canvas.drawCircle(c, r, Paint()..color = const Color(0xFF1F6FB2));
+    canvas.drawCircle(
+        c,
+        r,
+        Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = u * 0.03);
+    PiecePainter.icon(canvas, Icons.phishing, c - Offset(0, u * 0.1), u * 0.2, Colors.white);
+    final red = f.number == 6 || f.number == 8;
+    PiecePainter.text(canvas, '${f.number}', c + Offset(0, u * 0.11),
+        TextStyle(fontSize: u * 0.2, fontWeight: FontWeight.w900, color: red ? const Color(0xFFFF8A80) : Colors.white));
+  }
+
+  void _drawPort(Canvas canvas, Port port) {
+    final b = game.board;
+    final e = b.edges[port.edge];
+    final land = b.hexes[e.hexes.firstWhere((h) => b.hexes[h].isLand)];
+    final va = b.vertices[e.a], vb = b.vertices[e.b];
+    final mid = Offset((va.x + vb.x) / 2, (va.y + vb.y) / 2);
+    final out = mid - Offset(land.x, land.y);
+    final dir = out / out.distance;
+    final c = geo.toScreen(mid.dx + dir.dx * 0.62, mid.dy + dir.dy * 0.62);
+
+    final dock = Paint()
+      ..color = const Color(0xFF8D6E4A)
+      ..strokeWidth = u * 0.07
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(geo.vertex(e.a), c, dock);
+    canvas.drawLine(geo.vertex(e.b), c, dock);
+
+    final r = u * 0.3;
+    final fill = port.resource == null ? Colors.white : Palette.resource(port.resource!);
+    canvas.drawCircle(c + Offset(0, u * 0.02), r, Paint()..color = Colors.black26);
+    canvas.drawCircle(c, r, Paint()..color = fill);
+    canvas.drawCircle(
+        c,
+        r,
+        Paint()
+          ..color = const Color(0xFF6D5436)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = u * 0.03);
+    final ink = Palette.onColor(fill);
+    if (port.resource == null) {
+      PiecePainter.text(canvas, '3:1', c, TextStyle(fontSize: u * 0.2, fontWeight: FontWeight.w800, color: ink));
+    } else {
+      PiecePainter.icon(canvas, GameIcons.resource(port.resource!), c - Offset(0, u * 0.08), u * 0.24, ink);
+      PiecePainter.text(canvas, '2:1', c + Offset(0, u * 0.13),
+          TextStyle(fontSize: u * 0.14, fontWeight: FontWeight.w800, color: ink));
+    }
+  }
+
+  void _drawTargets(Canvas canvas) {
+    final t = pulse.value;
+    final color = colors[game.currentPlayer];
+    final glow = Paint()..color = Colors.white.withValues(alpha: 0.55 + 0.4 * t);
+    final ring = Paint()
+      ..color = Palette.darker(color, 0.2)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = u * 0.04;
+
+    for (final id in targets.edges) {
+      final e = game.board.edges[id];
+      final a = geo.vertex(e.a), b = geo.vertex(e.b);
+      canvas.drawLine(
+          Offset.lerp(a, b, 0.22)!,
+          Offset.lerp(a, b, 0.78)!,
+          Paint()
+            ..color = Colors.white.withValues(alpha: 0.45 + 0.4 * t)
+            ..strokeWidth = u * 0.13
+            ..strokeCap = StrokeCap.round);
+    }
+    for (final id in targets.vertices) {
+      final c = geo.vertex(id);
+      final r = u * (0.13 + 0.03 * t);
+      canvas.drawCircle(c, r, glow);
+      canvas.drawCircle(c, r, ring);
+    }
+    for (final id in targets.hexes) {
+      canvas.drawPath(
+          geo.hexPath(game.board.hexes[id], 0.88),
+          Paint()
+            ..color = Colors.white.withValues(alpha: 0.35 + 0.5 * t)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = u * 0.06);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BoardPainter old) => true;
+}
