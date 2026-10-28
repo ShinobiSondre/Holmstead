@@ -454,11 +454,15 @@ class _FxLayerState extends State<FxLayer> with SingleTickerProviderStateMixin<F
 
 // --- Dice ------------------------------------------------------------------------
 
-/// The dice tumbling over the board after a roll, landing on the result and
-/// showing the total in the roller's color before they fade.
+/// The dice in the corner of the board. After a roll they tumble in from
+/// the side, bounce, land on the result and show the total in the roller's
+/// color for a moment; otherwise they just show the last roll.
 class DiceRollShow extends StatefulWidget {
   final GameController controller;
-  const DiceRollShow({super.key, required this.controller});
+
+  /// Knights & Barbarians: the event die, shown once the dice have landed.
+  final Widget? eventDie;
+  const DiceRollShow({super.key, required this.controller, this.eventDie});
 
   @override
   State<DiceRollShow> createState() => _DiceRollShowState();
@@ -486,89 +490,102 @@ class _DiceRollShowState extends State<DiceRollShow> with SingleTickerProviderSt
     super.dispose();
   }
 
+  static const _size = 34.0;
+
   @override
   Widget build(BuildContext context) {
-    final d = c.diceShow;
+    final g = c.game;
+    final roll = g.hasRolled ? g.lastRoll : null;
+    if (roll == null) return const SizedBox.shrink();
     final now = DateTime.now();
-    if (d == null || d.done(now)) return const SizedBox.shrink();
-    final ms = d.elapsedMs(now);
+    final d = c.diceShow;
+    // Only animate the roll that is showing now (not an old one).
+    final show = d != null && !d.done(now) && d.d1 == roll.$1 && d.d2 == roll.$2 ? d : null;
+    final ms = show?.elapsedMs(now) ?? 1e9;
     const land = 1150.0;
     final rolling = ms < land;
     final k = (ms / land).clamp(0.0, 1.0);
-    final fade = ms > 2000 ? 1 - (ms - 2000) / 400 : 1.0;
-    final rng = Random((ms / 85).floor() + d.d1 * 7 + d.d2);
-    final color = c.colorOf(d.player);
-    final total = d.d1 + d.d2;
+    final rng = Random((ms / 85).floor() * 13 + roll.$1 * 7 + roll.$2);
+    final knights = g.isKnights;
 
     Widget die(int value, int which) {
       final face = rolling ? rng.nextInt(6) + 1 : value;
-      final spin = rolling ? (1 - k) * (1 - k) * 14 * (which == 0 ? 1 : -1) : 0.0;
-      // Bounces that get smaller until the die rests.
-      final hop = rolling ? -(sin(k * pi * 3).abs()) * 70 * (1 - k) : 0.0;
-      final squash = !rolling && ms < land + 160 ? 1 + 0.18 * sin((ms - land) / 160 * pi) : 1.0;
-      final drift = rolling ? (1 - _out(k)) * (which == 0 ? -90 : 90) : 0.0;
-      final (fill, pips) = d.knights
+      final (fill, pips) = knights
           ? (which == 0 ? (Palette.redDie, Colors.white) : (Palette.yellowDie, Palette.ink))
           : (Colors.white, Palette.ink);
+      if (show == null) return DieFace(value, size: _size, color: fill, pips: pips);
+      final spin = rolling ? (1 - k) * (1 - k) * 12 * (which == 0 ? 1 : -1) : 0.0;
+      // Bounces that get smaller until the die rests.
+      final hop = rolling ? -(sin(k * pi * 3).abs()) * 60 * (1 - k) : 0.0;
+      // Thrown in from the left, the second die a little behind the first.
+      final drift = rolling ? -(1 - _out(k)) * (which == 0 ? 170 : 130) : 0.0;
+      final grow = rolling ? 1.35 - 0.35 * k : (ms < land + 160 ? 1 + 0.2 * sin((ms - land) / 160 * pi) : 1.0);
       return Transform.translate(
         offset: Offset(drift, hop),
         child: Transform.rotate(
           angle: spin,
           child: Transform.scale(
-            scaleX: squash,
-            scaleY: 2 - squash,
+            scale: grow,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.35), blurRadius: 12, offset: const Offset(0, 6))],
+                borderRadius: BorderRadius.circular(8),
+                boxShadow: rolling
+                    ? [BoxShadow(color: Colors.black.withValues(alpha: 0.35), blurRadius: 10, offset: const Offset(0, 6))]
+                    : const [],
               ),
-              child: DieFace(face, size: 66, color: fill, pips: pips),
+              child: DieFace(face, size: _size, color: fill, pips: pips),
             ),
           ),
         ),
       );
     }
 
-    final showTotal = ms > land + 60;
-    final pop = showTotal ? Curves.elasticOut.transform(((ms - land - 60) / 500).clamp(0.0, 1.0)) : 0.0;
+    // The total pops up over the dice once they land, then fades.
+    final total = roll.$1 + roll.$2;
     final seven = total == 7;
+    final color = c.colorOf(show?.player ?? g.currentPlayer);
+    final since = ms - land;
+    final pillShown = show != null && since > 40;
+    final pop = pillShown ? Curves.elasticOut.transform((since / 500).clamp(0.0, 1.0)) : 0.0;
+    final pillFade = since > 1000 ? (1 - (since - 1000) / 250).clamp(0.0, 1.0) : 1.0;
+
     return IgnorePointer(
-      child: Opacity(
-        opacity: fade.clamp(0.0, 1.0),
-        child: Center(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Row(mainAxisSize: MainAxisSize.min, children: [die(d.d1, 0), const SizedBox(width: 18), die(d.d2, 1)]),
-            const SizedBox(height: 14),
-            SizedBox(
-              height: 52,
-              child: Transform.scale(
-                scale: pop,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: seven ? Palette.tokenRed : color,
-                    borderRadius: BorderRadius.circular(26),
-                    border: Border.all(color: Colors.white, width: 3),
-                    boxShadow: [BoxShadow(color: (seven ? Palette.tokenRed : color).withValues(alpha: 0.6), blurRadius: 16)],
-                  ),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    if (seven) ...[
-                      const Icon(Icons.local_police, color: Colors.white, size: 26),
-                      const SizedBox(width: 6),
-                    ],
-                    Text('$total',
-                        style: TextStyle(
-                            fontSize: 32,
-                            fontWeight: FontWeight.w900,
-                            height: 1.1,
-                            color: seven ? Colors.white : Palette.onColor(color))),
-                  ]),
+      ignoring: show != null,
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+        if (pillShown)
+          Opacity(
+            opacity: pillFade,
+            child: Transform.scale(
+              scale: pop,
+              alignment: Alignment.bottomCenter,
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+                decoration: BoxDecoration(
+                  color: seven ? Palette.tokenRed : color,
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: Colors.white, width: 3),
+                  boxShadow: [BoxShadow(color: (seven ? Palette.tokenRed : color).withValues(alpha: 0.6), blurRadius: 14)],
                 ),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (seven) ...[
+                    const Icon(Icons.local_police, color: Colors.white, size: 22),
+                    const SizedBox(width: 4),
+                  ],
+                  Text('$total',
+                      style: TextStyle(
+                          fontSize: 28, fontWeight: FontWeight.w900, height: 1.1, color: seven ? Colors.white : Palette.onColor(color))),
+                ]),
               ),
             ),
-          ]),
-        ),
-      ),
+          ),
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          die(roll.$1, 0),
+          const SizedBox(width: 6),
+          die(roll.$2, 1),
+          if (widget.eventDie != null && !rolling) ...[const SizedBox(width: 6), widget.eventDie!],
+        ]),
+      ]),
     );
   }
 }

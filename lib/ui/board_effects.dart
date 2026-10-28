@@ -39,6 +39,8 @@ class _EffectsPainter extends CustomPainter {
           if (e.hex != null) _steal(canvas, geo.hexCenter(e.hex!), t, _color(e.player), _color(e.victim));
         case EffectKind.points:
           _points(canvas, _at(e), size, t, e.amount, _color(e.player));
+        case EffectKind.hit:
+          if (e.hex != null) _hit(canvas, e.hex!, t, blocked: e.amount == 1);
       }
     }
   }
@@ -222,6 +224,79 @@ class _EffectsPainter extends CustomPainter {
     PiecePainter.icon(canvas, good ? Icons.star : Icons.star_border, Offset(left + tp.width + star / 2 + u * 0.04, 0), star,
         (good ? Palette.gold : Colors.white).withValues(alpha: alpha));
     canvas.restore();
+  }
+
+  /// A number the dice hit: the hex glows, the token jumps and rings of
+  /// light spread out. Under the robber it shakes red instead.
+  void _hit(Canvas canvas, int hexId, double t, {required bool blocked}) {
+    final hex = c.game.board.hexes[hexId];
+    final n = hex.number;
+    if (n == null) return;
+    final fade = 1 - t;
+    final glow = blocked ? const Color(0xFFD32F2F) : Palette.gold;
+    canvas.drawPath(geo.hexPath(hex, 0.95), Paint()..color = glow.withValues(alpha: 0.4 * fade * (0.6 + 0.4 * cos(t * pi * 6))));
+
+    var at = geo.hexCenter(hexId) + Offset(0, u * 0.08);
+    if (blocked) at += Offset(sin(t * pi * 16) * u * 0.05 * fade, 0);
+    final r = u * 0.3;
+
+    if (!blocked) {
+      // Rings and rays of light.
+      for (var i = 0; i < 2; i++) {
+        final ti = ((t - i * 0.15) / 0.7).clamp(0.0, 1.0);
+        if (ti <= 0 || ti >= 1) continue;
+        canvas.drawCircle(
+          at,
+          r * (1 + 2.6 * _out(ti)),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = u * 0.06 * (1 - ti)
+            ..color = Palette.gold.withValues(alpha: 1 - ti),
+        );
+      }
+      if (t < 0.7) {
+        final k = t / 0.7;
+        final rays = Paint()
+          ..strokeWidth = u * 0.035 * (1 - k)
+          ..strokeCap = StrokeCap.round
+          ..color = Colors.white.withValues(alpha: 1 - k);
+        for (var i = 0; i < 10; i++) {
+          final a = i * pi / 5 + t * 1.5;
+          final dir = Offset(cos(a), sin(a));
+          canvas.drawLine(at + dir * r * (1.2 + 0.6 * k), at + dir * r * (1.6 + 1.4 * k), rays);
+        }
+      }
+    }
+
+    // The token itself jumps up big and settles back.
+    final jump = t < 0.4 ? sin(t / 0.4 * pi) : 0.0;
+    final s = 1 + 0.65 * jump;
+    final lift = Offset(0, -u * 0.18 * jump);
+    final c0 = at + lift;
+    if (jump > 0 || blocked) {
+      canvas.drawCircle(c0 + Offset(0, u * 0.04), r * s, Paint()..color = Colors.black.withValues(alpha: 0.3));
+      canvas.drawCircle(c0, r * s, Paint()..color = Palette.token);
+      canvas.drawCircle(
+        c0,
+        r * s,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = u * 0.05
+          ..color = blocked ? const Color(0xFFD32F2F) : Palette.gold,
+      );
+      final red = n == 6 || n == 8;
+      PiecePainter.text(canvas, '$n', c0,
+          TextStyle(fontSize: u * (red ? 0.32 : 0.28) * s, fontWeight: FontWeight.w900, color: red ? Palette.tokenRed : Palette.ink));
+    }
+    if (blocked) {
+      final x = Paint()
+        ..strokeWidth = u * 0.06
+        ..strokeCap = StrokeCap.round
+        ..color = const Color(0xFFD32F2F).withValues(alpha: fade);
+      final d = r * 0.75;
+      canvas.drawLine(c0 + Offset(-d, -d), c0 + Offset(d, d), x);
+      canvas.drawLine(c0 + Offset(d, -d), c0 + Offset(-d, d), x);
+    }
   }
 
   @override

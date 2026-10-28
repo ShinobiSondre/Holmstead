@@ -264,7 +264,6 @@ class _GameScreenState extends State<GameScreen> {
         Positioned.fill(
           child: BoardView(controller: c, fitInsets: EdgeInsets.only(top: topRoom - 8), zoomed: _boardZoomed),
         ),
-        Positioned.fill(child: DiceRollShow(controller: c)),
         Positioned(
           top: 0,
           left: 0,
@@ -350,24 +349,12 @@ class _GameScreenState extends State<GameScreen> {
               label: Text(tr('Hurry up!', 'Skynd deg!'), style: TextStyle(fontWeight: FontWeight.w800)),
             ),
           ),
-        if (c.game.hasRolled && c.game.lastRoll != null)
-          Positioned(
-            right: 10,
-            bottom: 10,
-            child: Row(children: c.game.isKnights
-                ? [
-                    DieFace(c.game.lastRoll!.$1, size: 34, color: Palette.redDie, pips: Colors.white),
-                    const SizedBox(width: 6),
-                    DieFace(c.game.lastRoll!.$2, size: 34, color: Palette.yellowDie),
-                    const SizedBox(width: 6),
-                    _EventDie(c.game.ck!.gate),
-                  ]
-                : [
-                    DieFace(c.game.lastRoll!.$1, size: 34),
-                    const SizedBox(width: 6),
-                    DieFace(c.game.lastRoll!.$2, size: 34),
-                  ]),
-          ),
+        // The dice in the corner: they tumble there after a roll, then stay.
+        Positioned(
+          right: 10,
+          bottom: 10,
+          child: DiceRollShow(controller: c, eventDie: c.game.isKnights ? _EventDie(c.game.ck!.gate) : null),
+        ),
       ]);
   }
 }

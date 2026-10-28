@@ -202,14 +202,35 @@ class SavedGames {
     return result;
   }
 
-  static Future<Map<String, Object?>> _loadChoices() async {
+  /// The player's own name and picture are also kept under a key of their
+  /// own, so they survive even if the choices are ever lost.
+  static const _profileKey = 'my_profile';
+
+  /// Reads the choices, or null if storage didn't answer. Right after an
+  /// update the first read can be slow; treating that as "nothing saved"
+  /// and then saving would wipe the name and picture, so it never does.
+  static Future<Map<String, Object?>?> _tryLoadChoices() async {
     final cached = _choices;
     if (cached != null && identical(_choicesStore, store)) return cached;
-    final text = await _read(_choicesKey);
+    String? text, profile;
+    try {
+      text = await store.read(_choicesKey).timeout(const Duration(seconds: 10));
+      profile = await store.read(_profileKey).timeout(const Duration(seconds: 10));
+    } catch (_) {
+      return null;
+    }
     Map<String, Object?> parsed = {};
     if (text != null) {
       try {
         parsed = Map<String, Object?>.from(jsonDecode(text) as Map);
+      } catch (_) {}
+    }
+    if (profile != null) {
+      try {
+        final p = Map<String, Object?>.from(jsonDecode(profile) as Map);
+        for (final k in const ['me', 'photo']) {
+          if (parsed[k] == null && p[k] != null) parsed[k] = p[k];
+        }
       } catch (_) {}
     }
     _choicesStore = store;
@@ -218,13 +239,20 @@ class SavedGames {
 
   /// What the player picked last time on the start screen and in the lobby,
   /// so it's all filled in again next time.
-  static Future<Map<String, Object?>> choices() => _oneAtATime(() async => Map.of(await _loadChoices()));
+  static Future<Map<String, Object?>> choices() =>
+      _oneAtATime(() async => Map.of(await _tryLoadChoices() ?? await _tryLoadChoices() ?? const {}));
 
-  /// Merges [values] into the remembered choices and saves them.
+  /// Merges [values] into the remembered choices and saves them. If the
+  /// saved choices can't be read, nothing is written rather than risk
+  /// overwriting them.
   static Future<void> remember(Map<String, Object?> values) => _oneAtATime(() async {
-        final all = await _loadChoices();
+        final all = await _tryLoadChoices() ?? await _tryLoadChoices();
+        if (all == null) return;
         all.addAll(values);
         await _write(_choicesKey, jsonEncode(all));
+        if (values.containsKey('me') || values.containsKey('photo')) {
+          await _write(_profileKey, jsonEncode({'me': all['me'], 'photo': all['photo']}));
+        }
       });
 
   /// The name of the hosted game this phone last played in, to offer a rejoin.

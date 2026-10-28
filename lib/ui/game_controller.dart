@@ -102,7 +102,7 @@ typedef SubmitAction = String? Function(int player, GameAction action);
 ///
 /// On one device (pass and play) every seat is controlled here. On several
 /// phones [localSeat] is this phone's player, and actions go through [submit].
-enum EffectKind { build, robber, steal, points }
+enum EffectKind { build, robber, steal, points, hit }
 
 /// One animation on the board.
 class BoardEffect {
@@ -407,6 +407,16 @@ class GameController extends ChangeNotifier {
         case DiceRolled(:final player, :final d1, :final d2):
           diceShow = DiceShow(player, d1, d2, knights: game.isKnights);
           cardsAt = DiceShow.landsAfter;
+          // The number tokens the dice hit light up once they land; one
+          // under the robber shakes and stays dark.
+          for (final h in game.board.hexes) {
+            if (h.number != d1 + d2) continue;
+            _effect(BoardEffect(EffectKind.hit,
+                hex: h.id,
+                amount: h.id == game.robberHex ? 1 : 0,
+                delay: DiceShow.landsAfter,
+                length: const Duration(milliseconds: 1400)));
+          }
         case Produced(:final gains, :final startingResources):
           final roll = game.lastRoll;
           final total = roll == null || startingResources ? null : roll.$1 + roll.$2;
