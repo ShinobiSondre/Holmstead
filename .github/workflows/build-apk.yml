@@ -42,12 +42,15 @@ jobs:
         env:
           KEYSTORE: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
-          if [ -n "$KEYSTORE" ]; then
-            mkdir -p ~/.android
-            echo "$KEYSTORE" | base64 --decode > ~/.android/debug.keystore
-          else
-            echo "::warning::No DEBUG_KEYSTORE_BASE64 secret. The APK gets a new key, so uninstall the old app before installing it."
+          if [ -z "$KEYSTORE" ]; then
+            echo "::error::The DEBUG_KEYSTORE_BASE64 secret is missing. Without it every build gets a new key and won't install over the last one."
+            exit 1
           fi
+          echo "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/hexlands.keystore"
+          echo "HEXLANDS_KEYSTORE=$RUNNER_TEMP/hexlands.keystore" >> "$GITHUB_ENV"
+          keytool -list -v -keystore "$RUNNER_TEMP/hexlands.keystore" -storepass android -alias androiddebugkey \
+            | grep 'SHA256:' | head -1 | awk '{print $2}' > "$RUNNER_TEMP/key.sha256"
+          echo "Signing with key $(cat $RUNNER_TEMP/key.sha256)"
 
       - name: Check the Android Bluetooth code is in the repo
         run: |
@@ -88,6 +91,16 @@ jobs:
       # Only the 64-bit ARM part is kept: that is every recent phone, and it
       # makes the download a third of the size.
       - run: flutter build apk --release --build-number=${{ github.run_number }} --target-platform android-arm64
+
+      - name: Check the APK is signed with the Mac's key
+        run: |
+          signer=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)apksigner
+          got=$("$signer" verify --print-certs build/app/outputs/flutter-apk/app-release.apk \
+            | grep 'SHA-256 digest' | head -1 | awk '{print $NF}' | tr 'a-f' 'A-F')
+          want=$(tr -d ':' < "$RUNNER_TEMP/key.sha256")
+          echo "APK key: $got"
+          echo "Mac key: $want"
+          [ "$got" = "$want" ] || { echo "::error::The APK was signed with the wrong key."; exit 1; }
 
       - name: Name the APK after the build
         run: cp build/app/outputs/flutter-apk/app-release.apk hexlands-build-${{ github.run_number }}.apk
