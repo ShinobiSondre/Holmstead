@@ -40,6 +40,24 @@ jobs:
           channel: stable
           cache: true
 
+      # The Android NDK and CMake that the build needs. Without this they are
+      # downloaded and unzipped (over a gigabyte) on every build. The NDK
+      # version is read from Flutter, so a Flutter update picks the right one.
+      - name: Find the NDK version Flutter uses
+        run: |
+          ndk=$(grep -rhoE 'ndkVersion[^"]*"[0-9]+\.[0-9]+\.[0-9]+"' "$(dirname "$(dirname "$(readlink -f "$(which flutter)")")")/packages/flutter_tools/gradle" \
+            | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+          echo "NDK_VERSION=${ndk:-unknown}" >> "$GITHUB_ENV"
+          echo "Flutter uses NDK ${ndk:-unknown}"
+
+      - name: Reuse the Android NDK and CMake
+        uses: actions/cache@v4
+        with:
+          path: |
+            /usr/local/lib/android/sdk/ndk/${{ env.NDK_VERSION }}
+            /usr/local/lib/android/sdk/cmake/3.22.1
+          key: android-ndk-${{ env.NDK_VERSION }}-cmake-3.22.1
+
       # Flutter's own build outputs (the compiled Dart code and Android
       # intermediates). Restored from the last build so unchanged parts are
       # not compiled again; Flutter checks every input, so nothing goes stale.
