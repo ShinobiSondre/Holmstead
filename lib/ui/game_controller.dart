@@ -314,7 +314,10 @@ class GameController extends ChangeNotifier {
     final firstNew = _seenEvents;
     final before = _snap;
     _snap = _Snapshot(game);
-    if (firstNew < events.length) _animate(before, _snap, events.sublist(firstNew), firstNew);
+    if (firstNew < events.length) {
+      _animate(before, _snap, events.sublist(firstNew), firstNew);
+      _scheduleArrivals();
+    }
     for (; _seenEvents < events.length; _seenEvents++) {
       switch (events[_seenEvents]) {
         case DiceRolled():
@@ -500,15 +503,60 @@ class GameController extends ChangeNotifier {
     _logTimer?.cancel();
     _logTimer = Timer(DiceShow.resultsAfter, () {
       _logHeldFrom = null;
-      notifyListeners();
+      if (!_disposed) notifyListeners();
     });
   }
 
   @override
   void dispose() {
+    _disposed = true;
     _logTimer?.cancel();
     super.dispose();
   }
+
+  /// [p]'s hand as it should look right now: cards still flying to them
+  /// aren't in it yet, so the hand grows as each card lands.
+  ResourceSet shownHand(int p) {
+    final hand = game.players[p].hand;
+    final now = DateTime.now();
+    final pending = ResourceSet();
+    for (final f in flights) {
+      final r = f.resource;
+      if (f.player == p && r != null && f.progress(now) < 1) pending[r]++;
+    }
+    if (pending.total == 0) return hand;
+    final out = ResourceSet();
+    for (final r in Resource.values) {
+      out[r] = max(0, hand[r] - pending[r]);
+    }
+    return out;
+  }
+
+  /// How many cards [p] has, not counting ones still flying to them.
+  int shownCardCount(int p) {
+    final now = DateTime.now();
+    final pending = flights.where((f) => f.player == p && f.progress(now) < 1).length;
+    return max(0, game.players[p].hand.total - pending);
+  }
+
+  /// Redraws hands and counts as cards land.
+  final Set<int> _arrivalTicks = {};
+  void _scheduleArrivals() {
+    final now = DateTime.now();
+    for (final f in flights) {
+      final at = f.start.add(CardFlight.length);
+      final wait = at.difference(now);
+      if (wait.isNegative) continue;
+      final key = at.millisecondsSinceEpoch ~/ 60;
+      if (!_arrivalTicks.add(key)) continue;
+      Timer(wait + const Duration(milliseconds: 20), () {
+        _arrivalTicks.remove(key);
+        if (!_disposed) notifyListeners();
+      });
+    }
+  }
+
+  bool _disposed = false;
 
   /// How many of the game's events the log shows right now.
   int get shownEvents {

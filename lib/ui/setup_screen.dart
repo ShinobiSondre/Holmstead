@@ -100,10 +100,29 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
   /// Fills in everything as it was picked last time.
   Future<void> _loadChoices() async {
     final c = await SavedGames.choices();
-    Sounds.instance.restore(c);
-    Sounds.instance.startMusic();
+    // A problem with the sound must never stop the name and picture loading.
+    try {
+      Sounds.instance.restore(c);
+      Sounds.instance.startMusic();
+    } catch (_) {}
     if (!mounted) return;
+    // Name and picture first, on their own, so nothing below can stop them.
     setState(() {
+      final me = c['me'];
+      if (me is String) _myName.text = me;
+      final photo = c['photo'];
+      if (photo is String) _myPhoto = photo;
+    });
+    try {
+      setState(() => _fillIn(c));
+    } catch (_) {}
+    _savedMyName = _myName.text;
+    _savedNames = [for (final n in _names) n.text];
+    _loaded = true;
+  }
+
+  void _fillIn(Map<String, Object?> c) {
+    {
       final count = c['count'];
       if (count is int && count >= 2 && count <= Rules.maxPlayers) _count = count;
       final names = c['names'];
@@ -144,10 +163,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
           if (s.isValid) _settings = s;
         } catch (_) {}
       }
-    });
-    _savedMyName = _myName.text;
-    _savedNames = [for (final n in _names) n.text];
-    _loaded = true;
+    }
   }
 
   void _rememberPassAndPlay() => SavedGames.remember({

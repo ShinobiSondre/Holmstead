@@ -59,9 +59,20 @@ class _Hand extends StatelessWidget {
     final g = c.game;
     final viewer = c.viewer;
     final pl = g.players[viewer];
+    // Cards still flying here from the board aren't in the hand yet; each
+    // pile gives a little bounce when a card lands on it.
+    final hand = c.shownHand(viewer);
     final cards = <Widget>[
       for (final r in Resource.values)
-        if (pl.hand[r] > 0) ResourceCard(r, count: pl.hand[r]),
+        if (hand[r] > 0)
+          TweenAnimationBuilder<double>(
+            key: ValueKey('${r.name}-${hand[r]}'),
+            tween: Tween(begin: 1.3, end: 1),
+            duration: const Duration(milliseconds: 450),
+            curve: Curves.elasticOut,
+            builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
+            child: ResourceCard(r, count: hand[r]),
+          ),
     ];
     final devCounts = <DevCard, (int, int)>{};
     for (final d in pl.devCards) {

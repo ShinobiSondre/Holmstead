@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'net/profile_file.dart';
 import 'net/saved_games.dart';
 import 'ui/i18n.dart';
 import 'ui/palette.dart';
@@ -11,6 +12,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   Sounds.instance.enable();
   SavedGames.store = PrefsStore();
+  ProfileFile.enabled = true;
   try {
     await Language.instance.load(WidgetsBinding.instance.platformDispatcher.locale.languageCode);
   } catch (_) {}

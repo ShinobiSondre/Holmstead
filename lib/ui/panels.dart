@@ -91,8 +91,8 @@ class PlayerPanel extends StatelessWidget {
 
     final ck = g.ck;
     final stats = Wrap(spacing: 8, runSpacing: 2, children: [
-      _Stat(GameIcons.cards, '${pl.hand.total}', tooltip: tr('Cards in hand', 'Kort på hånden'),
-          warn: pl.hand.total > g.discardLimit(player)),
+      _Stat(GameIcons.cards, '${controller.shownCardCount(player)}', tooltip: tr('Cards in hand', 'Kort på hånden'),
+          warn: controller.shownCardCount(player) > g.discardLimit(player)),
       if (ck == null) ...[
         _Stat(GameIcons.dev, '${pl.devCardCount}', tooltip: tr('Development cards', 'Utviklingskort')),
         _Stat(GameIcons.knight, '${pl.knightsPlayed}', tooltip: tr('Knights played (Largest Army)', 'Riddere spilt (Største hær)'), gold: hasArmy),
