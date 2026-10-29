@@ -195,6 +195,30 @@ class CardFlight {
   bool done(DateTime now) => progress(now) >= 2.2;
 }
 
+/// A development (or progress) card: bought, it flies face down from the
+/// bank to the buyer; played, it rises from the player, flips over in the
+/// middle of the screen to show what it is, and fades.
+class CardShow {
+  final int player;
+
+  /// Null while buying: the card stays a secret.
+  final IconData? icon;
+  final String? title;
+  final Color color;
+  final DateTime start;
+  CardShow.bought(this.player, {this.color = Palette.devCard})
+      : icon = null,
+        title = null,
+        start = DateTime.now();
+  CardShow.played(this.player, IconData this.icon, String this.title, {this.color = Palette.devCard})
+      : start = DateTime.now();
+
+  bool get played => icon != null;
+  Duration get length => played ? const Duration(milliseconds: 2600) : const Duration(milliseconds: 1300);
+  double progress(DateTime now) => now.difference(start).inMicroseconds / length.inMicroseconds;
+  bool done(DateTime now) => progress(now) >= 1;
+}
+
 /// An emoji floating up from a player's name.
 class EmoteShow {
   final int player, emoji;
@@ -448,6 +472,15 @@ class GameController extends ChangeNotifier {
           _flyCards(player, cards, cardsAt, fromBank: true);
         case YearOfPlentyTaken(:final player, :final cards):
           _flyCards(player, cards, cardsAt, fromBank: true);
+        case DevCardBought(:final player):
+          cardShows.add(CardShow.bought(player));
+        case DevCardPlayed(:final player, :final card):
+          cardShows.add(CardShow.played(player, GameIcons.devCard(card), devCardName(card)));
+        case ProgressPlayed(:final player, :final card):
+          cardShows.add(CardShow.played(player, GameIcons.progress(card), progressName(card),
+              color: Palette.track(card.track)));
+        case ProgressDrawn(:final player, :final track):
+          cardShows.add(CardShow.bought(player, color: Palette.track(track)));
         case BankTraded(:final player, :final gave, :final got):
           // The cards go into the bank, then what was picked comes back.
           _flyCards(player, gave, cardsAt, toBank: true);
@@ -504,6 +537,9 @@ class GameController extends ChangeNotifier {
 
   /// Emojis players sent, floating up from their names.
   final List<EmoteShow> emotes = [];
+
+  /// Development and progress cards being bought or played.
+  final List<CardShow> cardShows = [];
 
   /// The log hides a roll's results until the dice have landed: events from
   /// this index on stay hidden until [_logHeldUntil].
@@ -587,6 +623,7 @@ class GameController extends ChangeNotifier {
     final now = DateTime.now();
     flights.removeWhere((f) => f.done(now));
     emotes.removeWhere((e) => e.done(now));
+    cardShows.removeWhere((e) => e.done(now));
   }
 
   void _flyCards(int player, ResourceSet cards, Duration after,

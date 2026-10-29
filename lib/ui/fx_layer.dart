@@ -59,7 +59,7 @@ class _FxLayerState extends State<FxLayer> with SingleTickerProviderStateMixin<F
   @override
   bool active() {
     c.pruneFlights();
-    return c.flights.isNotEmpty || c.emotes.isNotEmpty;
+    return c.flights.isNotEmpty || c.emotes.isNotEmpty || c.cardShows.isNotEmpty;
   }
 
   @override
@@ -108,7 +108,10 @@ class _FxLayerState extends State<FxLayer> with SingleTickerProviderStateMixin<F
       for (final e in c.emotes) {
         children.addAll(_emote(e, now, me, me.size));
       }
-    } else if (c.flights.isNotEmpty || c.emotes.isNotEmpty) {
+      for (final s in c.cardShows) {
+        children.addAll(_cardShow(s, now, me, me.size));
+      }
+    } else if (c.flights.isNotEmpty || c.emotes.isNotEmpty || c.cardShows.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) setState(() {});
       });
@@ -286,6 +289,163 @@ class _FxLayerState extends State<FxLayer> with SingleTickerProviderStateMixin<F
           : Center(child: ResourceIcon(r, color: Palette.onColor(fill), size: 20)),
     );
   }
+
+  List<Widget> _cardShow(CardShow s, DateTime now, RenderBox me, Size size) {
+    final t = s.progress(now);
+    if (t < 0 || t >= 1) return const [];
+    final who = _playerPoint(s.player, me) ?? Offset(size.width / 2, size.height - 60);
+    final color = c.colorOf(s.player);
+    final out = <Widget>[];
+
+    if (!s.played) {
+      // Bought: face down from the bank to the buyer, spinning once.
+      final from = _bankPoint(me) ?? size.center(Offset.zero);
+      final u = Curves.easeInOutCubic.transform((t / 0.85).clamp(0.0, 1.0));
+      final mid = Offset.lerp(from, who, 0.5)! + const Offset(0, -60);
+      final p = _bezier(from, mid, who, u);
+      final scale = t < 0.3 ? 0.6 + 0.9 * _out(t / 0.3) : 1.5 - 0.9 * ((t - 0.3) / 0.7);
+      final alpha = t > 0.88 ? (1 - t) / 0.12 : 1.0;
+      out.add(Positioned(
+        left: p.dx - 24,
+        top: p.dy - 34,
+        child: Opacity(
+          opacity: alpha.clamp(0.0, 1.0),
+          child: Transform.scale(
+            scale: scale,
+            child: Transform(
+              alignment: Alignment.center,
+              transform: Matrix4.identity()
+                ..setEntry(3, 2, 0.002)
+                ..rotateY(u * pi * 2),
+              child: _devBack(48, s.color, color),
+            ),
+          ),
+        ),
+      ));
+      if (t > 0.85) {
+        final k = (t - 0.85) / 0.15;
+        out.add(Positioned(
+          left: who.dx - 30,
+          top: who.dy - 30,
+          child: Opacity(
+            opacity: 1 - k,
+            child: Container(
+              width: 60,
+              height: 60,
+              decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: s.color, width: 4)),
+            ),
+          ),
+        ));
+      }
+      return out;
+    }
+
+    // Played: up from the player to the middle, flip to show it, then fade.
+    final centre = size.center(Offset.zero) + const Offset(0, -30);
+    final rise = Curves.easeOutCubic.transform((t / 0.22).clamp(0.0, 1.0));
+    final p = Offset.lerp(who, centre, rise)!;
+    final flip = ((t - 0.18) / 0.16).clamp(0.0, 1.0); // 0 = back, 1 = face
+    final angle = (1 - flip) * pi;
+    final scale = (0.4 + 0.75 * rise) * (t > 0.82 ? 1 + 0.25 * (t - 0.82) / 0.18 : 1);
+    final alpha = t > 0.82 ? (1 - (t - 0.82) / 0.18) : 1.0;
+    const w = 120.0, h = 168.0;
+
+    // Light rays behind the card once it is face up.
+    if (flip > 0.5) {
+      final k = ((t - 0.3) / 0.6).clamp(0.0, 1.0);
+      for (var i = 0; i < 12; i++) {
+        final a = i * pi / 6 + t * 1.2;
+        final len = 70 + 40 * sin(k * pi);
+        out.add(Positioned(
+          left: p.dx - len,
+          top: p.dy - 3,
+          child: Opacity(
+            opacity: (0.5 * alpha * sin(k * pi)).clamp(0.0, 1.0),
+            child: Transform.rotate(
+              angle: a,
+              child: Container(
+                width: len * 2,
+                height: 6,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(colors: [
+                    Palette.gold.withValues(alpha: 0),
+                    Palette.gold,
+                    Palette.gold.withValues(alpha: 0),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        ));
+      }
+    }
+    final face = angle < pi / 2;
+    out.add(Positioned(
+      left: p.dx - w / 2,
+      top: p.dy - h / 2,
+      child: Opacity(
+        opacity: alpha.clamp(0.0, 1.0),
+        child: Transform.scale(
+          scale: scale,
+          child: Transform(
+            alignment: Alignment.center,
+            transform: Matrix4.identity()
+              ..setEntry(3, 2, 0.0015)
+              ..rotateY(angle),
+            child: face
+                ? _devFace(w, h, s, color)
+                : Transform(alignment: Alignment.center, transform: Matrix4.rotationY(pi), child: _devBack(w, s.color, color)),
+          ),
+        ),
+      ),
+    ));
+    return out;
+  }
+
+  Widget _devBack(double w, Color fill, Color player) => Container(
+        width: w,
+        height: w * 1.4,
+        decoration: BoxDecoration(
+          color: fill,
+          borderRadius: BorderRadius.circular(w * 0.12),
+          border: Border.all(color: player, width: w * 0.06),
+          boxShadow: [BoxShadow(color: player.withValues(alpha: 0.6), blurRadius: 12)],
+        ),
+        child: Icon(GameIcons.dev, color: Colors.white, size: w * 0.55),
+      );
+
+  Widget _devFace(double w, double h, CardShow s, Color player) => Container(
+        width: w,
+        height: h,
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: player, width: 5),
+          boxShadow: [
+            BoxShadow(color: s.color.withValues(alpha: 0.7), blurRadius: 24, spreadRadius: 2),
+            const BoxShadow(color: Colors.black38, blurRadius: 8, offset: Offset(0, 4)),
+          ],
+        ),
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(color: s.color, shape: BoxShape.circle),
+            child: Icon(s.icon, color: Colors.white, size: 38),
+          ),
+          const SizedBox(height: 10),
+          Text(s.title ?? '',
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: Palette.ink, height: 1.1)),
+          const SizedBox(height: 4),
+          Text(c.nameOf(s.player),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Palette.darker(player, 0.35))),
+        ]),
+      );
 
   List<Widget> _emote(EmoteShow e, DateTime now, RenderBox me, Size size) {
     final t = e.progress(now);

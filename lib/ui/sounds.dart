@@ -43,10 +43,10 @@ class Sounds extends ChangeNotifier {
   /// The music, played in turn. Each track plays the given number of times
   /// before the next one starts.
   static const playlist = [
-    ('Hexlands Theme', 'audio/theme.wav', 2),
-    ('Harbour Jig', 'audio/song_harbour_jig.wav', 2),
-    ('The Quiet Tavern', 'audio/song_quiet_tavern.wav', 1),
-    ('Open Sea Shanty', 'audio/song_open_sea.wav', 2),
+    ('Mists of the Glen', 'audio/mists_of_the_glen.m4a', 1),
+    ("The Harper's Rest", 'audio/the_harpers_rest.m4a', 1),
+    ('Lantern Isle', 'audio/lantern_isle.m4a', 1),
+    ('Hearthfire Lullaby', 'audio/hearthfire_lullaby.m4a', 1),
   ];
   int _track = 0;
   int _plays = 0;
