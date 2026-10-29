@@ -110,7 +110,16 @@ jobs:
 
       - name: Run the tests
         if: steps.tested.outputs.cache-hit != 'true'
-        run: flutter test
+        run: |
+          set +e
+          flutter test --reporter expanded 2>&1 | tee test-output.txt
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            # Put the failures where they can be read without the full log.
+            msg=$(grep -E -A12 '\[E\]' test-output.txt | head -60 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
+            echo "::error title=Failing tests::$msg"
+          fi
+          exit $status
 
       - name: Remember that these files passed
         if: steps.tested.outputs.cache-hit != 'true'

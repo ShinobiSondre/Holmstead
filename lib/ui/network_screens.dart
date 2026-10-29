@@ -182,7 +182,25 @@ class _HostLobbyScreenState extends State<HostLobbyScreen> {
         Text(tr('Players (${seats.length}/$maxPlayers)', 'Spillere (${seats.length}/$maxPlayers)'), style: const TextStyle(fontWeight: FontWeight.w800)),
         const SizedBox(height: 4),
         for (var i = 0; i < seats.length; i++)
-          _seatRow(seats[i].name, Palette.playerChoices[seats[i].color], note: i == 0 ? tr('you, host', 'deg, vert') : tr('joined', 'med')),
+          seats[i].isBot
+              ? Row(children: [
+                  Expanded(child: _seatRow(seats[i].name, Palette.playerChoices[seats[i].color], note: tr('computer', 'datamaskin'))),
+                  IconButton(
+                    tooltip: tr('Remove', 'Fjern'),
+                    onPressed: () => _session.removeBot(i),
+                    icon: const Icon(Icons.close, color: Palette.inkSoft),
+                  ),
+                ])
+              : _seatRow(seats[i].name, Palette.playerChoices[seats[i].color], note: i == 0 ? tr('you, host', 'deg, vert') : tr('joined', 'med')),
+        if (seats.length < maxPlayers)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: _session.addBot,
+              icon: const Icon(Icons.smart_toy),
+              label: Text(tr('Add a computer player', 'Legg til en datamaskin')),
+            ),
+          ),
         if (seats.length < maxPlayers)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),

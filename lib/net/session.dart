@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import '../engine/actions.dart';
+import '../engine/bot.dart';
 import '../engine/game.dart';
 import '../engine/settings.dart';
 import '../engine/types.dart';
@@ -37,6 +38,9 @@ class Seat {
   String? photo;
 
   Seat(this.name, this.token, this.peer, this.color, [this.photo]);
+
+  /// Played by the computer on the host's phone.
+  bool get isBot => token == 'bot';
 }
 
 // --- Host ---------------------------------------------------------------------
@@ -102,6 +106,7 @@ class HostSession extends ChangeNotifier {
         canUndoRemote: () => _canUndo(0),
         requestUndo: () => _undo(0),
         trackerEnabled: tracker,
+        bots: {for (var i = 0; i < seats.length; i++) if (seats[i].isBot) i},
       );
 
   (int, GameAction)? get _lastMove => log.isEmpty ? null : (log.last.player, log.last.action);
@@ -300,7 +305,7 @@ class HostSession extends ChangeNotifier {
   /// A phone that lost its saved identity (a restart after the battery
   /// died, a reinstall) gets its seat back by name, or the only empty seat.
   int _lostSeatFor(String name) {
-    final away = [for (var i = 1; i < seats.length; i++) if (seats[i].peer == null) i];
+    final away = [for (var i = 1; i < seats.length; i++) if (seats[i].peer == null && !seats[i].isBot) i];
     final byName = [for (final i in away) if (seats[i].name.trim().toLowerCase() == name.trim().toLowerCase()) i];
     if (byName.length == 1) return byName.single;
     return away.length == 1 ? away.single : -1;
@@ -350,13 +355,32 @@ class HostSession extends ChangeNotifier {
         log: log,
       );
 
+  /// Adds a computer player to the lobby.
+  void addBot() {
+    if (started || seats.length >= maxPlayers) return;
+    final used = {for (final s in seats) s.name};
+    final name = botNames.firstWhere((n) => !used.contains(n), orElse: () => 'Bot ${seats.length}');
+    seats.add(Seat(name, 'bot', null, _freeColor()));
+    _sendLobby();
+    notifyListeners();
+  }
+
+  /// Takes the computer player in seat [i] out of the lobby.
+  void removeBot(int i) {
+    if (started || i <= 0 || i >= seats.length || !seats[i].isBot) return;
+    seats.removeAt(i);
+    _sendLobby();
+    notifyListeners();
+  }
+
   /// Starts the game with everyone in the lobby. Returns the host's controller.
   GameController start() {
-    seats.removeWhere((s) => s.peer == null && s.token != 'host');
+    seats.removeWhere((s) => s.peer == null && s.token != 'host' && !s.isBot);
     final c = _makeController();
     controller = c;
     for (var i = 1; i < seats.length; i++) {
-      _send(seats[i].peer!, _startFor(i));
+      final peer = seats[i].peer;
+      if (peer != null) _send(peer, _startFor(i));
     }
     _save();
     notifyListeners();
@@ -382,7 +406,7 @@ class HostSession extends ChangeNotifier {
   void _updateNotice() {
     final c = controller;
     if (c == null) return;
-    final away = [for (final s in seats.skip(1)) if (s.peer == null) s.name];
+    final away = [for (final s in seats.skip(1)) if (s.peer == null && !s.isBot) s.name];
     c.setNotice(away.isEmpty ? null : tr("Waiting for ${away.join(' and ')} to reconnect...", "Venter på at ${away.join(' og ')} kobler seg til igjen..."));
   }
 

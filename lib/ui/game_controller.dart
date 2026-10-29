@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../engine/actions.dart';
+import '../engine/bot.dart';
 import '../engine/card_tracker.dart';
 import '../engine/events.dart';
 import '../engine/game.dart';
@@ -323,7 +324,9 @@ class GameController extends ChangeNotifier {
     this.trackerEnabled = true,
     this.hideHandsBetweenTurns = true,
     GameSettings settings = const GameSettings(),
-  })  : game = Game.create(playerNames: [for (final p in players) p.name], seed: seed, settings: settings),
+    Set<int> bots = const {},
+  })  : bots = {...bots},
+        game = Game.create(playerNames: [for (final p in players) p.name], seed: seed, settings: settings),
         colors = [for (final p in players) p.color],
         localSeat = null,
         submit = null,
@@ -346,7 +349,9 @@ class GameController extends ChangeNotifier {
     this.requestUndo,
     GameSettings settings = const GameSettings(),
     this.trackerEnabled = true,
-  })  : game = Game.create(playerNames: [for (final p in players) p.name], seed: seed, settings: settings),
+    Set<int> bots = const {},
+  })  : bots = {...bots},
+        game = Game.create(playerNames: [for (final p in players) p.name], seed: seed, settings: settings),
         colors = [for (final p in players) p.color],
         hideHandsBetweenTurns = false {
     _seenEvents = game.events.length;
@@ -630,6 +635,7 @@ class GameController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _botTimer?.cancel();
     _logTimer?.cancel();
     super.dispose();
   }
@@ -797,7 +803,94 @@ class GameController extends ChangeNotifier {
   bool get isNetworked => localSeat != null;
 
   /// Whether this device may act for [player].
-  bool controls(int player) => localSeat == null || localSeat == player;
+  bool controls(int player) => !bots.contains(player) && (localSeat == null || localSeat == player);
+
+  // --- Computer players --------------------------------------------------------
+
+  /// Seats played by the computer on this device (pass and play, or the host).
+  final Set<int> bots;
+  bool isBot(int p) => bots.contains(p);
+
+  final _botRng = Random();
+  Timer? _botTimer;
+  TradeOffer? _seenOffer;
+  DateTime _offerSince = DateTime.now();
+  int _botFailures = 0;
+
+  @override
+  void notifyListeners() {
+    super.notifyListeners();
+    _scheduleBot();
+  }
+
+  /// Who the computer has to move for next, and the moves to try.
+  (int, List<GameAction>)? _botJob() {
+    if (bots.isEmpty || startingRoll != null || game.phase == Phase.gameOver) return null;
+    final offer = game.tradeOffer;
+    if (!identical(offer, _seenOffer)) {
+      _seenOffer = offer;
+      _offerSince = DateTime.now();
+    }
+    if (offer != null) {
+      for (final b in bots) {
+        final answer = botTradeAnswer(game, b);
+        if (answer != null) return (b, [answer, const RespondToTrade(false)]);
+      }
+    }
+    // Everyone owing cards can answer at once; bots don't wait for people.
+    if (game.phase == Phase.discard || game.phase == Phase.goldPick) {
+      final owing = game.phase == Phase.discard ? game.pendingDiscards.keys : game.pendingGold.keys;
+      for (final b in owing) {
+        if (bots.contains(b)) return (b, botMoves(game, b, _botRng));
+      }
+      return null;
+    }
+    final p = actorNow(game);
+    if (p == null || !bots.contains(p)) return null;
+    return (p, botMoves(game, p, _botRng, offerAge: DateTime.now().difference(_offerSince)));
+  }
+
+  void _scheduleBot() {
+    if (_disposed || bots.isEmpty || (_botTimer?.isActive ?? false)) return;
+    if (_botJob() == null) return;
+    // Give people time to see each move, and let the dice finish rolling.
+    var wait = const Duration(milliseconds: 850);
+    final d = diceShow;
+    if (d != null && !d.done(DateTime.now())) {
+      final left = DiceShow.length - DateTime.now().difference(d.start);
+      if (left > wait) wait = left;
+    }
+    _botTimer = Timer(wait, _botStep);
+  }
+
+  void _botStep() {
+    if (_disposed) return;
+    final job = _botJob();
+    if (job == null) return;
+    final (p, moves) = job;
+    if (moves.isEmpty) {
+      // Waiting on others (answers to its trade offer): look again soon.
+      _botTimer = Timer(const Duration(seconds: 1), _botStep);
+      return;
+    }
+    for (final a in moves) {
+      final error = submit != null ? submit!(p, a) : game.apply(p, a);
+      if (error == null) {
+        if (submit == null) history.add((p, a));
+        _botFailures = 0;
+        _announce();
+        notifyListeners();
+        return;
+      }
+    }
+    // Nothing it tried was allowed: end the turn rather than stall.
+    if (++_botFailures < 4 && actorNow(game) == p && (game.phase == Phase.main || game.phase == Phase.specialBuild)) {
+      final error = submit != null ? submit!(p, const EndTurn()) : game.apply(p, const EndTurn());
+      if (error == null && submit == null) history.add((p, const EndTurn()));
+      _announce();
+    }
+    if (_botFailures < 4) notifyListeners();
+  }
 
   /// Whether the player whose turn it is can use this device right now.
   bool get myTurn => !needsHandoff && controls(game.currentPlayer);
@@ -805,14 +898,22 @@ class GameController extends ChangeNotifier {
   /// The player whose hand is on screen right now.
   int get viewer {
     if (localSeat != null) return localSeat!;
+    int raw;
     if (game.phase == Phase.discard && game.pendingDiscards.isNotEmpty) {
-      return game.pendingDiscards.keys.first;
+      raw = game.pendingDiscards.keys.firstWhere((p) => !bots.contains(p), orElse: () => game.pendingDiscards.keys.first);
+    } else if (game.phase == Phase.goldPick && game.pendingGold.isNotEmpty) {
+      raw = game.pendingGold.keys.firstWhere((p) => !bots.contains(p), orElse: () => game.pendingGold.keys.first);
+    } else {
+      raw = chooser ?? game.currentPlayer;
     }
-    if (game.phase == Phase.goldPick && game.pendingGold.isNotEmpty) {
-      return game.pendingGold.keys.first;
+    // While the computer plays, the screen stays with the last person.
+    if (bots.contains(raw)) {
+      return _lastHuman ?? [for (var p = 0; p < game.playerCount; p++) p].firstWhere((p) => !bots.contains(p), orElse: () => 0);
     }
-    return chooser ?? game.currentPlayer;
+    return _lastHuman = raw;
   }
+
+  int? _lastHuman;
 
   /// Knights & Barbarians: who has to choose something right now, when that
   /// isn't simply the player whose turn it is.

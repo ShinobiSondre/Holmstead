@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../engine/bot.dart';
 import '../engine/game.dart';
 import '../engine/settings.dart';
 import '../engine/types.dart';
@@ -50,6 +51,9 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
   String? _myPhoto;
   final List<String?> _photos = List.filled(Rules.maxPlayers, null);
 
+  /// Pass and play seats the computer plays.
+  final List<bool> _bots = List.filled(Rules.maxPlayers, false);
+
   /// Games that were left unfinished and can be picked up again.
   SavedGame? _localSave, _hostedSave;
 
@@ -90,6 +94,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
         'photos': _photos,
         'colors': _colors,
         'count': _count,
+        'bots': _bots,
       };
 
   Timer? _profileTimer, _savedTimer;
@@ -154,6 +159,12 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
     if (photos is List) {
       for (var i = 0; i < photos.length && i < _photos.length; i++) {
         _photos[i] = photos[i] is String ? photos[i] as String : null;
+      }
+    }
+    final bots = p['bots'];
+    if (bots is List) {
+      for (var i = 0; i < bots.length && i < _bots.length; i++) {
+        _bots[i] = bots[i] == true;
       }
     }
     final colors = p['colors'];
@@ -419,6 +430,11 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
   }
 
   void _start() {
+    if (List.generate(_count, (i) => _bots[i]).every((b) => b)) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(tr('At least one player has to be a person.', 'Minst én spiller må være en person.'))));
+      return;
+    }
     final players = [
       for (var i = 0; i < _count; i++)
         PlayerSetup(
@@ -432,6 +448,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
       trackerEnabled: false,
       hideHandsBetweenTurns: _hideHands,
       settings: _settings,
+      bots: {for (var i = 0; i < _count; i++) if (_bots[i]) i},
     );
     _rememberPassAndPlay();
     for (var i = 0; i < _count; i++) {
@@ -452,6 +469,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
       trackerEnabled: false,
       hideHandsBetweenTurns: save.hideHands,
       settings: save.settings,
+      bots: {for (var i = 0; i < save.seats.length; i++) if (save.seats[i].token == 'bot') i},
     )..restore([for (final e in save.log) (e.player, e.action)]);
     // Pictures come from the seats with the same names.
     for (var i = 0; i < _names.length; i++) {
@@ -473,7 +491,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
               : SavedGame(
                   seed: c.seed,
                   settings: c.game.settings,
-                  seats: [for (final p in players) SavedSeat(p.name, '', 0)],
+                  seats: [for (var i = 0; i < players.length; i++) SavedSeat(players[i].name, c.isBot(i) ? 'bot' : '', 0)],
                   log: [for (final (p, a) in c.history) LoggedAction(p, a)],
                   argbColors: [for (final p in players) p.color.toARGB32()],
                   hideHands: c.hideHandsBetweenTurns,
@@ -697,7 +715,21 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
               _rememberPassAndPlay();
             },
           ),
-          const SizedBox(width: 6),
+          IconButton(
+            tooltip: _bots[i] ? tr('Computer player (tap for a person)', 'Datamaskin (trykk for en person)') : tr('Person (tap for a computer player)', 'Person (trykk for datamaskin)'),
+            visualDensity: VisualDensity.compact,
+            color: _bots[i] ? Palette.oceanBottom : Palette.inkSoft,
+            onPressed: () {
+              setState(() {
+                _bots[i] = !_bots[i];
+                final name = _names[i].text.trim();
+                final isDefault = name.isEmpty || name == tr('Player ${i + 1}', 'Spiller ${i + 1}') || botNames.contains(name);
+                if (isDefault) _names[i].text = _bots[i] ? botNames[i % botNames.length] : tr('Player ${i + 1}', 'Spiller ${i + 1}');
+              });
+              _saveProfile();
+            },
+            icon: Icon(_bots[i] ? Icons.smart_toy : Icons.person_outline),
+          ),
           Expanded(
             child: TextField(
               controller: _names[i],

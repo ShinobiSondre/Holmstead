@@ -201,7 +201,8 @@ void main() {
       // "I need wheat": nobody can simply accept, they make an offer.
       ok(g.apply(p, ProposeTrade(ResourceSet(), ResourceSet.of(wheat: 1))));
       expect(g.apply(o, const RespondToTrade(true)), isNotNull);
-      expect(g.apply(o, CounterTrade(ResourceSet.of(wheat: 2), ResourceSet.of(wood: 2))), isNotNull, reason: 'has 1 wheat');
+      final tooMany = ResourceSet.single(Resource.wheat, g.players[o].hand[Resource.wheat] + 1);
+      expect(g.apply(o, CounterTrade(tooMany, ResourceSet.of(wood: 2))), isNotNull, reason: 'not that much wheat');
       ok(g.apply(o, CounterTrade(ResourceSet.of(wheat: 1), ResourceSet.of(wood: 2))));
       expect(g.apply(o, const TakeCounter(1)), isNotNull, reason: 'only the asker takes');
       ok(g.apply(p, TakeCounter(o)));
