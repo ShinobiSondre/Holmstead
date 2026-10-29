@@ -1511,6 +1511,7 @@ class GameController extends ChangeNotifier {
                   ? tr('Tap where it goes, or the robber to chase it away', 'Trykk der den skal, eller på røveren for å jage den')
                   : tr('Tap where the knight goes', 'Trykk der ridderen skal')),
           BuildMode.progress => _pickPrompt(),
+          BuildMode.bridge => tr('Tap a river crossing for the bridge', 'Trykk på et elvekryss for broen'),
           BuildMode.none => to(p, tr('build, trade or end your turn', 'bygg, bytt eller avslutt turen')),
         };
       case Phase.pillage:
