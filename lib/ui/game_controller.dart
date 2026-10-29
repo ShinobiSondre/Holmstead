@@ -924,6 +924,8 @@ class GameController extends ChangeNotifier {
   /// Knights & Barbarians: who has to choose something right now, when that
   /// isn't simply the player whose turn it is.
   int? get chooser {
+    if (game.phase == Phase.camelVote) return game.camelVoters.firstOrNull;
+    if (game.phase == Phase.camelPlace) return game.camelPlacer;
     final k = game.ck;
     if (k == null) return null;
     return switch (game.phase) {
@@ -959,7 +961,10 @@ class GameController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Color colorOf(int p) => colors[p];
+  Color colorOf(int p) => pieceColors[p];
+
+  /// Everyone's colors, then the neutral players' (Catan for Two).
+  List<Color> get pieceColors => [...colors, ..._neutralColors];
   String nameOf(int p) => p < game.playerCount ? game.players[p].name : tr('Neutral', 'Nøytral');
 
   CardTracker tracker(int forViewer) =>
@@ -1058,6 +1063,7 @@ class GameController extends ChangeNotifier {
       Phase.retreat => tr('Wait until the chased-off knight has moved.', 'Vent til den bortjagede ridderen har flyttet seg.'),
       Phase.deserter => tr('Finish the Deserter first.', 'Gjør ferdig Desertøren først.'),
       Phase.giveCards => tr('Wait until the cards have been handed over.', 'Vent til kortene er gitt.'),
+      Phase.camelVote || Phase.camelPlace => tr('Wait until the camel has been placed.', 'Vent til kamelen er satt ut.'),
       _ => null,
     };
   }
@@ -1319,6 +1325,10 @@ class GameController extends ChangeNotifier {
         return _chooserHere ? BoardTargets(vertices: game.retreatSpots().toSet()) : BoardTargets.none;
       case Phase.deserter:
         return _chooserHere ? BoardTargets(vertices: game.deserterSpots().toSet()) : BoardTargets.none;
+      case Phase.camelPlace:
+        return _chooserHere ? BoardTargets(edges: game.camelSpots().toSet()) : BoardTargets.none;
+      case Phase.camelVote:
+        return BoardTargets.none;
       default:
         break;
     }
@@ -1415,6 +1425,10 @@ class GameController extends ChangeNotifier {
   void tapEdge(int e) {
     final p = game.currentPlayer;
     final phase = game.phase;
+    if (phase == Phase.camelPlace) {
+      if (_chooserHere) act(chooser!, PlaceCamel(e));
+      return;
+    }
     if (phase == Phase.setupRoad || phase == Phase.roadBuilding) {
       // Coastlines take a road unless the ship button is on.
       final asShip = mode == BuildMode.ship || !_freeRoadSpots(p).contains(e);
@@ -1535,6 +1549,16 @@ class GameController extends ChangeNotifier {
       case Phase.giveCards:
         final who = chooser!;
         return _chooserHere ? to(who, tr('hand over the cards you owe', 'gi bort kortene du skylder')) : tr('Waiting for ${nameOf(who)} to give cards', 'Venter på at ${nameOf(who)} skal gi kort');
+      case Phase.camelVote:
+        final who = chooser!;
+        return _chooserHere
+            ? to(who, tr('bid wool and grain on the next camel', 'by ull og korn på neste kamel'))
+            : tr('Camel vote: waiting for ${nameOf(who)}', 'Kamelavstemning: venter på ${nameOf(who)}');
+      case Phase.camelPlace:
+        final who = chooser!;
+        return _chooserHere
+            ? to(who, tr('you won the vote. Tap where the camel goes', 'du vant avstemningen. Trykk der kamelen skal'))
+            : tr('Waiting for ${nameOf(who)} to place the camel', 'Venter på at ${nameOf(who)} skal sette ut kamelen');
       case Phase.specialBuild:
         if (!mine) return tr('Bonus build: waiting for ${nameOf(p)}', 'Ekstra byggerunde: venter på ${nameOf(p)}');
         return switch (mode) {

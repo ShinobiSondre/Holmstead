@@ -71,6 +71,8 @@ class CardTracker {
         _delta(to, fromGave - toGave);
       case Discarded(:final player, :final cards):
         _delta(player, _neg(cards));
+      case CamelBidMade(:final player, :final votes):
+        _delta(player, _neg(votes));
       case YearOfPlentyTaken(:final player, :final cards):
         _delta(player, cards);
       case GoldTaken(:final player, :final cards):

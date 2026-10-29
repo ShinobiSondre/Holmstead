@@ -285,7 +285,7 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
             child: Stack(children: [
               CustomPaint(
                 size: size,
-                painter: _BoardPainter(c.game, c.colors, geo, targets, _pulse, c.actingKnight, c.diceShow,
+                painter: _BoardPainter(c.game, c.pieceColors, geo, targets, _pulse, c.actingKnight, c.diceShow,
                     help: PlacementHelp.instance.value && c.controls(c.game.currentPlayer), effects: c.effects),
               ),
               IgnorePointer(
@@ -549,6 +549,8 @@ class _BoardPainter extends CustomPainter {
       }
     }
 
+    _drawCaravans(canvas);
+
     final pirate = game.pirateHex;
     if (pirate != null) {
       final at = geo.hexCenter(pirate);
@@ -745,6 +747,43 @@ class _BoardPainter extends CustomPainter {
           ..strokeWidth = u * 0.05
           ..strokeCap = StrokeCap.round);
       }
+    }
+  }
+
+  static const _caravanColors = [Color(0xFFD4A04C), Color(0xFFB5651D), Color(0xFF8E6F4E)];
+
+  /// The Caravans: the oasis arrows, then each camel on its path.
+  void _drawCaravans(Canvas canvas) {
+    final board = game.board;
+    final oasis = board.oasisHex;
+    if (oasis == null) return;
+    final center = geo.hexCenter(oasis);
+    for (var c = 0; c < board.oasisArrows.length; c++) {
+      if (game.caravanFront[c] != null) continue;
+      final edge = board.edges[board.oasisArrows[c]];
+      final a = geo.vertex(edge.a), b = geo.vertex(edge.b);
+      final near = (a - center).distance < (b - center).distance ? a : b;
+      final far = near == a ? b : a;
+      final dir = (far - near) / (far - near).distance;
+      final side = Offset(-dir.dy, dir.dx);
+      final tip = Offset.lerp(near, far, 0.7)!;
+      canvas.drawPath(
+          Path()
+            ..moveTo(tip.dx, tip.dy)
+            ..lineTo(tip.dx - dir.dx * u * 0.22 + side.dx * u * 0.12, tip.dy - dir.dy * u * 0.22 + side.dy * u * 0.12)
+            ..lineTo(tip.dx - dir.dx * u * 0.22 - side.dx * u * 0.12, tip.dy - dir.dy * u * 0.22 - side.dy * u * 0.12)
+            ..close(),
+          Paint()..color = _caravanColors[c].withValues(alpha: 0.9));
+    }
+    for (final MapEntry(key: e, value: c) in game.camels.entries) {
+      final edge = board.edges[e];
+      final mid = Offset.lerp(geo.vertex(edge.a), geo.vertex(edge.b), 0.5)!;
+      canvas.drawCircle(mid, u * 0.17, Paint()..color = _caravanColors[c % 3]);
+      canvas.drawCircle(mid, u * 0.17, Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = u * 0.03);
+      PiecePainter.text(canvas, '🐪', mid, TextStyle(fontSize: u * 0.22));
     }
   }
 

@@ -24,6 +24,8 @@ int? actorNow(Game g) {
     Phase.retreat => k?.retreating?.owner,
     Phase.deserter => g.deserterChooser,
     Phase.giveCards => k?.pendingGives.keys.firstOrNull,
+    Phase.camelVote => g.camelVoters.firstOrNull,
+    Phase.camelPlace => g.camelPlacer,
     _ => g.currentPlayer,
   };
 }
@@ -242,6 +244,30 @@ List<GameAction> botMoves(Game g, int p, Random rng, {Duration offerAge = Durati
         cards[r]++;
       }
       return [GiveCards(cards)];
+    case Phase.camelVote:
+      // Bid a spare card now and then; mostly keep the wool and grain.
+      final goal = _goal(g, p);
+      final bid = ResourceSet();
+      for (final r in const [Resource.sheep, Resource.wheat]) {
+        if (hand[r] - goal[r] >= 2 && rng.nextInt(3) == 0) bid[r]++;
+      }
+      return [CamelBid(bid), CamelBid(ResourceSet())];
+    case Phase.camelPlace:
+      // Best beside our own buildings and roads.
+      double worth(int e) {
+        final edge = g.board.edges[e];
+        var v = rng.nextDouble() * 0.1;
+        for (final w in [edge.a, edge.b]) {
+          if (g.vertexOwner[w] == p) v += 3;
+          for (final o in g.board.vertices[w].edges) {
+            if (g.edgeOwner[o] == p) v += 1;
+          }
+        }
+        if (g.edgeOwner[e] == p) v += 2;
+        return v;
+      }
+      final e = _best(g.camelSpots(), worth);
+      return [if (e != null) PlaceCamel(e)];
     case Phase.gameOver:
       return const [];
   }

@@ -11,7 +11,7 @@ class _EffectsPainter extends CustomPainter {
 
   double get u => geo.scale;
 
-  Color _color(int p) => p >= 0 && p < c.colors.length ? c.colors[p] : Palette.gold;
+  Color _color(int p) => p >= 0 && p < c.pieceColors.length ? c.pieceColors[p] : Palette.gold;
 
   Offset? _at(BoardEffect e) {
     if (e.vertex != null) return geo.vertex(e.vertex!);

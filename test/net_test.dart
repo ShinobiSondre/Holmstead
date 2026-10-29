@@ -44,6 +44,8 @@ final allActions = <GameAction>[
   ForcedTrade(ResourceSet.of(wood: 1, sheep: 1)),
   const RobberToDesert(),
   const ReplenishTokens(),
+  CamelBid(ResourceSet.of(sheep: 1, wheat: 2)),
+  const PlaceCamel(17),
   const CancelTrade(),
   const EndTurn(),
 ];

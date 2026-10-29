@@ -71,4 +71,9 @@ void main() {
   test('bots finish a Rivers of Catan game', () {
     playBots(const GameSettings(scenario: Scenario.rivers), 4, 8);
   });
+  test('bots finish a game of The Caravans', () {
+    for (var seed = 1; seed <= 3; seed++) {
+      playBots(const GameSettings(scenario: Scenario.caravans, pointsToWin: 12), 3 + seed % 2, seed);
+    }
+  });
 }

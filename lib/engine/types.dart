@@ -23,6 +23,9 @@ enum Terrain {
 
   /// Rivers of Catan: swampland, which yields nothing.
   swamp,
+
+  /// The Caravans: the oasis in the middle, where the caravans set out.
+  oasis,
 }
 
 extension TerrainResource on Terrain {
@@ -32,7 +35,7 @@ extension TerrainResource on Terrain {
         Terrain.pasture => Resource.sheep,
         Terrain.fields => Resource.wheat,
         Terrain.mountains => Resource.ore,
-        Terrain.desert || Terrain.sea || Terrain.gold || Terrain.lake || Terrain.swamp => null,
+        Terrain.desert || Terrain.sea || Terrain.gold || Terrain.lake || Terrain.swamp || Terrain.oasis => null,
       };
 }
 
@@ -243,6 +246,10 @@ class Rules {
 
   /// Catan for Two.
   static const startingTradeTokens = 5;
+
+  /// The Caravans.
+  static const camels = 22;
+  static const caravans = 3;
 
   /// Rivers of Catan.
   static const bridgesPerPlayer = 3;

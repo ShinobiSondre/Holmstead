@@ -350,3 +350,26 @@ class TradeTokensChanged extends GameEvent {
   final int player, change;
   const TradeTokensChanged(this.player, this.change);
 }
+
+// --- The Caravans ------------------------------------------------------------------
+
+class CamelVoteStarted extends GameEvent {
+  final int finisher;
+  const CamelVoteStarted(this.finisher);
+}
+
+class CamelBidMade extends GameEvent {
+  final int player;
+  final ResourceSet votes;
+  const CamelBidMade(this.player, this.votes);
+}
+
+class CamelVoteWon extends GameEvent {
+  final int player;
+  const CamelVoteWon(this.player);
+}
+
+class CamelPlaced extends GameEvent {
+  final int player, edge, caravan;
+  const CamelPlaced(this.player, this.edge, this.caravan);
+}

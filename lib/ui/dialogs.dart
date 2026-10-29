@@ -535,6 +535,64 @@ class _GoldOverlayState extends State<GoldOverlay> {
   }
 }
 
+/// The Caravans: bid wool and grain on who places the next camel.
+class CamelVoteOverlay extends StatefulWidget {
+  final GameController c;
+  const CamelVoteOverlay(this.c, {super.key});
+
+  @override
+  State<CamelVoteOverlay> createState() => _CamelVoteOverlayState();
+}
+
+class _CamelVoteOverlayState extends State<CamelVoteOverlay> {
+  var bid = ResourceSet();
+  int? forPlayer;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.c;
+    final g = c.game;
+    final p = c.chooser!;
+    if (forPlayer != p) {
+      forPlayer = p;
+      bid = ResourceSet();
+    }
+    final so = [
+      for (final MapEntry(key: o, value: v) in g.camelBids.entries) '${c.nameOf(o)} $v',
+    ];
+    return OverlayCard(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Text('🐪', style: TextStyle(fontSize: 40)),
+        Text(tr('${c.nameOf(p)}, where should the camel go?', '${c.nameOf(p)}, hvor skal kamelen gå?'),
+            textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 4),
+        Text(
+            tr('Bid wool and grain. The biggest bid places the camel; a tie goes to ${c.nameOf(g.camelFinisher!)}. Bids are spent either way.',
+                'By ull og korn. Høyeste bud setter ut kamelen; ved likt bud bestemmer ${c.nameOf(g.camelFinisher!)}. Budet brukes uansett.'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Palette.inkSoft)),
+        if (so.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(tr('Bids so far: ${so.join(', ')}', 'Bud så langt: ${so.join(', ')}'), style: const TextStyle(fontWeight: FontWeight.w700)),
+        ],
+        const SizedBox(height: 14),
+        ResourceSetEditor(
+          value: bid,
+          limits: g.players[p].hand,
+          types: const [Resource.sheep, Resource.wheat],
+          onChanged: (v) => setState(() => bid = v),
+        ),
+        const SizedBox(height: 14),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: Palette.accent),
+          onPressed: () => c.act(p, CamelBid(bid)),
+          child: Text(bid.total == 0 ? tr('Pass', 'Stå over') : tr('Bid ${bid.total}', 'By ${bid.total}')),
+        ),
+      ]),
+    );
+  }
+}
+
 class StealOverlay extends StatelessWidget {
   final GameController c;
   const StealOverlay(this.c, {super.key});
@@ -861,6 +919,7 @@ Widget? phaseOverlay(GameController c, {required VoidCallback onNewGame}) {
     if (g.phase == Phase.pickProgress) return PickDeckOverlay(c);
     if (g.phase == Phase.progressDiscard) return ProgressDiscardOverlay(c);
     if (g.phase == Phase.giveCards) return GiveCardsOverlay(c);
+    if (g.phase == Phase.camelVote) return CamelVoteOverlay(c);
   }
   if (g.tradeOffer != null) return TradeOfferOverlay(c);
   return null;

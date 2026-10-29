@@ -212,6 +212,24 @@ const _english = <HelpChapter>[
       'Everyone tied for the fewest coins is a poor settler: 2 points less. Even at the start!',
     ]),
   ]),
+  HelpChapter('caravans', Icons.route, 'The Caravans', 'Vote with wool and grain on where the camels walk.', [
+    HelpTopic(Icons.water_drop, 'The oasis', [
+      'The oasis sits in the middle of the island and gives nothing. The robber never goes there.',
+      'The robber waits beside the board until the first 7.',
+      'Three caravans set out from the oasis, where its arrows point.',
+    ]),
+    HelpTopic(Icons.how_to_vote, 'Voting', [
+      'When a player builds a house or a city, a camel moves at the end of their turn (one per building).',
+      'Starting with that player, everyone secretly bids wool and grain. Bids are always spent.',
+      'The biggest bid places the camel. A tie goes to the player whose turn it was.',
+      'The camel goes on a path at the front of any caravan. A caravan stops when it meets another.',
+    ]),
+    HelpTopic(Icons.emoji_events, 'What camels are worth', [
+      'Your road beside a camel counts as 2 roads for Longest Road.',
+      'Your house or city with camels on two of its paths is worth 1 extra point.',
+      'There are 22 camels. Play to 12 points.',
+    ]),
+  ]),
   HelpChapter('duo', Icons.people, 'Catan for two', 'Rules that make a 2-player game feel full.', [
     HelpTopic(Icons.person_outline, 'Two neutral players', [
       'Two grey neutral players start with one house each. They never get cards.',
@@ -451,6 +469,24 @@ const _norwegian = <HelpChapter>[
     HelpTopic(Icons.emoji_events, 'Rik og fattig', [
       'Den eneste med flest mynter er den rikeste: 1 ekstra poeng.',
       'Alle som har færrest mynter er fattige: 2 poeng mindre. Også i starten!',
+    ]),
+  ]),
+  HelpChapter('caravans', Icons.route, 'Karavanene', 'Stem med ull og korn på hvor kamelene går.', [
+    HelpTopic(Icons.water_drop, 'Oasen', [
+      'Oasen ligger midt på øya og gir ingenting. Røveren går aldri dit.',
+      'Røveren venter ved siden av brettet til den første 7-eren.',
+      'Tre karavaner drar ut fra oasen, dit pilene peker.',
+    ]),
+    HelpTopic(Icons.how_to_vote, 'Avstemning', [
+      'Når noen bygger et hus eller en by, flytter en kamel seg på slutten av turen (én per bygning).',
+      'Alle byr ull og korn, med start hos den spilleren. Budet brukes uansett.',
+      'Høyeste bud setter ut kamelen. Ved likt bud bestemmer den som hadde turen.',
+      'Kamelen går på en sti foran en av karavanene. En karavane stopper når den møter en annen.',
+    ]),
+    HelpTopic(Icons.emoji_events, 'Hva kameler er verdt', [
+      'Veien din ved en kamel teller som 2 veier for Lengste vei.',
+      'Huset eller byen din med kameler på to av stiene er verdt 1 ekstra poeng.',
+      'Det finnes 22 kameler. Spill til 12 poeng.',
     ]),
   ]),
   HelpChapter('duo', Icons.people, 'Catan for to', 'Regler som gjør et spill for to fullt og spennende.', [

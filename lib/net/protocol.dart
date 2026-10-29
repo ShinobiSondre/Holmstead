@@ -7,7 +7,7 @@ import '../engine/types.dart';
 
 /// Bumped whenever the messages change, so old and new app versions refuse
 /// to play together instead of drifting out of sync.
-const protocolVersion = 13;
+const protocolVersion = 14;
 
 /// How the phones keep one game in sync.
 ///
@@ -271,6 +271,8 @@ Map<String, Object?> actionToJson(GameAction a) => switch (a) {
       ForcedTrade(:final give) => {'k': 'forced', 'g': _set(give)},
       RobberToDesert() => {'k': 'desert'},
       ReplenishTokens() => {'k': 'tokens'},
+      CamelBid(:final votes) => {'k': 'camelbid', 'c': _set(votes)},
+      PlaceCamel(:final edge) => {'k': 'camel', 'e': edge},
       BuyWithCoins(:final resource) => {'k': 'coinbuy', 'r': resource.index},
       CancelTrade() => {'k': 'cancel'},
       EndTurn() => {'k': 'end'},
@@ -328,6 +330,8 @@ GameAction actionFromJson(Map<String, Object?> j) => switch (j['k']) {
       'forced' => ForcedTrade(_readSet(j['g'])),
       'desert' => const RobberToDesert(),
       'tokens' => const ReplenishTokens(),
+      'camelbid' => CamelBid(_readSet(j['c'])),
+      'camel' => PlaceCamel(j['e'] as int),
       'coinbuy' => BuyWithCoins(_res(j['r'])),
       'cancel' => const CancelTrade(),
       'end' => const EndTurn(),
@@ -410,6 +414,15 @@ String gameDigest(Game g) {
     ...g.tradeTokens,
     g.tokenActionUsed,
     g.tokensReplenished,
+    for (final MapEntry(:key, :value) in (g.camels.entries.toList()..sort((a, b) => a.key - b.key))) '$key:$value',
+    ...g.caravanFront,
+    ...g.caravanEnded,
+    g.camelsLeft,
+    g.pendingCamels,
+    ...g.camelVoters,
+    for (final MapEntry(:key, :value) in g.camelBids.entries) '$key:$value',
+    g.camelFinisher,
+    g.camelPlacer,
     ...?g.ck?.digestParts(),
     for (final h in g.board.hexes) h.number,
   ];

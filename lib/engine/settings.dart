@@ -21,6 +21,10 @@ enum Scenario {
   /// Two rivers cross the island. Building beside them earns gold coins,
   /// bridges earn more; the richest player gains a point, the poorest lose two.
   rivers,
+
+  /// Camel caravans leave the oasis in the middle; players vote with wool
+  /// and grain on where each camel goes. Towns between camels score a point.
+  caravans,
 }
 
 /// Everything chosen before a game starts. Every phone builds the same game

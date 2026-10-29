@@ -10,6 +10,7 @@ part 'knights.dart';
 part 'scenarios.dart';
 part 'rivers.dart';
 part 'duo.dart';
+part 'caravans.dart';
 
 enum Phase {
   setupSettlement,
@@ -44,6 +45,11 @@ enum Phase {
 
   /// Wedding or Commercial Harbor: players hand over cards.
   giveCards,
+
+  /// The Caravans: everyone bids wool and grain on the next camel, then the
+  /// winner places it.
+  camelVote,
+  camelPlace,
   gameOver,
 }
 
@@ -195,6 +201,19 @@ class Game {
   final List<int> tradeTokens;
   bool tokenActionUsed = false;
   bool tokensReplenished = false;
+
+  /// The Caravans: camels by path (the value is the caravan, 0 to 2), each
+  /// caravan's front corner (null before it starts) and whether it has ended,
+  /// camels still to place after this turn, and the vote in progress.
+  final Map<int, int> camels = {};
+  final List<int?> caravanFront = List.filled(Rules.caravans, null);
+  final List<bool> caravanEnded = List.filled(Rules.caravans, false);
+  int camelsLeft = Rules.camels;
+  int pendingCamels = 0;
+  final List<int> camelVoters = [];
+  final Map<int, int> camelBids = {};
+  int? camelFinisher;
+  int? camelPlacer;
   int? wealthiestHolder;
   int coinBuysThisTurn = 0;
   bool get isKnights => ck != null;
@@ -239,6 +258,8 @@ class Game {
     final game = Game._(rng, board, players, deck, settings, ck);
     if (settings.scenario == Scenario.fishermen) game.fishBag.addAll(ScenarioRules.newFishBag(rng));
     if (game.isDuo) game._placeNeutralStart();
+    // The Caravans: the robber waits beside the board until the first 7.
+    if (settings.scenario == Scenario.caravans) game.robberHex = -1;
     if (ck != null) {
       for (final c in Resource.commodities) {
         game.bank[c] = Rules.commoditiesPerType;
@@ -307,6 +328,8 @@ class Game {
       ForcedTrade(:final give) => _forcedTrade(player, give),
       RobberToDesert() => _robberToDesert(player),
       ReplenishTokens() => _replenishTokens(player),
+      CamelBid(:final votes) => _camelBid(player, votes),
+      PlaceCamel(:final edge) => _placeCamel(player, edge),
       BuyWithCoins(:final resource) => _buyWithCoins(player, resource),
       TakeCounter(:final partner) => _takeCounter(player, partner),
       CancelTrade() => _cancelTrade(player),
@@ -607,6 +630,7 @@ class Game {
     _pay(p, Costs.settlement);
     _putSettlement(p, v, Costs.settlement);
     _updateLongestRoad();
+    if (isCaravans && phase == Phase.main) pendingCamels++;
     return null;
   }
 
@@ -764,6 +788,7 @@ class Game {
     players[p].citiesLeft--;
     players[p].settlementsLeft++;
     events.add(Built(p, PieceKind.city, Costs.city.copy()));
+    if (isCaravans && phase == Phase.main) pendingCamels++;
     return null;
   }
 
@@ -969,6 +994,13 @@ class Game {
   String? _endTurn(int p) {
     final err = _requireTurn(p, _buildPhases);
     if (err != null) return err;
+    if (isCaravans && phase == Phase.main && pendingCamels > 0) {
+      if (camelsLeft > 0 && camelSpots().isNotEmpty) {
+        _startCamelVote(p);
+        return null;
+      }
+      pendingCamels = 0;
+    }
     tradeOffer = null;
     coinBuysThisTurn = 0;
     tokenActionUsed = false;
@@ -1066,7 +1098,9 @@ class Game {
       final owner = vertexOwner[next];
       used.add(e);
       final blocked = (owner != null && owner != p) || _enemyKnight(p, next);
-      best = max(best, 1 + (blocked ? 0 : _routeDfs(p, next, used, ship)));
+      // The Caravans: a road beside a camel counts twice.
+      final length = road && camels.containsKey(e) ? 2 : 1;
+      best = max(best, length + (blocked ? 0 : _routeDfs(p, next, used, ship)));
       used.remove(e);
     }
     return best;
@@ -1093,6 +1127,7 @@ class Game {
     vp += Rules.islandBonus * pl.islandsSettled.length;
     if (ck != null) vp += knightsVictoryPoints(p);
     if (isRivers) vp += riverPoints(p);
+    if (isCaravans) vp += camelPoints(p);
     if (includeHidden) vp += pl.hiddenVictoryPoints;
     return vp;
   }
@@ -1241,7 +1276,7 @@ class Game {
   List<int> legalRobberHexes() {
     final all = [
       for (final h in board.hexes)
-        if (h.isLand ? h.id != robberHex : (isSeafarers && pirateHex != null && h.id != pirateHex)) h.id,
+        if (h.isLand ? h.id != robberHex && h.terrain != Terrain.oasis : (isSeafarers && pirateHex != null && h.id != pirateHex)) h.id,
     ];
     if (!settings.friendlyRobber) return all;
     // The friendly robber spares small players, unless that leaves nowhere.

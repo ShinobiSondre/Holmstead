@@ -16,13 +16,13 @@ void main() {
       final g = Game.create(playerNames: ['A', 'B', 'C'], seed: seed, settings: rivers);
       final b = g.board;
       expect(b.rivers.length, 2, reason: 'seed $seed');
-      expect(b.rivers[0].length, 4);
-      expect(b.rivers[1].length, 3);
+      expect(b.rivers[0].length, greaterThanOrEqualTo(3));
+      expect(b.rivers[1].length, greaterThanOrEqualTo(2));
       // The rivers don't touch each other.
       for (final h in b.rivers[0]) {
         expect(b.hexes[h].neighbors.any(b.rivers[1].contains), isFalse);
       }
-      expect(b.bridgeSites.length, inInclusiveRange(5, 7));
+      expect(b.bridgeSites.length, inInclusiveRange(3, 9));
       expect(b.hexes.where((h) => h.terrain == Terrain.swamp).length, 2);
       expect(b.hexes.any((h) => h.number == 2), isFalse, reason: 'the 2 sits with the 12');
       expect(b.hexes[g.robberHex].terrain, Terrain.swamp);

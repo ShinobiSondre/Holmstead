@@ -194,6 +194,11 @@ class Board {
   /// Where each river reaches the sea: one coastal path per river.
   final List<int> riverMouths = [];
 
+  /// The Caravans: the oasis, and the three paths its arrows point to,
+  /// where the three caravans start.
+  int? oasisHex;
+  final List<int> oasisArrows = [];
+
   Board._(this.hexes, this.vertices, this.edges, this.ports);
 
   static const _numberPool = [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12];
@@ -214,6 +219,7 @@ class Board {
       board._randomizeIsland(rng, layout);
       if (settings.scenario == Scenario.fishermen) board._addFishing(rng);
       if (settings.scenario == Scenario.rivers) board._addRivers(rng);
+      if (settings.scenario == Scenario.caravans) board._addOasis();
       return board;
     }
     // Islands are placed at random. Now and then the sea gets too crowded
@@ -224,6 +230,7 @@ class Board {
       if (board._randomizeSea(rng, layout, lastTry: attempt >= 20)) {
         if (settings.scenario == Scenario.fishermen) board._addFishing(rng);
         if (settings.scenario == Scenario.rivers) board._addRivers(rng);
+        if (settings.scenario == Scenario.caravans) board._addOasis();
         return board;
       }
       if (attempt > 40) throw StateError('Could not lay out the islands.');
@@ -535,7 +542,7 @@ class Board {
 
   /// Where the robber starts: the desert, or the lake in Fishermen.
   Hex get desert => hexes.firstWhere(
-      (h) => h.terrain == Terrain.desert || h.terrain == Terrain.lake || h.terrain == Terrain.swamp);
+      (h) => h.terrain == Terrain.desert || h.terrain == Terrain.lake || h.terrain == Terrain.swamp || h.terrain == Terrain.oasis);
 
   /// Fishermen: the first desert becomes the lake, and fishing grounds go
   /// round the home coast, away from the harbors.
@@ -589,11 +596,13 @@ class Board {
     bool usable(Hex h) => h.isLand && (h.island ?? 0) == 0 && h.terrain != Terrain.swamp;
     bool coastal(Hex h) => h.neighbors.length < 6 || h.neighbors.any((n) => hexes[n].isSea);
 
-    for (var attempt = 0; attempt < 200; attempt++) {
+    // Long rivers first; a small island may only fit shorter ones.
+    for (var attempt = 0; attempt < 400; attempt++) {
+      final lengths = attempt < 200 ? const [4, 3] : (attempt < 300 ? const [3, 3] : const [3, 2]);
       final chains = <List<int>>[];
       final taken = <int>{};
       var ok = true;
-      for (final length in const [4, 3]) {
+      for (final length in lengths) {
         // Not next to a river already laid.
         bool free(Hex h) => usable(h) && !taken.contains(h.id) && !h.neighbors.any(taken.contains);
         final starts = [for (final h in home) if (coastal(h) && free(h)) h.id]..shuffle(rng);
@@ -603,7 +612,7 @@ class Board {
           while (c.length < length) {
             final next = [
               for (final n in hexes[c.last].neighbors)
-                if (free(hexes[n]) && !c.contains(n) && !coastal(hexes[n]) &&
+                if (free(hexes[n]) && !c.contains(n) &&
                     // A river doesn't fold back on itself.
                     hexes[n].neighbors.where(c.contains).length == 1) n,
             ]..shuffle(rng);
@@ -642,6 +651,32 @@ class Board {
         }
       }
       return;
+    }
+  }
+
+  /// The Caravans: the oasis takes the desert's place and moves to the
+  /// middle of the island (swapping with the hex that was there). Its three
+  /// arrows point at every other corner.
+  void _addOasis() {
+    final home = [for (final h in hexes) if (h.isLand && (h.island ?? 0) == 0) h];
+    if (home.isEmpty) return;
+    final cx = home.map((h) => h.x).reduce((a, b) => a + b) / home.length;
+    final cy = home.map((h) => h.y).reduce((a, b) => a + b) / home.length;
+    final middle = home.reduce((a, b) => (a.x - cx) * (a.x - cx) + (a.y - cy) * (a.y - cy) <= (b.x - cx) * (b.x - cx) + (b.y - cy) * (b.y - cy) ? a : b);
+    final desert = home.where((h) => h.terrain == Terrain.desert).firstOrNull;
+    if (desert != null && desert != middle) {
+      desert
+        ..terrain = middle.terrain
+        ..number = middle.number;
+    }
+    middle
+      ..terrain = Terrain.oasis
+      ..number = null;
+    oasisHex = middle.id;
+    for (final i in const [0, 2, 4]) {
+      final v = middle.vertices[i];
+      final out = vertices[v].edges.where((e) => !edges[e].hexes.contains(middle.id)).firstOrNull;
+      if (out != null) oasisArrows.add(out);
     }
   }
 

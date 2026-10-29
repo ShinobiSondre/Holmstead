@@ -108,7 +108,14 @@ class SettingsEditor extends StatelessWidget {
               items: [
                 for (final s in Scenario.values) DropdownMenuItem(value: s, child: Text(scenarioName(s))),
               ],
-              onChanged: edit == null ? null : (s) => edit(value.copyWith(scenario: s)),
+              onChanged: edit == null
+                  ? null
+                  // The Caravans is played to 12; back to 10 when leaving it.
+                  : (s) => edit(value.copyWith(
+                      scenario: s,
+                      pointsToWin: s == Scenario.caravans && value.pointsToWin == Rules.victoryPointsToWin
+                          ? 12
+                          : (s != Scenario.caravans && value.scenario == Scenario.caravans && value.pointsToWin == 12 ? Rules.victoryPointsToWin : null))),
             ),
             Padding(
               padding: const EdgeInsets.only(top: 4, left: 2),

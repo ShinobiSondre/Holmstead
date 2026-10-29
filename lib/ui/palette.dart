@@ -38,6 +38,7 @@ class Palette {
         Terrain.gold => const Color(0xFFE8B326),
         Terrain.lake => const Color(0xFF5DADE2),
         Terrain.swamp => const Color(0xFF6E7F4E),
+        Terrain.oasis => const Color(0xFF4DB6AC),
       };
 
   static Color resource(Resource r) => switch (r) {
@@ -128,6 +129,7 @@ class GameIcons {
         Terrain.gold => Icons.diamond,
         Terrain.lake => Icons.phishing,
         Terrain.swamp => Icons.grass,
+        Terrain.oasis => Icons.water_drop,
         _ => resource(t.resource!),
       };
 
@@ -162,12 +164,14 @@ String scenarioName(Scenario s) => switch (s) {
       Scenario.none => tr('No scenario', 'Ingen scenario'),
       Scenario.fishermen => tr('Fishermen', 'Fiskerne'),
       Scenario.rivers => tr('Rivers of Catan', 'Elvene'),
+      Scenario.caravans => tr('The Caravans', 'Karavanene'),
     };
 
 String scenarioHelp(Scenario s) => switch (s) {
       Scenario.none => tr('Play the island as it is.', 'Spill på øya slik den er.'),
       Scenario.fishermen => tr('A lake replaces the desert and fishing grounds ring the coast. Towns next to them catch fish, which buy favours: 2 chase the robber away, 3 steal a card, 4 take a resource, 5 build a road, 7 draw a development card. Whoever fishes up the old boot needs a point more to win.', 'En innsjø erstatter ørkenen, og fiskeplasser ligger rundt kysten. Hus ved dem fanger fisk, som kan byttes mot hjelp: 2 jager røveren bort, 3 stjeler et kort, 4 gir en råvare, 5 bygger en vei, 7 gir et utviklingskort. Den som fisker opp den gamle støvelen, trenger ett poeng ekstra for å vinne.'),
       Scenario.rivers => tr('Two rivers cross the island. A house or road beside a river earns 1 gold coin, a bridge across one (2 brick, 1 wood) earns 3. Spend 2 coins for any resource, twice a turn. The richest player gets 1 point; everyone tied for the fewest coins loses 2.', 'To elver renner over øya. Et hus eller en vei ved en elv gir 1 gullmynt, en bro over (2 murstein, 1 skog) gir 3. Bruk 2 mynter på en valgfri råvare, to ganger per tur. Den rikeste får 1 poeng; alle som har færrest mynter mister 2.'),
+      Scenario.caravans => tr('Three camel caravans leave the oasis in the middle. After every turn with a new house or city, everyone bids wool and grain on where the next camel goes. A road beside a camel counts double for Longest Road, and a house or city between two camels is worth 1 point. Play to 12.', 'Tre kamelkaravaner drar ut fra oasen i midten. Etter hver tur med et nytt hus eller en ny by byr alle ull og korn på hvor neste kamel skal. En vei ved en kamel teller dobbelt for Lengste vei, og et hus eller en by mellom to kameler er verdt 1 poeng. Spill til 12.'),
     };
 
 String trackName(Track t) => switch (t) {

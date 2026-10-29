@@ -435,6 +435,16 @@ List<InlineSpan> describeEvent(GameEvent e, GameController c) {
       return [name(player), t(change > 0
           ? tr(' got $change trade token${change == 1 ? '' : 's'}', ' fikk $change byttemerke${change == 1 ? '' : 'r'}')
           : tr(' spent ${-change} trade token${change == -1 ? '' : 's'}', ' brukte ${-change} byttemerke${change == -1 ? '' : 'r'}'))];
+    case CamelVoteStarted():
+      return [t(tr('🐪 A camel is ready to move: everyone bids', '🐪 En kamel skal flytte seg: alle byr'))];
+    case CamelBidMade(:final player, :final votes):
+      return votes.total == 0
+          ? [name(player), t(tr(' passed on the camel', ' stod over kamelen'))]
+          : [name(player), t(tr(' bid ', ' bød ')), cards(votes), t(tr(' on the camel', ' på kamelen'))];
+    case CamelVoteWon(:final player):
+      return [name(player), t(tr(' won the camel vote', ' vant kamelavstemningen'))];
+    case CamelPlaced(:final player):
+      return [name(player), t(tr(' moved a caravan on 🐪', ' flyttet en karavane videre 🐪'))];
     case CoinsEarned(:final player, :final coins):
       return [name(player), t(tr(' got $coins gold coin${coins == 1 ? '' : 's'} 🪙', ' fikk $coins gullmynt${coins == 1 ? '' : 'er'} 🪙'))];
     case CoinsSpent(:final player, :final resource):

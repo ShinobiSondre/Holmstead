@@ -87,6 +87,16 @@ import 'package:hexlands/engine/types.dart';
         cards[r]++;
       }
       return (who, GiveCards(cards));
+    case Phase.camelVote:
+      final who = g.camelVoters.first;
+      final hand = g.players[who].hand;
+      final bid = ResourceSet();
+      for (final r in const [Resource.sheep, Resource.wheat]) {
+        if (hand[r] > 0 && rng.nextBool()) bid[r]++;
+      }
+      return (who, CamelBid(bid));
+    case Phase.camelPlace:
+      return (g.camelPlacer!, PlaceCamel(pick(g.camelSpots())));
     case Phase.gameOver:
       throw StateError('Game is over');
   }

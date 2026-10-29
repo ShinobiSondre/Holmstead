@@ -144,6 +144,18 @@ class ReplenishTokens extends GameAction {
   const ReplenishTokens();
 }
 
+/// The Caravans: votes for the next camel, in wool and grain (may be none).
+class CamelBid extends GameAction {
+  final ResourceSet votes;
+  const CamelBid(this.votes);
+}
+
+/// The Caravans: the vote's winner puts the camel on [edge].
+class PlaceCamel extends GameAction {
+  final int edge;
+  const PlaceCamel(this.edge);
+}
+
 class CancelTrade extends GameAction {
   const CancelTrade();
 }
