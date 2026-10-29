@@ -7,6 +7,7 @@ import '../engine/types.dart';
 import 'game_controller.dart';
 import 'i18n.dart';
 import 'palette.dart';
+import 'panels.dart';
 import 'pieces.dart';
 
 double _out(double t) => 1 - pow(1 - t.clamp(0.0, 1.0), 3).toDouble();
@@ -59,7 +60,13 @@ class _FxLayerState extends State<FxLayer> with SingleTickerProviderStateMixin<F
   @override
   bool active() {
     c.pruneFlights();
-    return c.flights.isNotEmpty || c.emotes.isNotEmpty || c.cardShows.isNotEmpty;
+    final now = DateTime.now();
+    final win = c.victoryAt;
+    return c.flights.isNotEmpty ||
+        c.emotes.isNotEmpty ||
+        c.cardShows.isNotEmpty ||
+        (c.turnShow != null && !c.turnShow!.done(now)) ||
+        (win != null && now.difference(win) < _FireworksPainter.length);
   }
 
   @override
@@ -110,6 +117,16 @@ class _FxLayerState extends State<FxLayer> with SingleTickerProviderStateMixin<F
       }
       for (final s in c.cardShows) {
         children.addAll(_cardShow(s, now, me, me.size));
+      }
+      final turn = c.turnShow;
+      if (turn != null && !turn.done(now)) children.add(_turnBanner(turn, now, me.size));
+      final win = c.victoryAt;
+      if (win != null && now.difference(win) < _FireworksPainter.length) {
+        children.add(Positioned.fill(
+          child: CustomPaint(
+            painter: _FireworksPainter(now.difference(win).inMicroseconds / 1e6, c.colorOf(c.victor ?? 0)),
+          ),
+        ));
       }
     } else if (c.flights.isNotEmpty || c.emotes.isNotEmpty || c.cardShows.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -400,6 +417,54 @@ class _FxLayerState extends State<FxLayer> with SingleTickerProviderStateMixin<F
       ),
     ));
     return out;
+  }
+
+  /// "Kari's turn" sweeping across the screen in her color.
+  Widget _turnBanner(TurnShow s, DateTime now, Size size) {
+    final t = s.progress(now);
+    final color = c.colorOf(s.player);
+    final x = t < 0.2
+        ? -size.width * (1 - Curves.easeOutCubic.transform(t / 0.2))
+        : t > 0.78
+            ? size.width * Curves.easeInCubic.transform((t - 0.78) / 0.22)
+            : 0.0;
+    final you = c.isNetworked && s.player == c.localSeat;
+    return Positioned(
+      left: x,
+      width: size.width,
+      top: size.height * 0.36,
+      child: Container(
+        height: 72,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(colors: [
+            color.withValues(alpha: 0),
+            color.withValues(alpha: 0.92),
+            color.withValues(alpha: 0.92),
+            color.withValues(alpha: 0),
+          ], stops: const [0, 0.2, 0.8, 1]),
+        ),
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Container(
+            decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 3)),
+            child: PlayerAvatar(c.nameOf(s.player), color, size: 50),
+          ),
+          const SizedBox(width: 12),
+          Flexible(
+            child: Text(
+              you ? tr('Your turn!', 'Din tur!') : tr("${c.nameOf(s.player)}'s turn", '${c.nameOf(s.player)} sin tur'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 26,
+                fontWeight: FontWeight.w900,
+                color: Palette.onColor(color),
+                shadows: const [Shadow(color: Colors.black38, blurRadius: 6, offset: Offset(0, 2))],
+              ),
+            ),
+          ),
+        ]),
+      ),
+    );
   }
 
   Widget _devBack(double w, Color fill, Color player) => Container(
@@ -847,3 +912,59 @@ Future<void> showEmojiPicker(BuildContext context, GameController c) => showModa
         ),
       ),
     );
+
+/// Fireworks over the screen when someone wins: rockets climb and burst into
+/// sparks, many in the winner's color, that drift down and fade.
+class _FireworksPainter extends CustomPainter {
+  final double t;
+  final Color winner;
+  _FireworksPainter(this.t, this.winner);
+
+  static const length = Duration(seconds: 9);
+  static const _gap = 0.42, _climb = 0.9, _burst = 1.6;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final count = (t / _gap).floor();
+    for (var i = max(0, count - 7); i <= count; i++) {
+      final age = t - i * _gap;
+      if (age < 0 || i * _gap > length.inSeconds - 2.5) continue;
+      final rng = Random(i * 7919 + 13);
+      final x = size.width * (0.15 + 0.7 * rng.nextDouble());
+      final top = size.height * (0.15 + 0.3 * rng.nextDouble());
+      final palette = [winner, winner, Palette.gold, Colors.white, Colors.pinkAccent, Colors.lightBlueAccent, Colors.lightGreenAccent];
+      final color = palette[rng.nextInt(palette.length)];
+      if (age < _climb) {
+        // The rocket climbing with a short trail.
+        final k = Curves.easeOut.transform(age / _climb);
+        final y = size.height + 20 - (size.height + 20 - top) * k;
+        for (var j = 0; j < 5; j++) {
+          canvas.drawCircle(Offset(x + sin(age * 20 + j) * 1.5, y + j * 7), 2.5 - j * 0.4,
+              Paint()..color = Palette.gold.withValues(alpha: 1 - j * 0.18));
+        }
+        continue;
+      }
+      final b = (age - _climb) / _burst;
+      if (b >= 1) continue;
+      final n = 26 + rng.nextInt(10);
+      for (var j = 0; j < n; j++) {
+        final a = j * 2 * pi / n + rng.nextDouble() * 0.2;
+        final speed = 70 + rng.nextDouble() * 60;
+        final r = speed * _FxOut.out(b);
+        final p = Offset(x + cos(a) * r, top + sin(a) * r + 60 * b * b);
+        final sparkle = 0.7 + 0.3 * sin(age * 30 + j);
+        canvas.drawCircle(p, 2.6 * (1 - b) + 0.6, Paint()..color = color.withValues(alpha: (1 - b) * sparkle));
+      }
+      if (b < 0.15) {
+        canvas.drawCircle(Offset(x, top), 40 * b / 0.15, Paint()..color = Colors.white.withValues(alpha: 0.5 * (1 - b / 0.15)));
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_FireworksPainter old) => true;
+}
+
+class _FxOut {
+  static double out(double t) => 1 - pow(1 - t.clamp(0.0, 1.0), 3).toDouble();
+}

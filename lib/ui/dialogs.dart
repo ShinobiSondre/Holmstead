@@ -652,12 +652,60 @@ class GameOverOverlay extends StatelessWidget {
     final g = c.game;
     final ranking = [for (final p in g.players) p.id]
       ..sort((a, b) => g.victoryPoints(b).compareTo(g.victoryPoints(a)));
+    // First, second and third stand on a podium that rises up; anyone else
+    // is listed below it.
+    Widget step(int rank, double height, double avatar) {
+      if (rank >= ranking.length) return const Expanded(child: SizedBox());
+      final p = ranking[rank];
+      final color = c.colorOf(p);
+      return Expanded(
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: Duration(milliseconds: 700 + 250 * (2 - rank)),
+          curve: Curves.easeOutBack,
+          builder: (context, k, _) => Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+            if (rank == 0) Icon(Icons.emoji_events, color: Palette.gold, size: 30 * k),
+            Transform.scale(scale: k, child: PlayerAvatar(c.nameOf(p), color, size: avatar)),
+            const SizedBox(height: 4),
+            Text(c.nameOf(p), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 4),
+            Container(
+              height: height * k,
+              margin: const EdgeInsets.symmetric(horizontal: 3),
+              alignment: Alignment.topCenter,
+              padding: const EdgeInsets.only(top: 6),
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
+                boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 4, offset: Offset(0, 2))],
+              ),
+              child: k < 0.6
+                  ? null
+                  : Column(mainAxisSize: MainAxisSize.min, children: [
+                      Text('${rank + 1}', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Palette.onColor(color))),
+                      Text(tr('${g.victoryPoints(p)} VP', '${g.victoryPoints(p)} poeng'),
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Palette.onColor(color))),
+                    ]),
+            ),
+          ]),
+        ),
+      );
+    }
+
     return OverlayCard(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const Icon(Icons.emoji_events, size: 56, color: Palette.gold),
-        Text(tr('${c.nameOf(g.winner!)} wins!', '${c.nameOf(g.winner!)} vinner!'), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
-        const SizedBox(height: 14),
-        for (final p in ranking)
+        Text(tr('${c.nameOf(g.winner!)} wins!', '${c.nameOf(g.winner!)} vinner!'), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 230,
+          child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            step(1, 70, 52),
+            step(0, 100, 68),
+            step(2, 50, 46),
+          ]),
+        ),
+        const SizedBox(height: 8),
+        for (final p in ranking.skip(3))
           ListTile(
             dense: true,
             leading: PlayerAvatar(c.nameOf(p), c.colorOf(p), size: 38),

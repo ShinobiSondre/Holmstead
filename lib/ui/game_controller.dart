@@ -104,7 +104,7 @@ typedef SubmitAction = String? Function(int player, GameAction action);
 ///
 /// On one device (pass and play) every seat is controlled here. On several
 /// phones [localSeat] is this phone's player, and actions go through [submit].
-enum EffectKind { build, robber, steal, points, hit }
+enum EffectKind { build, robber, steal, points, hit, roadGlow }
 
 /// One animation on the board.
 class BoardEffect {
@@ -122,8 +122,17 @@ class BoardEffect {
 
   /// Points won (or lost, below 0).
   final int amount;
+
+  /// What was built: it drops onto the board (houses, cities, roads, ships).
+  final PieceKind? piece;
+
+  /// Where the robber (or pirate) hopped from.
+  final int? fromHex;
   final DateTime start;
   final Duration length;
+
+  /// The part of a build or robber effect spent falling or hopping in.
+  static const landing = 0.35;
 
   BoardEffect(this.kind,
       {this.player = -1,
@@ -131,6 +140,8 @@ class BoardEffect {
       this.vertex,
       this.edge,
       this.hex,
+      this.piece,
+      this.fromHex,
       this.amount = 0,
       Duration delay = Duration.zero,
       this.length = const Duration(milliseconds: 1000)})
@@ -220,6 +231,16 @@ class CardShow {
   bool done(DateTime now) => progress(now) >= 1;
 }
 
+/// A banner sweeping across the screen: "Kari's turn".
+class TurnShow {
+  final int player;
+  final DateTime start = DateTime.now();
+  TurnShow(this.player);
+  static const length = Duration(milliseconds: 1700);
+  double progress(DateTime now) => now.difference(start).inMicroseconds / length.inMicroseconds;
+  bool done(DateTime now) => progress(now) >= 1;
+}
+
 /// An emoji floating up from a player's name.
 class EmoteShow {
   final int player, emoji;
@@ -240,6 +261,8 @@ class _Snapshot {
   final Map<int, int> knights;
   final Set<int> walls;
   final List<int> points;
+  final int robberHex;
+  final int? pirateHex;
 
   _Snapshot(Game g)
       : owner = List.of(g.vertexOwner),
@@ -248,7 +271,9 @@ class _Snapshot {
         ships = List.of(g.shipOwner),
         knights = {for (final e in g.ck?.knights.entries ?? const <MapEntry<int, KnightPiece>>[]) e.key: e.value.owner * 10 + e.value.level},
         walls = Set.of(g.ck?.walls ?? const <int>{}),
-        points = [for (var p = 0; p < g.playerCount; p++) g.victoryPoints(p, includeHidden: false)];
+        points = [for (var p = 0; p < g.playerCount; p++) g.victoryPoints(p, includeHidden: false)],
+        robberHex = g.robberHex,
+        pirateHex = g.pirateHex;
 
   bool sameBoard(_Snapshot o) =>
       owner.length == o.owner.length && roads.length == o.roads.length && ships.length == o.ships.length;
@@ -423,17 +448,25 @@ class GameController extends ChangeNotifier {
     for (var v = 0; v < now.owner.length; v++) {
       final o = now.owner[v];
       if (o != null && (was.owner[v] != o || was.building[v] != now.building[v])) {
-        _effect(BoardEffect(EffectKind.build, player: o, vertex: v));
+        _effect(BoardEffect(EffectKind.build,
+            player: o,
+            vertex: v,
+            piece: now.building[v] == Building.city ? PieceKind.city : PieceKind.settlement,
+            length: const Duration(milliseconds: 1400)));
         builtAt[o] = v;
       }
     }
     for (var e = 0; e < now.roads.length; e++) {
       final o = now.roads[e];
-      if (o != null && was.roads[e] != o) _effect(BoardEffect(EffectKind.build, player: o, edge: e));
+      if (o != null && was.roads[e] != o) {
+        _effect(BoardEffect(EffectKind.build, player: o, edge: e, piece: PieceKind.road, length: const Duration(milliseconds: 1300)));
+      }
     }
     for (var e = 0; e < now.ships.length; e++) {
       final o = now.ships[e];
-      if (o != null && was.ships[e] != o) _effect(BoardEffect(EffectKind.build, player: o, edge: e));
+      if (o != null && was.ships[e] != o) {
+        _effect(BoardEffect(EffectKind.build, player: o, edge: e, piece: PieceKind.ship, length: const Duration(milliseconds: 1300)));
+      }
     }
     for (final MapEntry(key: v, value: k) in now.knights.entries) {
       if (was.knights[v] != k) {
@@ -497,9 +530,22 @@ class GameController extends ChangeNotifier {
         case PlayersTraded(:final from, :final to, :final fromGave, :final toGave):
           _flyCards(to, fromGave, cardsAt, fromPlayer: from);
           _flyCards(from, toGave, cardsAt, fromPlayer: to);
-        case RobberMoved(:final hex, :final player):
+        case RobberMoved(:final hex, :final player, :final pirate):
           robberHex = hex;
-          _effect(BoardEffect(EffectKind.robber, player: player, hex: hex, length: const Duration(milliseconds: 1300)));
+          final from = pirate ? was.pirateHex : was.robberHex;
+          _effect(BoardEffect(EffectKind.robber,
+              player: player,
+              hex: hex,
+              fromHex: from != null && from >= 0 && from != hex ? from : null,
+              amount: pirate ? 1 : 0,
+              length: const Duration(milliseconds: 1800)));
+        case AwardChanged(award: Award.longestRoad, :final player?):
+          _effect(BoardEffect(EffectKind.roadGlow, player: player, length: const Duration(milliseconds: 2800)));
+        case TurnStarted(:final player):
+          if (!game.isSetup || game.setupStep == 0) turnShow = TurnShow(player);
+        case GameWon(:final player):
+          victoryAt = DateTime.now();
+          victor = player;
         case final Stolen st:
           final thief = st.thief, victim = st.victim;
           if (isNetworked && victim == localSeat) _buzz(Duration.zero, HapticFeedback.heavyImpact);
@@ -528,7 +574,7 @@ class GameController extends ChangeNotifier {
           player: p,
           vertex: builtAt[p],
           amount: gained,
-          delay: const Duration(milliseconds: 300),
+          delay: const Duration(milliseconds: 600),
           length: const Duration(milliseconds: 1900)));
     }
   }
@@ -546,6 +592,13 @@ class GameController extends ChangeNotifier {
 
   /// Development and progress cards being bought or played.
   final List<CardShow> cardShows = [];
+
+  /// The banner sweeping across when a new turn starts.
+  TurnShow? turnShow;
+
+  /// When the game was won, and by whom: fireworks.
+  DateTime? victoryAt;
+  int? victor;
 
   /// The log hides a roll's results until the dice have landed: events from
   /// this index on stay hidden until [_logHeldUntil].

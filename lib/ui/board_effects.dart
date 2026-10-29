@@ -32,9 +32,30 @@ class _EffectsPainter extends CustomPainter {
       switch (e.kind) {
         case EffectKind.build:
           final at = _at(e);
-          if (at != null) _build(canvas, at, t, _color(e.player), e.vertex ?? (e.edge ?? 0) + 1000);
+          if (at == null) break;
+          final seed = e.vertex ?? (e.edge ?? 0) + 1000;
+          if (e.piece == null) {
+            _build(canvas, at, t, _color(e.player), seed);
+          } else if (t < BoardEffect.landing) {
+            _falling(canvas, e, at, t / BoardEffect.landing, _color(e.player));
+          } else {
+            final k = (t - BoardEffect.landing) / (1 - BoardEffect.landing);
+            _dust(canvas, at, k, e.piece!, seed);
+            _build(canvas, at, k, _color(e.player), seed);
+          }
         case EffectKind.robber:
-          if (e.hex != null) _robber(canvas, e.hex!, t);
+          if (e.hex == null) break;
+          if (e.fromHex != null && e.amount == 0) {
+            if (t < BoardEffect.landing) {
+              _hop(canvas, e.fromHex!, e.hex!, t / BoardEffect.landing);
+            } else {
+              _robber(canvas, e.hex!, (t - BoardEffect.landing) / (1 - BoardEffect.landing));
+            }
+          } else {
+            _robber(canvas, e.hex!, t);
+          }
+        case EffectKind.roadGlow:
+          _roadGlow(canvas, e.player, t);
         case EffectKind.steal:
           if (e.hex != null) _steal(canvas, geo.hexCenter(e.hex!), t, _color(e.player), _color(e.victim));
         case EffectKind.points:
@@ -46,6 +67,88 @@ class _EffectsPainter extends CustomPainter {
   }
 
   static double _out(double t) => 1 - pow(1 - t.clamp(0.0, 1.0), 3).toDouble();
+
+  /// A piece on its way down: houses and cities drop from above and grow a
+  /// shadow as they come; roads draw themselves from one end; ships drop
+  /// into the water.
+  void _falling(Canvas canvas, BoardEffect e, Offset at, double k, Color color) {
+    final g = Curves.easeIn.transform(k);
+    switch (e.piece!) {
+      case PieceKind.road:
+        final edge = c.game.board.edges[e.edge!];
+        final a = geo.vertex(edge.a), b = geo.vertex(edge.b);
+        final tip = Offset.lerp(a, b, Curves.easeOut.transform(k))!;
+        PiecePainter.road(canvas, a, tip, u * 0.15, color);
+        canvas.drawCircle(tip, u * 0.12, Paint()..color = Colors.white.withValues(alpha: 0.7));
+        return;
+      case PieceKind.ship:
+        final edge = c.game.board.edges[e.edge!];
+        final a = geo.vertex(edge.a), b = geo.vertex(edge.b);
+        canvas.drawOval(Rect.fromCenter(center: at, width: u * 0.5 * g, height: u * 0.18 * g),
+            Paint()..color = Colors.black.withValues(alpha: 0.25 * g));
+        PiecePainter.ship(canvas, at - Offset(0, u * 1.2 * (1 - g)), atan2(b.dy - a.dy, b.dx - a.dx), u * 0.28 * (1.3 - 0.3 * g), color);
+        return;
+      default:
+        canvas.drawOval(Rect.fromCenter(center: at + Offset(0, u * 0.12), width: u * 0.5 * g, height: u * 0.16 * g),
+            Paint()..color = Colors.black.withValues(alpha: 0.3 * g));
+        final p = at - Offset(0, u * 1.4 * (1 - g));
+        final size = u * 0.2 * (1.35 - 0.35 * g);
+        if (e.piece == PieceKind.city) {
+          PiecePainter.city(canvas, p, size, color);
+        } else {
+          PiecePainter.settlement(canvas, p, size, color);
+        }
+    }
+  }
+
+  /// A puff of dust where a piece lands (spray, for a ship).
+  void _dust(Canvas canvas, Offset at, double k, PieceKind piece, int seed) {
+    if (k > 0.6) return;
+    final kk = k / 0.6;
+    final rng = Random(seed);
+    final water = piece == PieceKind.ship;
+    for (var i = 0; i < 12; i++) {
+      final dir = (i.isEven ? 1 : -1) * (0.4 + rng.nextDouble());
+      final p = at + Offset(dir * u * 0.45 * _out(kk), u * 0.12 - u * (water ? 0.35 : 0.15) * sin(kk * pi) * rng.nextDouble());
+      canvas.drawCircle(
+        p,
+        u * (0.04 + 0.05 * rng.nextDouble()) * (1 - kk * 0.5),
+        Paint()..color = (water ? Colors.white : const Color(0xFFCBB48A)).withValues(alpha: 0.8 * (1 - kk)),
+      );
+    }
+  }
+
+  /// The robber jumping from its old hex to the new one in an arc.
+  void _hop(Canvas canvas, int from, int to, double k) {
+    final a = geo.hexCenter(from) + Offset(-u * 0.42, u * 0.12);
+    final b = geo.hexCenter(to) + Offset(-u * 0.42, u * 0.12);
+    final p = Offset.lerp(a, b, Curves.easeInOut.transform(k))!;
+    final lift = sin(k * pi) * u * 1.3;
+    canvas.drawOval(Rect.fromCenter(center: p + Offset(0, u * 0.2), width: u * 0.36 * (1 - 0.4 * sin(k * pi)), height: u * 0.1),
+        Paint()..color = Colors.black.withValues(alpha: 0.3));
+    _BoardPainter.robberFigure(canvas, p - Offset(0, lift), u, squash: 1 + 0.15 * sin(k * pi));
+  }
+
+  /// The roads of whoever takes Longest Road glow gold, with light running
+  /// along them.
+  void _roadGlow(Canvas canvas, int player, double t) {
+    final fade = t < 0.15 ? t / 0.15 : (t > 0.8 ? (1 - t) / 0.2 : 1.0);
+    final glow = Paint()
+      ..color = Palette.gold.withValues(alpha: 0.55 * fade * (0.7 + 0.3 * sin(t * pi * 8)))
+      ..strokeWidth = u * 0.32
+      ..strokeCap = StrokeCap.round
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.08);
+    final b = c.game.board;
+    var i = 0;
+    for (final e in b.edges) {
+      if (c.game.edgeOwner[e.id] != player) continue;
+      final a = geo.vertex(e.a), z = geo.vertex(e.b);
+      canvas.drawLine(a, z, glow);
+      final k = (t * 3 + i * 0.17) % 1.0;
+      canvas.drawCircle(Offset.lerp(a, z, k)!, u * 0.08, Paint()..color = Colors.white.withValues(alpha: 0.9 * fade));
+      i++;
+    }
+  }
 
   /// A pop of light, two rings and sparks flying out in the builder's color.
   void _build(Canvas canvas, Offset at, double t, Color color, int seed) {

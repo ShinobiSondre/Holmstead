@@ -286,7 +286,7 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
               CustomPaint(
                 size: size,
                 painter: _BoardPainter(c.game, c.colors, geo, targets, _pulse, c.actingKnight, c.diceShow,
-                    help: PlacementHelp.instance.value && c.controls(c.game.currentPlayer)),
+                    help: PlacementHelp.instance.value && c.controls(c.game.currentPlayer), effects: c.effects),
               ),
               IgnorePointer(
                 child: CustomPaint(size: size, painter: _EffectsPainter(c, geo, _fx)),
@@ -396,9 +396,23 @@ class _BoardPainter extends CustomPainter {
   /// Placement help: show how good each corner is while placing.
   final bool help;
 
+  /// Animations playing: pieces still falling and the robber still hopping
+  /// are drawn by the animation, not here.
+  final List<BoardEffect> effects;
+
   _BoardPainter(this.game, this.colors, this.geo, this.targets, this.pulse, this.selectedKnight, this.dice,
-      {this.help = false})
+      {this.help = false, this.effects = const []})
       : super(repaint: pulse);
+
+  bool _arriving(EffectKind kind, bool Function(BoardEffect e) where, double until) {
+    final now = DateTime.now();
+    for (final e in effects) {
+      if (e.kind != kind || !where(e)) continue;
+      final t = e.progress(now);
+      if (t < until) return true;
+    }
+    return false;
+  }
 
   double get u => geo.scale;
 
@@ -491,7 +505,9 @@ class _BoardPainter extends CustomPainter {
       }
       if (h.id == game.robberHex) {
         canvas.drawPath(path, Paint()..color = Colors.black.withValues(alpha: 0.22));
-        _drawRobber(canvas, center + Offset(-u * 0.42, u * 0.12));
+        if (!_arriving(EffectKind.robber, (e) => e.hex == h.id && e.fromHex != null && e.amount == 0, BoardEffect.landing)) {
+          _drawRobber(canvas, center + Offset(-u * 0.42, u * 0.12));
+        }
       }
     }
 
@@ -503,10 +519,11 @@ class _BoardPainter extends CustomPainter {
     }
 
     for (final e in board.edges) {
+      final falling = _arriving(EffectKind.build, (f) => f.edge == e.id && f.piece != null, BoardEffect.landing);
       final owner = game.edgeOwner[e.id];
-      if (owner != null) PiecePainter.road(canvas, geo.vertex(e.a), geo.vertex(e.b), u * 0.15, colors[owner]);
+      if (owner != null && !falling) PiecePainter.road(canvas, geo.vertex(e.a), geo.vertex(e.b), u * 0.15, colors[owner]);
       final captain = game.shipOwner[e.id];
-      if (captain != null) {
+      if (captain != null && !falling) {
         final a = geo.vertex(e.a), b = geo.vertex(e.b);
         PiecePainter.ship(canvas, Offset.lerp(a, b, 0.5)!, atan2(b.dy - a.dy, b.dx - a.dx), u * 0.28, colors[captain]);
       }
@@ -526,6 +543,7 @@ class _BoardPainter extends CustomPainter {
     for (var v = 0; v < board.vertices.length; v++) {
       final owner = game.vertexOwner[v];
       if (owner == null) continue;
+      if (_arriving(EffectKind.build, (f) => f.vertex == v && f.piece != null, BoardEffect.landing)) continue;
       final at = geo.vertex(v);
       if (game.vertexBuilding[v] == Building.city) {
         PiecePainter.city(canvas, at, u * 0.2, colors[owner]);
@@ -557,6 +575,7 @@ class _BoardPainter extends CustomPainter {
       }
     }
 
+    _islandLife(canvas, size);
     _drawTargets(canvas);
     final acting = selectedKnight;
     if (acting != null) {
@@ -593,8 +612,67 @@ class _BoardPainter extends CustomPainter {
     }
   }
 
-  void _drawRobber(Canvas canvas, Offset c) {
+  /// Life on the island: smoke curling up from city chimneys, the shadows
+  /// of clouds drifting over, and now and then a seagull gliding past.
+  void _islandLife(Canvas canvas, Size size) {
+    final now = (DateTime.now().millisecondsSinceEpoch % 100000000) / 1000.0;
+    // Chimney smoke.
+    for (var v = 0; v < game.board.vertices.length; v++) {
+      if (game.vertexBuilding[v] != Building.city) continue;
+      final base = geo.vertex(v) + Offset(u * 0.1, -u * 0.32);
+      for (var i = 0; i < 4; i++) {
+        final k = (now * 0.35 + i / 4 + v * 0.13) % 1.0;
+        final p = base + Offset(sin(k * 5 + v) * u * 0.06 + k * u * 0.12, -k * u * 0.55);
+        canvas.drawCircle(p, u * (0.04 + 0.08 * k), Paint()..color = Colors.white.withValues(alpha: 0.45 * (1 - k)));
+      }
+    }
+    // Cloud shadows, slow and soft.
+    for (var i = 0; i < 3; i++) {
+      final span = size.width + u * 6;
+      final x = (now * u * (0.12 + i * 0.04) + i * span / 3) % span - u * 3;
+      final y = size.height * (0.25 + 0.25 * i) + sin(now * 0.05 + i) * u;
+      final cloud = Paint()
+        ..color = const Color(0xFF0A2540).withValues(alpha: 0.09)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.35);
+      canvas.drawOval(Rect.fromCenter(center: Offset(x, y), width: u * 3.2, height: u * 1.3), cloud);
+      canvas.drawOval(Rect.fromCenter(center: Offset(x + u * 1.1, y - u * 0.3), width: u * 2, height: u * 1.1), cloud);
+    }
+    // A seagull crossing every 20 seconds or so.
+    final cycle = now % 20;
+    if (cycle < 9) {
+      final k = cycle / 9;
+      final lap = (now / 20).floor();
+      final dir = lap.isEven ? 1.0 : -1.0;
+      final x = dir > 0 ? -u + k * (size.width + 2 * u) : size.width + u - k * (size.width + 2 * u);
+      final y = size.height * (0.2 + 0.5 * ((lap * 37) % 10) / 10) + sin(k * 9) * u * 0.25;
+      final flap = sin(now * 7) * u * 0.08;
+      final gull = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = u * 0.045
+        ..strokeCap = StrokeCap.round
+        ..color = Colors.white.withValues(alpha: 0.9);
+      final w = u * 0.22;
+      canvas.drawPath(
+        Path()
+          ..moveTo(x - w, y - flap)
+          ..quadraticBezierTo(x - w / 2, y - w * 0.5 - flap, x, y)
+          ..quadraticBezierTo(x + w / 2, y - w * 0.5 - flap, x + w, y - flap),
+        gull,
+      );
+      // Its shadow on the water below.
+      canvas.drawOval(Rect.fromCenter(center: Offset(x + u * 0.4, y + u * 0.9), width: w * 1.4, height: w * 0.3),
+          Paint()..color = Colors.black.withValues(alpha: 0.08));
+    }
+  }
+
+  void _drawRobber(Canvas canvas, Offset c) => robberFigure(canvas, c, u);
+
+  static void robberFigure(Canvas canvas, Offset c, double u, {double squash = 1}) {
     final paint = Paint()..color = const Color(0xFF3A3A3A);
+    canvas.save();
+    canvas.translate(c.dx, c.dy + u * 0.2);
+    canvas.scale(1 / squash, squash);
+    canvas.translate(-c.dx, -c.dy - u * 0.2);
     final body = Path()
       ..moveTo(c.dx - u * 0.14, c.dy + u * 0.2)
       ..quadraticBezierTo(c.dx - u * 0.12, c.dy - u * 0.05, c.dx - u * 0.05, c.dy - u * 0.1)
@@ -604,6 +682,7 @@ class _BoardPainter extends CustomPainter {
     canvas.drawShadow(body, Colors.black, u * 0.05, false);
     canvas.drawPath(body, paint);
     canvas.drawCircle(c - Offset(0, u * 0.17), u * 0.09, paint);
+    canvas.restore();
   }
 
   /// Fishermen: a fishing ground off the coast, with its number.
