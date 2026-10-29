@@ -4,9 +4,8 @@ import '../engine/game.dart';
 import '../engine/types.dart';
 import '../net/saved_games.dart';
 
-/// Placement help: while placing a house or city, every free corner shows
-/// how good it is (the dots on the numbers around it) and the best ones are
-/// marked with a star. Great for new players; anyone can switch it off.
+/// Placement help: while placing a house or city, the best spots for that
+/// player are marked with stars (see placementScore). Great for new players; anyone can switch it off.
 /// Each phone keeps its own choice.
 class PlacementHelp extends ValueNotifier<bool> {
   PlacementHelp() : super(true);

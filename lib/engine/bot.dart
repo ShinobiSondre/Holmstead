@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'actions.dart';
 import 'game.dart';
+import 'strategy.dart';
 import 'types.dart';
 
 /// Computer players. Everything here only reads the game; the caller applies
@@ -36,37 +37,7 @@ int _pips(int? n) => n == null || n == 7 ? 0 : 6 - (7 - n).abs();
 Resource? _gives(Game g, int hex) => g.board.hexes[hex].terrain.resource;
 
 /// How much [p] would like a settlement at [v].
-double _spotScore(Game g, int p, int v) {
-  var score = 0.0;
-  final have = <Resource>{};
-  for (var w = 0; w < g.vertexOwner.length; w++) {
-    if (g.vertexOwner[w] != p) continue;
-    for (final h in g.board.vertices[w].hexes) {
-      final r = _gives(g, h);
-      if (r != null) have.add(r);
-    }
-  }
-  final here = <Resource>{};
-  for (final h in g.board.vertices[v].hexes) {
-    final hex = g.board.hexes[h];
-    if (hex.isSea) continue;
-    final pips = _pips(hex.number);
-    final r = _gives(g, h);
-    // Wheat and ore build cities; brick and wood are scarce early on.
-    final weight = switch (r) {
-      Resource.wheat || Resource.ore => 1.15,
-      Resource.brick || Resource.wood => 1.05,
-      _ => 1.0,
-    };
-    score += pips * weight * (h == g.robberHex ? 0.5 : 1);
-    if (hex.terrain == Terrain.gold) score += pips * 1.2;
-    if (r != null) here.add(r);
-  }
-  score += 1.5 * here.difference(have).length;
-  final port = g.board.vertices[v].port;
-  if (port != null) score += port.resource == null ? 1.0 : (here.contains(port.resource) ? 1.5 : 0.5);
-  return score;
-}
+double _spotScore(Game g, int p, int v) => placementScore(g, p, v);
 
 int? _best(List<int> spots, double Function(int) score) {
   int? best;

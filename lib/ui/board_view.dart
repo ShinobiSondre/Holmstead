@@ -10,6 +10,7 @@ import '../engine/types.dart';
 import 'game_controller.dart';
 import 'palette.dart';
 import 'pieces.dart';
+import '../engine/strategy.dart';
 import 'placement_help.dart';
 
 part 'board_effects.dart';
@@ -841,6 +842,23 @@ class _BoardPainter extends CustomPainter {
     }
   }
 
+  void _drawStar(Canvas canvas, Offset c, double r, Color color) {
+    final path = Path();
+    for (var i = 0; i < 10; i++) {
+      final a = -pi / 2 + i * pi / 5;
+      final d = i.isEven ? r : r * 0.45;
+      final pt = c + Offset(cos(a) * d, sin(a) * d);
+      i == 0 ? path.moveTo(pt.dx, pt.dy) : path.lineTo(pt.dx, pt.dy);
+    }
+    path.close();
+    canvas.drawPath(path, Paint()..color = color);
+    canvas.drawPath(path, Paint()
+      ..color = Palette.darker(Palette.gold, 0.35)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = u * 0.025
+      ..strokeJoin = StrokeJoin.round);
+  }
+
   void _drawRobber(Canvas canvas, Offset c) => robberFigure(canvas, c, u);
 
   static void robberFigure(Canvas canvas, Offset c, double u, {double squash = 1}) {
@@ -949,35 +967,35 @@ class _BoardPainter extends CustomPainter {
             ..strokeCap = StrokeCap.round);
     }
 
-    // Small, softly breathing dots; with placement help, how good each
-    // corner is, and a gold star on the best few.
+    // Small, softly breathing dots; with placement help, a gold star on
+    // the best spot for this player (and smaller ones on the next two).
     final spots = targets.vertices.toList();
-    final values = {for (final v in spots) v: help ? spotValue(game, v) : 0};
-    final ranked = [...spots]..sort((a, b) => values[b]!.compareTo(values[a]!));
-    final best = help && spots.length > 3 ? ranked.take(3).where((v) => values[v]! > 0).toSet() : <int>{};
+    final picks = <int>[];
+    if (help && spots.length > 3) {
+      final p = game.phase == Phase.setupSettlement || game.phase == Phase.main || game.phase == Phase.specialBuild ? game.currentPlayer : null;
+      if (p != null) {
+        final scores = {for (final v in spots) v: placementScore(game, p, v)};
+        picks.addAll(([...spots]..sort((a, b) => scores[b]!.compareTo(scores[a]!))).take(3));
+      }
+    }
     for (final id in spots) {
       final c = geo.vertex(id);
-      final star = best.contains(id);
-      final r = u * (star ? 0.12 + 0.03 * t : 0.08 + 0.02 * t);
-      canvas.drawCircle(c, r, Paint()..color = (star ? Palette.gold : Colors.white).withValues(alpha: 0.45 + 0.35 * t));
+      final rank = picks.indexOf(id);
+      if (rank >= 0) {
+        final size = u * (rank == 0 ? 0.24 + 0.03 * t : 0.15 + 0.02 * t);
+        if (rank == 0) canvas.drawCircle(c, size * 1.25, Paint()..color = Palette.gold.withValues(alpha: 0.25 + 0.2 * t));
+        _drawStar(canvas, c, size, Palette.gold.withValues(alpha: rank == 0 ? 1 : 0.75));
+        continue;
+      }
+      final r = u * (0.08 + 0.02 * t);
+      canvas.drawCircle(c, r, Paint()..color = Colors.white.withValues(alpha: 0.45 + 0.35 * t));
       canvas.drawCircle(
           c,
           r,
           Paint()
-            ..color = Palette.darker(star ? Palette.gold : color, 0.25).withValues(alpha: 0.85)
+            ..color = Palette.darker(color, 0.25).withValues(alpha: 0.85)
             ..style = PaintingStyle.stroke
             ..strokeWidth = u * 0.025);
-      if (help && values[id]! > 0) {
-        final label = '${values[id]}';
-        final at = c + Offset(0, -u * 0.27);
-        final w = u * (0.15 + 0.09 * label.length);
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(Rect.fromCenter(center: at, width: w, height: u * 0.2), Radius.circular(u * 0.1)),
-          Paint()..color = (star ? Palette.gold : Colors.black).withValues(alpha: star ? 0.95 : 0.55),
-        );
-        PiecePainter.text(canvas, label, at,
-            TextStyle(fontSize: u * 0.15, fontWeight: FontWeight.w900, color: star ? Palette.ink : Colors.white));
-      }
     }
     for (final id in targets.hexes) {
       canvas.drawPath(
