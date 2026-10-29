@@ -26,6 +26,7 @@ import 'palette.dart';
 import 'panels.dart';
 import 'photos.dart';
 import 'placement_help.dart';
+import 'recap.dart';
 import 'i18n.dart';
 import 'updater.dart';
 
@@ -132,8 +133,12 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
     }
   }
 
+  /// Wins, games and badges, shown under the name.
+  PlayerRecord _record = const PlayerRecord(0, 0, {});
+
   void _applyProfile(Map<String, Object?> p) {
     _applyProfileHost(p);
+    _record = PlayerRecord.from(p);
     final me = p['me'];
     if (me is String) _myName.text = me;
     if (p.containsKey('photo')) _myPhoto = p['photo'] is String ? p['photo'] as String : null;
@@ -393,7 +398,12 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
   Future<void> _reloadAfterGame() async {
     // The lobby may have changed the host settings.
     final profile = await ProfileFile.load();
-    if (profile != null && mounted) setState(() => _applyProfileHost(profile));
+    if (profile != null && mounted) {
+      setState(() {
+        _applyProfileHost(profile);
+        _record = PlayerRecord.from(profile);
+      });
+    }
     await _loadSaves();
     await Future<void>.delayed(const Duration(milliseconds: 600));
     await _loadSaves();
@@ -820,6 +830,29 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
             ),
           ),
         ]),
+        if (_record.played > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () => showRecord(context, _record),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(children: [
+                  const Icon(Icons.emoji_events, color: Palette.gold, size: 20),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      tr('${_record.won} wins · ${_record.played} games · ${_record.badges.length} badges',
+                          '${_record.won} seire · ${_record.played} spill · ${_record.badges.length} merker'),
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right, color: Palette.inkSoft),
+                ]),
+              ),
+            ),
+          ),
         const SizedBox(height: 6),
         ValueListenableBuilder<bool>(
           valueListenable: PlacementHelp.instance,

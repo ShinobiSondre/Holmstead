@@ -11,6 +11,7 @@ import 'knights_ui.dart';
 import 'palette.dart';
 import 'panels.dart';
 import 'pieces.dart';
+import 'recap.dart';
 import 'stats.dart';
 import 'i18n.dart';
 
@@ -705,6 +706,24 @@ class GameOverOverlay extends StatelessWidget {
           ]),
         ),
         const SizedBox(height: 8),
+        if (c.earnedBadges.isNotEmpty) ...[
+          Text(tr('New badges!', 'Nye merker!'), style: const TextStyle(fontWeight: FontWeight.w900, color: Palette.accent)),
+          const SizedBox(height: 6),
+          Wrap(spacing: 6, runSpacing: 6, alignment: WrapAlignment.center, children: [
+            for (final b in badges.where((b) => c.earnedBadges.contains(b.id)))
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: 1),
+                duration: const Duration(milliseconds: 700),
+                curve: Curves.elasticOut,
+                builder: (context, k, child) => Transform.scale(scale: k, child: child),
+                child: Chip(
+                  avatar: CircleAvatar(backgroundColor: Palette.gold, child: Icon(b.icon, size: 16, color: Palette.ink)),
+                  label: Text(b.name(), style: const TextStyle(fontWeight: FontWeight.w800)),
+                ),
+              ),
+          ]),
+          const SizedBox(height: 10),
+        ],
         for (final p in ranking.skip(3))
           ListTile(
             dense: true,
@@ -715,7 +734,9 @@ class GameOverOverlay extends StatelessWidget {
                 : null,
             trailing: Text(tr('${g.victoryPoints(p)} VP', '${g.victoryPoints(p)} poeng'), style: const TextStyle(fontWeight: FontWeight.w800)),
           ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
+        RecapView(c),
+        const SizedBox(height: 12),
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           OutlinedButton.icon(
             onPressed: () => showStats(context, c),

@@ -543,9 +543,11 @@ class GameController extends ChangeNotifier {
           _effect(BoardEffect(EffectKind.roadGlow, player: player, length: const Duration(milliseconds: 2800)));
         case TurnStarted(:final player):
           if (!game.isSetup || game.setupStep == 0) turnShow = TurnShow(player);
+          if (!game.isSetup) pointsHistory.add(List.of(now.points));
         case GameWon(:final player):
           victoryAt = DateTime.now();
           victor = player;
+          pointsHistory.add([for (var p = 0; p < game.playerCount; p++) game.victoryPoints(p)]);
         case final Stolen st:
           final thief = st.thief, victim = st.victim;
           if (isNetworked && victim == localSeat) _buzz(Duration.zero, HapticFeedback.heavyImpact);
@@ -595,6 +597,15 @@ class GameController extends ChangeNotifier {
 
   /// The banner sweeping across when a new turn starts.
   TurnShow? turnShow;
+
+  /// Badges this phone's player earned in this game (ids), shown at the end.
+  List<String> earnedBadges = const [];
+
+  /// Set once the finished game has been added to the player's record.
+  bool recorded = false;
+
+  /// Everyone's points at the start of each turn, for the chart at the end.
+  final List<List<int>> pointsHistory = [];
 
   /// When the game was won, and by whom: fireworks.
   DateTime? victoryAt;

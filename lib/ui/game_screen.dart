@@ -14,6 +14,8 @@ import 'how_to_play.dart';
 import 'palette.dart';
 import 'panels.dart';
 import 'pieces.dart';
+import 'recap.dart';
+import '../net/profile_file.dart';
 import 'placement_help.dart';
 import 'sounds.dart';
 import 'splash_layer.dart';
@@ -139,12 +141,35 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   void _onChange() {
+    if (c.game.phase == Phase.gameOver && !c.recorded) {
+      c.recorded = true;
+      _record();
+    }
     if (c.infoSerial != _seenError) {
       _seenError = c.infoSerial;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(c.lastInfo ?? ''), duration: const Duration(seconds: 2)));
     }
+  }
+
+  /// Adds the finished game to the player's record on this phone: the seat
+  /// this phone plays, or in pass and play the seat with the phone's name.
+  Future<void> _record() async {
+    try {
+      var me = c.localSeat;
+      if (me == null) {
+        final profile = await ProfileFile.load();
+        final name = (profile?['me'] as String?)?.trim();
+        if (name == null || name.isEmpty) return;
+        final seat = [for (var p = 0; p < c.game.playerCount; p++) p].where((p) => c.nameOf(p) == name);
+        if (seat.isEmpty) return;
+        me = seat.first;
+      }
+      final fresh = await recordGame(c, me);
+      if (!mounted || fresh.isEmpty) return;
+      setState(() => c.earnedBadges = [for (final b in fresh) b.id]);
+    } catch (_) {}
   }
 
   @override
