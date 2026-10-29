@@ -105,6 +105,8 @@ class PlayerPanel extends StatelessWidget {
       if (g.settings.harbormaster)
         _Stat(Icons.anchor, '${g.harborPoints(player)}',
             tooltip: tr('Harbor points (Harbormaster from ${Rules.minHarborPoints})', 'Havnepoeng (Havnesjef fra ${Rules.minHarborPoints})'), gold: g.harbormasterHolder == player),
+      if (g.isDuo)
+        _Stat(Icons.token, '${g.tradeTokens[player]}', tooltip: tr('Trade tokens', 'Byttemerker')),
       if (g.isRivers)
         _Stat(Icons.paid, '${g.coins[player]}',
             tooltip: g.wealthiestHolder == player
@@ -425,6 +427,14 @@ List<InlineSpan> describeEvent(GameEvent e, GameController c) {
       return player == null ? [t(tr('Nobody holds $label now', 'Ingen har $label nå'))] : [name(player), t(tr(' takes $label', ' tar $label'))];
     case GameWon(:final player, :final points):
       return [name(player), t(tr(' wins with $points victory points!', ' vinner med $points seierspoeng!'))];
+    case NeutralBuilt(:final kind):
+      return [t(kind == PieceKind.road
+          ? tr('A neutral player got a free road', 'En nøytral spiller fikk en gratis vei')
+          : tr('A neutral player got a free settlement', 'En nøytral spiller fikk et gratis hus'))];
+    case TradeTokensChanged(:final player, :final change):
+      return [name(player), t(change > 0
+          ? tr(' got $change trade token${change == 1 ? '' : 's'}', ' fikk $change byttemerke${change == 1 ? '' : 'r'}')
+          : tr(' spent ${-change} trade token${change == -1 ? '' : 's'}', ' brukte ${-change} byttemerke${change == -1 ? '' : 'r'}'))];
     case CoinsEarned(:final player, :final coins):
       return [name(player), t(tr(' got $coins gold coin${coins == 1 ? '' : 's'} 🪙', ' fikk $coins gullmynt${coins == 1 ? '' : 'er'} 🪙'))];
     case CoinsSpent(:final player, :final resource):

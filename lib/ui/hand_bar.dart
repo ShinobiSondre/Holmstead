@@ -457,6 +457,15 @@ class _Actions extends StatelessWidget {
         ),
       ],
       if (g.isKnights) ..._knightButtons(context, canBuildNow, inMain, color),
+      if (g.isDuo)
+        _ActionButton(
+          tooltip: tr('Trade tokens: ${g.tradeTokens[c.viewer]}', 'Byttemerker: ${g.tradeTokens[c.viewer]}'),
+          enabled: inMain,
+          onTap: () => showTokenDialog(context, c),
+          onBlocked: () => c.explain(tr('Trade tokens', 'Byttemerker'), g.tokenBlockedReason(p) ?? tr('Use them on your turn.', 'Bruk dem på din tur.')),
+          badge: g.tradeTokens[c.viewer],
+          child: const Icon(Icons.token, size: 24, color: Palette.accent),
+        ),
       if (g.isRivers) ...[
         _ActionButton(
           tooltip: tr('Bridge: 2 brick, 1 wood (earns 3 coins, ${g.bridgesLeft(p)} left)', 'Bro: 2 murstein, 1 skog (gir 3 mynter, ${g.bridgesLeft(p)} igjen)'),
@@ -767,3 +776,70 @@ class _BigButton extends StatelessWidget {
     );
   }
 }
+
+
+/// Catan for Two: what trade tokens can do this turn.
+Future<void> showTokenDialog(BuildContext context, GameController c) => showDialog(
+      context: context,
+      builder: (context) => AnimatedBuilder(
+        animation: c,
+        builder: (context, _) {
+          final g = c.game;
+          final p = c.game.currentPlayer;
+          final cost = g.tokenCost(p);
+          final blocked = g.tokenBlockedReason(p);
+          final n = g.forcedTradeSize(p);
+          return AlertDialog(
+            title: Text(tr('Trade tokens: ${g.tradeTokens[p]}', 'Byttemerker: ${g.tradeTokens[p]}')),
+            content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(
+                tr('One token action a turn. It costs $cost token${cost == 1 ? '' : 's'} now (1 while you are not ahead, 2 when you are).',
+                    'Én handling per tur. Den koster $cost merke${cost == 1 ? '' : 'r'} nå (1 når du ikke leder, 2 når du leder).'),
+                style: const TextStyle(color: Palette.inkSoft),
+              ),
+              const SizedBox(height: 10),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.swap_horiz, color: Palette.accent),
+                title: Text(tr('Forced trade', 'Tvunget bytte')),
+                subtitle: Text(tr('Take $n random card${n == 1 ? '' : 's'} from ${c.nameOf(g.opponentOf(p))}, give back $n of your choice.',
+                    'Ta $n tilfeldig${n == 1 ? '' : 'e'} kort fra ${c.nameOf(g.opponentOf(p))}, gi tilbake $n du velger.')),
+                enabled: blocked == null && n > 0,
+                onTap: () async {
+                  final give = await pickResources(context,
+                      title: tr('Cards to give', 'Kort å gi'),
+                      subtitle: tr('Pick $n from your hand.', 'Velg $n fra hånden din.'),
+                      count: n,
+                      types: [for (final r in Resource.values) if (g.players[p].hand[r] > 0) r]);
+                  if (give == null) return;
+                  final set = ResourceSet();
+                  for (final r in give) {
+                    set[r]++;
+                  }
+                  if (c.act(p, ForcedTrade(set)) == null && context.mounted) Navigator.of(context).pop();
+                },
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.local_police, color: Palette.ink),
+                title: Text(tr('Send the robber to the desert', 'Send røveren til ørkenen')),
+                enabled: blocked == null,
+                onTap: () {
+                  if (c.act(p, const RobberToDesert()) == null) Navigator.of(context).pop();
+                },
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.shield, color: Palette.inkSoft),
+                title: Text(tr('Turn in a played knight: +2 tokens', 'Lever inn en spilt ridder: +2 merker')),
+                subtitle: Text(tr('Once a turn. You have ${g.players[p].knightsPlayed} played.', 'Én gang per tur. Du har ${g.players[p].knightsPlayed} spilt.')),
+                enabled: g.phase == Phase.main && !g.tokensReplenished && g.players[p].knightsPlayed > 0,
+                onTap: () => c.act(p, const ReplenishTokens()),
+              ),
+              if (blocked != null) Text(blocked, style: const TextStyle(color: Palette.tokenRed, fontSize: 12.5)),
+            ]),
+            actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Close', 'Lukk')))],
+          );
+        },
+      ),
+    );

@@ -41,6 +41,9 @@ final allActions = <GameAction>[
   const TakeCounter(2),
   const BuildBridge(17),
   const BuyWithCoins(Resource.ore),
+  ForcedTrade(ResourceSet.of(wood: 1, sheep: 1)),
+  const RobberToDesert(),
+  const ReplenishTokens(),
   const CancelTrade(),
   const EndTurn(),
 ];

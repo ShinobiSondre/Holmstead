@@ -49,6 +49,10 @@ class GameSettings {
 
   final Scenario scenario;
 
+  /// Catan for Two: two neutral players, two rolls a turn and trade tokens.
+  /// Only used with exactly 2 players.
+  final bool twoPlayer;
+
   const GameSettings({
     this.pointsToWin = Rules.victoryPointsToWin,
     this.mode = GameMode.original,
@@ -58,6 +62,7 @@ class GameSettings {
     this.harbormaster = false,
     this.balancedDice = false,
     this.scenario = Scenario.none,
+    this.twoPlayer = false,
   });
 
   GameSettings copyWith({
@@ -69,6 +74,7 @@ class GameSettings {
     bool? harbormaster,
     bool? balancedDice,
     Scenario? scenario,
+    bool? twoPlayer,
   }) =>
       GameSettings(
         pointsToWin: pointsToWin ?? this.pointsToWin,
@@ -79,6 +85,7 @@ class GameSettings {
         harbormaster: harbormaster ?? this.harbormaster,
         balancedDice: balancedDice ?? this.balancedDice,
         scenario: scenario ?? this.scenario,
+        twoPlayer: twoPlayer ?? this.twoPlayer,
       );
 
   bool get isValid => pointsToWin >= Rules.minPointsToWin && pointsToWin <= Rules.maxPointsToWin;
@@ -92,6 +99,7 @@ class GameSettings {
         'harbor': harbormaster,
         'deck': balancedDice,
         'scn': scenario.index,
+        if (twoPlayer) 'duo': true,
       };
 
   factory GameSettings.fromJson(Map<String, Object?> j) => GameSettings(
@@ -103,6 +111,7 @@ class GameSettings {
         harbormaster: j['harbor'] as bool? ?? false,
         balancedDice: j['deck'] as bool? ?? false,
         scenario: Scenario.values[(j['scn'] as int? ?? 0).clamp(0, Scenario.values.length - 1)],
+        twoPlayer: j['duo'] as bool? ?? false,
       );
 
   @override
@@ -115,9 +124,10 @@ class GameSettings {
       other.friendlyRobber == friendlyRobber &&
       other.harbormaster == harbormaster &&
       other.balancedDice == balancedDice &&
-      other.scenario == scenario;
+      other.scenario == scenario &&
+      other.twoPlayer == twoPlayer;
 
   @override
   int get hashCode =>
-      Object.hash(pointsToWin, mode, bigMap, knights, friendlyRobber, harbormaster, balancedDice, scenario);
+      Object.hash(pointsToWin, mode, bigMap, knights, friendlyRobber, harbormaster, balancedDice, scenario, twoPlayer);
 }

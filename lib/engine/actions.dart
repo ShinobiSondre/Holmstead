@@ -127,6 +127,23 @@ class BuyWithCoins extends GameAction {
   const BuyWithCoins(this.resource);
 }
 
+/// Catan for Two: draw 2 random cards from the other player and give them
+/// [give] (2 cards, or 1 if either of you has just one).
+class ForcedTrade extends GameAction {
+  final ResourceSet give;
+  const ForcedTrade(this.give);
+}
+
+/// Catan for Two: send the robber back to the desert.
+class RobberToDesert extends GameAction {
+  const RobberToDesert();
+}
+
+/// Catan for Two: turn in a played knight for 2 trade tokens.
+class ReplenishTokens extends GameAction {
+  const ReplenishTokens();
+}
+
 class CancelTrade extends GameAction {
   const CancelTrade();
 }

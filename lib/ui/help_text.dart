@@ -212,6 +212,23 @@ const _english = <HelpChapter>[
       'Everyone tied for the fewest coins is a poor settler: 2 points less. Even at the start!',
     ]),
   ]),
+  HelpChapter('duo', Icons.people, 'Catan for two', 'Rules that make a 2-player game feel full.', [
+    HelpTopic(Icons.person_outline, 'Two neutral players', [
+      'Two grey neutral players start with one house each. They never get cards.',
+      'Every time you build a road, a neutral player gets a free road. A house gets them a house (or a road if they have no room).',
+      'A neutral player can take Longest Road!',
+    ]),
+    HelpTopic(Icons.casino, 'Roll twice', [
+      'You roll two times each turn. The two totals are always different.',
+      'Both rolls pay out. If one is a 7, the robber comes after the other roll pays.',
+    ]),
+    HelpTopic(Icons.token, 'Trade tokens', [
+      'You start with 5. A new house by the desert gives 2, on the coast 1, both 3.',
+      'Once a turn, spend tokens on a forced trade (take 2 random cards from the other player, give 2 back) or send the robber to the desert.',
+      'It costs 1 token while you are not ahead, 2 when you are.',
+      'Turn in a played knight for 2 tokens, once a turn.',
+    ]),
+  ]),
   HelpChapter('variants', Icons.extension, 'Extra rules', 'Small rules you can turn on in the settings.', [
     HelpTopic(Icons.favorite, 'Friendly robber', [
       'The robber may not go next to a player who has only 2 points or fewer.',
@@ -434,6 +451,23 @@ const _norwegian = <HelpChapter>[
     HelpTopic(Icons.emoji_events, 'Rik og fattig', [
       'Den eneste med flest mynter er den rikeste: 1 ekstra poeng.',
       'Alle som har færrest mynter er fattige: 2 poeng mindre. Også i starten!',
+    ]),
+  ]),
+  HelpChapter('duo', Icons.people, 'Catan for to', 'Regler som gjør et spill for to fullt og spennende.', [
+    HelpTopic(Icons.person_outline, 'To nøytrale spillere', [
+      'To grå nøytrale spillere starter med ett hus hver. De får aldri kort.',
+      'Hver gang du bygger en vei, får en nøytral spiller en gratis vei. Et hus gir dem et hus (eller en vei hvis de ikke har plass).',
+      'En nøytral spiller kan ta Lengste vei!',
+    ]),
+    HelpTopic(Icons.casino, 'Kast to ganger', [
+      'Du kaster to ganger hver tur. De to summene er alltid forskjellige.',
+      'Begge kastene betaler. Er ett av dem 7, kommer røveren etter at det andre har betalt.',
+    ]),
+    HelpTopic(Icons.token, 'Byttemerker', [
+      'Du starter med 5. Et nytt hus ved ørkenen gir 2, ved kysten 1, begge 3.',
+      'Én gang per tur kan du bruke merker på et tvunget bytte (ta 2 tilfeldige kort fra den andre, gi 2 tilbake) eller sende røveren til ørkenen.',
+      'Det koster 1 merke når du ikke leder, 2 når du leder.',
+      'Lever inn en spilt ridder for 2 merker, én gang per tur.',
     ]),
   ]),
   HelpChapter('variants', Icons.extension, 'Ekstra regler', 'Små regler du kan slå på i innstillingene.', [

@@ -241,6 +241,9 @@ class Costs {
 class Rules {
   static const victoryPointsToWin = 10;
 
+  /// Catan for Two.
+  static const startingTradeTokens = 5;
+
   /// Rivers of Catan.
   static const bridgesPerPlayer = 3;
   static const coinsPerBridge = 3;

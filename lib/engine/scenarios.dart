@@ -26,7 +26,7 @@ extension ScenarioRules on Game {
     if (!settings.friendlyRobber) return false;
     for (final v in board.hexes[hex].vertices) {
       final o = vertexOwner[v];
-      if (o != null && o != mover && victoryPoints(o, includeHidden: false) <= Rules.friendlyRobberPoints) return true;
+      if (o != null && o != mover && o < playerCount && victoryPoints(o, includeHidden: false) <= Rules.friendlyRobberPoints) return true;
     }
     return false;
   }
@@ -82,7 +82,7 @@ extension ScenarioRules on Game {
     final catches = <int, int>{};
     void owe(int v) {
       final o = vertexOwner[v];
-      if (o == null) return;
+      if (o == null || o >= playerCount) return;
       catches[o] = (catches[o] ?? 0) + (vertexBuilding[v] == Building.city ? 2 : 1);
     }
 

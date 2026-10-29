@@ -193,7 +193,7 @@ List<GameAction> botMoves(Game g, int p, Random rng, {Duration offerAge = Durati
         var v = 0.0;
         for (final w in hex.vertices) {
           final o = g.vertexOwner[w];
-          if (o == null) continue;
+          if (o == null || o >= g.playerCount) continue;
           if (o == p) return -100;
           v += _pips(hex.number) * (g.vertexBuilding[w] == Building.city ? 2 : 1) * (o == leader ? 1.6 : 1) +
               (g.players[o].hand.total > 0 ? 1 : 0);

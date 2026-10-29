@@ -55,7 +55,7 @@ extension RiverRules on Game {
 
   String? _buildBridge(int p, int e) {
     if (!isRivers) return 'There are no rivers in this game.';
-    final err = _requireTurn(p, _buildPhases);
+    final err = _requireTurn(p, Game._buildPhases);
     if (err != null) return err;
     if (e < 0 || e >= board.edges.length) return 'Invalid spot.';
     if (bridgesLeft(p) == 0) return 'You have built all your bridges.';

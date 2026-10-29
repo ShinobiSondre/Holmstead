@@ -336,3 +336,17 @@ class WealthChanged extends GameEvent {
   final int? player;
   const WealthChanged(this.player);
 }
+
+// --- Catan for Two ----------------------------------------------------------------
+
+/// A neutral player (owner id [neutral]) got a free piece.
+class NeutralBuilt extends GameEvent {
+  final int neutral;
+  final PieceKind kind;
+  const NeutralBuilt(this.neutral, this.kind);
+}
+
+class TradeTokensChanged extends GameEvent {
+  final int player, change;
+  const TradeTokensChanged(this.player, this.change);
+}

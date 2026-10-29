@@ -35,6 +35,9 @@ class PlayerSetup {
   const PlayerSetup(this.name, this.color);
 }
 
+/// Catan for Two: the neutral players' pieces, in grey and stone.
+const _neutralColors = [Color(0xFF9E9E9E), Color(0xFF8D7B68)];
+
 /// What the board should highlight and accept taps on.
 class BoardTargets {
   final Set<int> vertices, edges, hexes;
@@ -330,7 +333,7 @@ class GameController extends ChangeNotifier {
     Set<int> bots = const {},
   })  : bots = {...bots},
         game = Game.create(playerNames: [for (final p in players) p.name], seed: seed, settings: settings),
-        colors = [for (final p in players) p.color],
+        colors = [for (final p in players) p.color, ..._neutralColors],
         localSeat = null,
         submit = null,
         requestHurry = null,
@@ -355,7 +358,7 @@ class GameController extends ChangeNotifier {
     Set<int> bots = const {},
   })  : bots = {...bots},
         game = Game.create(playerNames: [for (final p in players) p.name], seed: seed, settings: settings),
-        colors = [for (final p in players) p.color],
+        colors = [for (final p in players) p.color, ..._neutralColors],
         hideHandsBetweenTurns = false {
     _seenEvents = game.events.length;
     _snap = _Snapshot(game);
@@ -957,7 +960,7 @@ class GameController extends ChangeNotifier {
   }
 
   Color colorOf(int p) => colors[p];
-  String nameOf(int p) => game.players[p].name;
+  String nameOf(int p) => p < game.playerCount ? game.players[p].name : tr('Neutral', 'Nøytral');
 
   CardTracker tracker(int forViewer) =>
       _trackers.putIfAbsent(forViewer, () => CardTracker(game.playerCount, forViewer))..sync(game.events);

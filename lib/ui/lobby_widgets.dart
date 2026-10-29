@@ -116,6 +116,14 @@ class SettingsEditor extends StatelessWidget {
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
+              title: Text(tr('Catan for two', 'Catan for to')),
+              subtitle: Text(tr('Only with 2 players: two neutral players grow with you, you roll twice a turn, and trade tokens buy a forced trade or send the robber home',
+                  'Bare med 2 spillere: to nøytrale spillere vokser med dere, dere kaster to ganger per tur, og byttemerker gir et tvunget bytte eller sender røveren hjem')),
+              value: value.twoPlayer,
+              onChanged: edit == null || value.knights ? null : (v) => edit(value.copyWith(twoPlayer: v)),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
               title: Text(tr('Friendly robber', 'Snill røver')),
               subtitle: Text(tr('The robber leaves players with 2 points or fewer alone', 'Røveren lar spillere med 2 poeng eller færre være i fred')),
               value: value.friendlyRobber,
@@ -178,6 +186,7 @@ class SettingsEditor extends StatelessWidget {
   String _extrasSummary() {
     final on = [
       if (value.scenario != Scenario.none) scenarioName(value.scenario),
+      if (value.twoPlayer) tr('Catan for two', 'Catan for to'),
       if (value.friendlyRobber) tr('friendly robber', 'snill røver'),
       if (value.harbormaster) tr('harbormaster', 'havnesjef'),
       if (value.balancedDice) tr('balanced dice', 'rettferdige terninger'),

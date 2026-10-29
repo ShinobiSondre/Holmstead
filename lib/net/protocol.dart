@@ -7,7 +7,7 @@ import '../engine/types.dart';
 
 /// Bumped whenever the messages change, so old and new app versions refuse
 /// to play together instead of drifting out of sync.
-const protocolVersion = 12;
+const protocolVersion = 13;
 
 /// How the phones keep one game in sync.
 ///
@@ -268,6 +268,9 @@ Map<String, Object?> actionToJson(GameAction a) => switch (a) {
       CounterTrade(:final give, :final want) => {'k': 'counter', 'g': _set(give), 'w': _set(want)},
       TakeCounter(:final partner) => {'k': 'take', 'p': partner},
       BuildBridge(:final edge) => {'k': 'bridge', 'e': edge},
+      ForcedTrade(:final give) => {'k': 'forced', 'g': _set(give)},
+      RobberToDesert() => {'k': 'desert'},
+      ReplenishTokens() => {'k': 'tokens'},
       BuyWithCoins(:final resource) => {'k': 'coinbuy', 'r': resource.index},
       CancelTrade() => {'k': 'cancel'},
       EndTurn() => {'k': 'end'},
@@ -322,6 +325,9 @@ GameAction actionFromJson(Map<String, Object?> j) => switch (j['k']) {
       'counter' => CounterTrade(_readSet(j['g']), _readSet(j['w'])),
       'take' => TakeCounter(j['p'] as int),
       'bridge' => BuildBridge(j['e'] as int),
+      'forced' => ForcedTrade(_readSet(j['g'])),
+      'desert' => const RobberToDesert(),
+      'tokens' => const ReplenishTokens(),
       'coinbuy' => BuyWithCoins(_res(j['r'])),
       'cancel' => const CancelTrade(),
       'end' => const EndTurn(),
@@ -401,6 +407,9 @@ String gameDigest(Game g) {
     ...(g.bridges.toList()..sort()),
     g.wealthiestHolder,
     g.coinBuysThisTurn,
+    ...g.tradeTokens,
+    g.tokenActionUsed,
+    g.tokensReplenished,
     ...?g.ck?.digestParts(),
     for (final h in g.board.hexes) h.number,
   ];

@@ -9,6 +9,7 @@ import 'types.dart';
 part 'knights.dart';
 part 'scenarios.dart';
 part 'rivers.dart';
+part 'duo.dart';
 
 enum Phase {
   setupSettlement,
@@ -187,6 +188,13 @@ class Game {
   /// this turn.
   final List<int> coins;
   final Set<int> bridges = {};
+
+  /// Catan for Two: trade tokens, and whether this turn's token action and
+  /// knight trade-in have been used. Neutral pieces belong to owner ids
+  /// [playerCount] and [playerCount] + 1.
+  final List<int> tradeTokens;
+  bool tokenActionUsed = false;
+  bool tokensReplenished = false;
   int? wealthiestHolder;
   int coinBuysThisTurn = 0;
   bool get isKnights => ck != null;
@@ -194,6 +202,7 @@ class Game {
   Game._(this._rng, this.board, this.players, this.devDeck, this.settings, this.ck)
       : fish = [for (var i = 0; i < players.length; i++) <int>[]],
         coins = List.filled(players.length, 0),
+        tradeTokens = List.filled(players.length, Rules.startingTradeTokens),
         bankSize = players.length > 4 ? Rules.bankPerResourceLarge : Rules.bankPerResource,
         bank = ResourceSet.filled(players.length > 4 ? Rules.bankPerResourceLarge : Rules.bankPerResource),
         vertexOwner = List.filled(board.vertices.length, null),
@@ -229,6 +238,7 @@ class Game {
     final ck = settings.knights ? KnightsState(players.length, KnightsState.shuffledDecks(rng)) : null;
     final game = Game._(rng, board, players, deck, settings, ck);
     if (settings.scenario == Scenario.fishermen) game.fishBag.addAll(ScenarioRules.newFishBag(rng));
+    if (game.isDuo) game._placeNeutralStart();
     if (ck != null) {
       for (final c in Resource.commodities) {
         game.bank[c] = Rules.commoditiesPerType;
@@ -294,6 +304,9 @@ class Game {
       ConfirmTrade(:final partner) => _confirmTrade(player, partner),
       CounterTrade(:final give, :final want) => _counterTrade(player, give, want),
       BuildBridge(:final edge) => _buildBridge(player, edge),
+      ForcedTrade(:final give) => _forcedTrade(player, give),
+      RobberToDesert() => _robberToDesert(player),
+      ReplenishTokens() => _replenishTokens(player),
       BuyWithCoins(:final resource) => _buyWithCoins(player, resource),
       TakeCounter(:final partner) => _takeCounter(player, partner),
       CancelTrade() => _cancelTrade(player),
@@ -342,6 +355,10 @@ class Game {
       _knightsRoll(p, d1, d2);
       return null;
     }
+    if (isDuo) {
+      _duoRoll(p, (d1, d2));
+      return null;
+    }
     lastRoll = (d1, d2);
     hasRolled = true;
     events.add(DiceRolled(p, d1, d2));
@@ -363,7 +380,7 @@ class Game {
     return null;
   }
 
-  void _produce(int roll) {
+  void _produce(int roll, {bool keepGold = false}) {
     if (isFishermen) _catchFish(roll);
     final owed = <Resource, Map<int, int>>{};
     final gold = <int, int>{};
@@ -373,7 +390,8 @@ class Game {
       final res = hex.terrain.resource;
       for (final v in hex.vertices) {
         final owner = vertexOwner[v];
-        if (owner == null) continue;
+        // Neutral pieces (Catan for Two) never collect.
+        if (owner == null || owner >= playerCount) continue;
         final city = vertexBuilding[v] == Building.city;
         final amount = city ? 2 : 1;
         // Knights & Barbarians: a city on forest, pasture or mountains makes
@@ -413,9 +431,8 @@ class Game {
     for (final r in blocked) {
       events.add(ProductionBlocked(r));
     }
-    pendingGold
-      ..clear()
-      ..addAll(gold);
+    if (!keepGold) pendingGold.clear();
+    gold.forEach((p, n) => pendingGold[p] = (pendingGold[p] ?? 0) + n);
   }
 
   static Resource? _commodityOf(Terrain t) => switch (t) {
@@ -501,7 +518,10 @@ class Game {
       events.add(RobberMoved(p, hex));
       victims = {
         for (final v in board.hexes[hex].vertices)
-          if (vertexOwner[v] != null && vertexOwner[v] != p && players[vertexOwner[v]!].hand.total > 0)
+          if (vertexOwner[v] != null &&
+              vertexOwner[v] != p &&
+              vertexOwner[v]! < playerCount &&
+              players[vertexOwner[v]!].hand.total > 0)
             vertexOwner[v]!,
       };
     }
@@ -596,6 +616,8 @@ class Game {
     players[p].settlementsLeft--;
     events.add(Built(p, PieceKind.settlement, cost?.copy() ?? ResourceSet()));
     if (isRivers && board.vertices[v].hexes.any(board.riverHexes.contains)) _earnCoins(p, 1);
+    if (isDuo) _settlementTokens(p, v);
+    if (isDuo && !isSetup) _neutralBuild(PieceKind.settlement);
     if (isSeafarers && !isSetup) {
       for (final h in board.vertices[v].hexes) {
         final island = board.hexes[h].island;
@@ -642,6 +664,7 @@ class Game {
     players[p].roadsLeft--;
     events.add(Built(p, PieceKind.road, cost?.copy() ?? ResourceSet()));
     if (isRivers && board.edges[e].hexes.any(board.riverHexes.contains)) _earnCoins(p, 1);
+    if (isDuo && !isSetup) _neutralBuild(PieceKind.road);
   }
 
   /// After a free road or ship from Road Building.
@@ -948,6 +971,8 @@ class Game {
     if (err != null) return err;
     tradeOffer = null;
     coinBuysThisTurn = 0;
+    tokenActionUsed = false;
+    tokensReplenished = false;
     final pl = players[p];
     pl.devCards.addAll(pl.newDevCards);
     pl.newDevCards.clear();
@@ -995,7 +1020,11 @@ class Game {
     for (final pl in players) {
       pl.longestRoad = computeLongestRoad(pl.id);
     }
-    final lengths = players.map((p) => p.longestRoad).toList();
+    // Catan for Two: a neutral player can take Longest Road too.
+    final lengths = [
+      ...players.map((p) => p.longestRoad),
+      if (isDuo) for (final n in neutrals) computeLongestRoad(n),
+    ];
     final prev = longestRoadHolder;
     int? next;
     if (prev != null &&
