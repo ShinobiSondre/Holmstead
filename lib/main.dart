@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'net/profile_file.dart';
 import 'net/saved_games.dart';
 import 'ui/i18n.dart';
+import 'ui/placement_help.dart';
 import 'ui/palette.dart';
 import 'ui/setup_screen.dart';
 import 'ui/sounds.dart';
@@ -13,6 +14,9 @@ Future<void> main() async {
   Sounds.instance.enable();
   SavedGames.store = PrefsStore();
   ProfileFile.enabled = true;
+  try {
+    await PlacementHelp.instance.load();
+  } catch (_) {}
   try {
     await Language.instance.load(WidgetsBinding.instance.platformDispatcher.locale.languageCode);
   } catch (_) {}

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../engine/actions.dart';
 import '../engine/card_tracker.dart';
@@ -367,7 +368,10 @@ class GameController extends ChangeNotifier {
           _splashes.add(StealSplash(e.thief, e.victim, mine ? e.resource : null));
           Sounds.instance.play(Sfx.steal);
         case TurnStarted(:final player):
-          if (isNetworked && player == localSeat) Sounds.instance.play(Sfx.yourTurn);
+          if (isNetworked && player == localSeat) {
+            Sounds.instance.play(Sfx.yourTurn);
+            _buzz(Duration.zero, HapticFeedback.mediumImpact);
+          }
         case IslandSettled(:final player):
           _splashes.add(IslandSplash(player));
           Sounds.instance.play(Sfx.fanfare);
@@ -450,6 +454,7 @@ class GameController extends ChangeNotifier {
       switch (e) {
         case DiceRolled(:final player, :final d1, :final d2):
           diceShow = DiceShow(player, d1, d2, knights: game.isKnights);
+          _buzz(DiceShow.landsAfter, HapticFeedback.mediumImpact);
           cardsAt = DiceShow.cardsAfter;
           _holdLogFrom(firstNewEvent + fresh.indexOf(e));
           // The number tokens the dice hit light up once they land; one
@@ -497,6 +502,7 @@ class GameController extends ChangeNotifier {
           _effect(BoardEffect(EffectKind.robber, player: player, hex: hex, length: const Duration(milliseconds: 1300)));
         case final Stolen st:
           final thief = st.thief, victim = st.victim;
+          if (isNetworked && victim == localSeat) _buzz(Duration.zero, HapticFeedback.heavyImpact);
           // The card goes from the victim to the thief; only they see which it is.
           final seen = isNetworked && st.visibleTo(localSeat!);
           flights.add(CardFlight(thief, seen ? st.resource : null,
@@ -599,14 +605,28 @@ class GameController extends ChangeNotifier {
       if (wait.isNegative) continue;
       final key = at.millisecondsSinceEpoch ~/ 60;
       if (!_arrivalTicks.add(key)) continue;
+      final mine = f.player == viewer && !f.toBank;
       Timer(wait + const Duration(milliseconds: 20), () {
         _arrivalTicks.remove(key);
-        if (!_disposed) notifyListeners();
+        if (_disposed) return;
+        if (mine) HapticFeedback.lightImpact().catchError((_) {});
+        notifyListeners();
       });
     }
   }
 
   bool _disposed = false;
+
+  /// A little buzz of the phone, after [wait].
+  void _buzz(Duration wait, Future<void> Function() buzz) {
+    if (wait == Duration.zero) {
+      buzz().catchError((_) {});
+      return;
+    }
+    Timer(wait, () {
+      if (!_disposed) buzz().catchError((_) {});
+    });
+  }
 
   /// How many of the game's events the log shows right now.
   int get shownEvents {

@@ -10,6 +10,7 @@ import '../engine/types.dart';
 import 'game_controller.dart';
 import 'palette.dart';
 import 'pieces.dart';
+import 'placement_help.dart';
 
 part 'board_effects.dart';
 
@@ -85,25 +86,66 @@ class _OceanPainter extends CustomPainter {
   final ui.FragmentShader? shader;
   _OceanPainter(this.time, this.shader) : super(repaint: time);
 
+  /// The water through the day, following the phone's clock: (hour,
+  /// colors from the middle outwards, how bright the sea-floor light is,
+  /// how many stars show).
+  static const _sky = <(double, List<Color>, double, double)>[
+    (0, [Color(0xFF1D4A6B), Color(0xFF123352), Color(0xFF081A30)], 0.3, 1),
+    (5.5, [Color(0xFF1D4A6B), Color(0xFF123352), Color(0xFF081A30)], 0.3, 1),
+    (7, [Color(0xFF8FCBD8), Color(0xFF4A8FB8), Color(0xFF2B4F80)], 0.7, 0.2),
+    (9, [Color(0xFF5FD3D0), Color(0xFF2AA7BF), Color(0xFF155F8F)], 1, 0),
+    (16.5, [Color(0xFF5FD3D0), Color(0xFF2AA7BF), Color(0xFF155F8F)], 1, 0),
+    (18.5, [Color(0xFFE9AE74), Color(0xFF3E83B0), Color(0xFF1C4678)], 0.8, 0),
+    (20, [Color(0xFF41658C), Color(0xFF244B75), Color(0xFF102A4A)], 0.5, 0.5),
+    (21.5, [Color(0xFF1D4A6B), Color(0xFF123352), Color(0xFF081A30)], 0.3, 1),
+    (24, [Color(0xFF1D4A6B), Color(0xFF123352), Color(0xFF081A30)], 0.3, 1),
+  ];
+
+  static (List<Color>, double, double) _now() {
+    final d = DateTime.now();
+    final h = d.hour + d.minute / 60;
+    for (var i = 0; i < _sky.length - 1; i++) {
+      final (a, ca, la, sa) = _sky[i];
+      final (b, cb, lb, sb) = _sky[i + 1];
+      if (h < a || h > b) continue;
+      final k = b == a ? 0.0 : (h - a) / (b - a);
+      return ([for (var j = 0; j < 3; j++) Color.lerp(ca[j], cb[j], k)!], la + (lb - la) * k, sa + (sb - sa) * k);
+    }
+    return (_sky.first.$2, _sky.first.$3, _sky.first.$4);
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
+    final (colors, light, stars) = _now();
     canvas.drawRect(
       rect,
       Paint()
-        ..shader = const RadialGradient(
-          center: Alignment(0, 0.05),
+        ..shader = RadialGradient(
+          center: const Alignment(0, 0.05),
           radius: 0.95,
-          colors: [Color(0xFF5FD3D0), Color(0xFF2AA7BF), Color(0xFF155F8F)],
-          stops: [0.1, 0.5, 1],
+          colors: colors,
+          stops: const [0.1, 0.5, 1],
         ).createShader(rect),
     );
-    final light = shader;
-    if (light != null) {
-      light
+    final caustics = shader;
+    if (caustics != null) {
+      caustics
         ..setFloat(0, time.value % 1000)
         ..setFloat(1, max(24.0, size.shortestSide / 11));
-      canvas.drawRect(rect, Paint()..shader = light);
+      canvas.drawRect(rect, Paint()
+        ..shader = caustics
+        ..color = Colors.white.withValues(alpha: light));
+    }
+    // At night, stars reflected on the water, twinkling.
+    if (stars > 0.01) {
+      final rng = Random(21);
+      final t = time.value;
+      for (var i = 0; i < 70; i++) {
+        final p = Offset(rng.nextDouble() * size.width, rng.nextDouble() * size.height);
+        final tw = 0.5 + 0.5 * sin(t * (0.6 + rng.nextDouble() * 1.6) + i);
+        canvas.drawCircle(p, 0.8 + 1.4 * tw * rng.nextDouble(), Paint()..color = Colors.white.withValues(alpha: stars * (0.15 + 0.6 * tw)));
+      }
     }
   }
 
@@ -243,7 +285,8 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
             child: Stack(children: [
               CustomPaint(
                 size: size,
-                painter: _BoardPainter(c.game, c.colors, geo, targets, _pulse, c.actingKnight, c.diceShow),
+                painter: _BoardPainter(c.game, c.colors, geo, targets, _pulse, c.actingKnight, c.diceShow,
+                    help: PlacementHelp.instance.value && c.controls(c.game.currentPlayer)),
               ),
               IgnorePointer(
                 child: CustomPaint(size: size, painter: _EffectsPainter(c, geo, _fx)),
@@ -350,7 +393,11 @@ class _BoardPainter extends CustomPainter {
   /// The dice still rolling: the numbers they hit aren't marked until they land.
   final DiceShow? dice;
 
-  _BoardPainter(this.game, this.colors, this.geo, this.targets, this.pulse, this.selectedKnight, this.dice)
+  /// Placement help: show how good each corner is while placing.
+  final bool help;
+
+  _BoardPainter(this.game, this.colors, this.geo, this.targets, this.pulse, this.selectedKnight, this.dice,
+      {this.help = false})
       : super(repaint: pulse);
 
   double get u => geo.scale;
@@ -634,28 +681,48 @@ class _BoardPainter extends CustomPainter {
   void _drawTargets(Canvas canvas) {
     final t = pulse.value;
     final color = colors[game.currentPlayer];
-    final glow = Paint()..color = Colors.white.withValues(alpha: 0.55 + 0.4 * t);
-    final ring = Paint()
-      ..color = Palette.darker(color, 0.2)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = u * 0.04;
 
     for (final id in targets.edges) {
       final e = game.board.edges[id];
       final a = geo.vertex(e.a), b = geo.vertex(e.b);
       canvas.drawLine(
-          Offset.lerp(a, b, 0.22)!,
-          Offset.lerp(a, b, 0.78)!,
+          Offset.lerp(a, b, 0.3)!,
+          Offset.lerp(a, b, 0.7)!,
           Paint()
-            ..color = Colors.white.withValues(alpha: 0.45 + 0.4 * t)
-            ..strokeWidth = u * 0.13
+            ..color = Colors.white.withValues(alpha: 0.35 + 0.35 * t)
+            ..strokeWidth = u * 0.08
             ..strokeCap = StrokeCap.round);
     }
-    for (final id in targets.vertices) {
+
+    // Small, softly breathing dots; with placement help, how good each
+    // corner is, and a gold star on the best few.
+    final spots = targets.vertices.toList();
+    final values = {for (final v in spots) v: help ? spotValue(game, v) : 0};
+    final ranked = [...spots]..sort((a, b) => values[b]!.compareTo(values[a]!));
+    final best = help && spots.length > 3 ? ranked.take(3).where((v) => values[v]! > 0).toSet() : <int>{};
+    for (final id in spots) {
       final c = geo.vertex(id);
-      final r = u * (0.13 + 0.03 * t);
-      canvas.drawCircle(c, r, glow);
-      canvas.drawCircle(c, r, ring);
+      final star = best.contains(id);
+      final r = u * (star ? 0.12 + 0.03 * t : 0.08 + 0.02 * t);
+      canvas.drawCircle(c, r, Paint()..color = (star ? Palette.gold : Colors.white).withValues(alpha: 0.45 + 0.35 * t));
+      canvas.drawCircle(
+          c,
+          r,
+          Paint()
+            ..color = Palette.darker(star ? Palette.gold : color, 0.25).withValues(alpha: 0.85)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = u * 0.025);
+      if (help && values[id]! > 0) {
+        final label = '${values[id]}';
+        final at = c + Offset(0, -u * 0.27);
+        final w = u * (0.15 + 0.09 * label.length);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(Rect.fromCenter(center: at, width: w, height: u * 0.2), Radius.circular(u * 0.1)),
+          Paint()..color = (star ? Palette.gold : Colors.black).withValues(alpha: star ? 0.95 : 0.55),
+        );
+        PiecePainter.text(canvas, label, at,
+            TextStyle(fontSize: u * 0.15, fontWeight: FontWeight.w900, color: star ? Palette.ink : Colors.white));
+      }
     }
     for (final id in targets.hexes) {
       canvas.drawPath(

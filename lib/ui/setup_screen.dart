@@ -25,6 +25,7 @@ import 'network_screens.dart';
 import 'palette.dart';
 import 'panels.dart';
 import 'photos.dart';
+import 'placement_help.dart';
 import 'i18n.dart';
 import 'updater.dart';
 
@@ -819,6 +820,20 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
             ),
           ),
         ]),
+        const SizedBox(height: 6),
+        ValueListenableBuilder<bool>(
+          valueListenable: PlacementHelp.instance,
+          builder: (context, on, _) => SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            secondary: Icon(on ? Icons.lightbulb : Icons.lightbulb_outline, color: on ? Palette.gold : Palette.inkSoft),
+            title: Text(tr('Placement help', 'Plasseringshjelp'), style: const TextStyle(fontWeight: FontWeight.w800)),
+            subtitle: Text(tr('Shows how good each spot is and stars the best ones. Great for new players.',
+                'Viser hvor bra hvert sted er og gir de beste en stjerne. Fint for nye spillere.')),
+            value: on,
+            onChanged: PlacementHelp.instance.set,
+          ),
+        ),
         const SizedBox(height: 6),
         Text(tr('One phone taps Host, the other taps Join.', 'Én telefon trykker Vert, de andre trykker Bli med.'), style: TextStyle(color: Palette.inkSoft, fontSize: 12.5)),
         if (_nearby.isNotEmpty) ...[

@@ -116,8 +116,12 @@ class _Hand extends StatelessWidget {
       }
     }
 
-    return SizedBox(
-      height: 66,
+    // With nothing in hand the bar stays slim, leaving room for the board.
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 250),
+      alignment: Alignment.bottomCenter,
+      child: SizedBox(
+      height: cards.isEmpty && devTiles.isEmpty ? 28 : 66,
       child: Row(children: [
         Expanded(
           child: SingleChildScrollView(
@@ -125,7 +129,7 @@ class _Hand extends StatelessWidget {
             padding: const EdgeInsets.only(top: 6, right: 6),
             child: Row(children: [
               if (cards.isEmpty && devTiles.isEmpty)
-                Text(tr('No cards yet', 'Ingen kort ennå'), style: TextStyle(color: Palette.inkSoft)),
+                Text(tr('No cards yet', 'Ingen kort ennå'), style: TextStyle(color: Palette.inkSoft, fontSize: 13)),
               for (final w in cards) Padding(padding: const EdgeInsets.only(right: 8), child: w),
               if (cards.isNotEmpty && devTiles.isNotEmpty) const SizedBox(width: 8),
               for (final w in devTiles) Padding(padding: const EdgeInsets.only(right: 8), child: w),
@@ -133,6 +137,7 @@ class _Hand extends StatelessWidget {
           ),
         ),
       ]),
+      ),
     );
   }
 }

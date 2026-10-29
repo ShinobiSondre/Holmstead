@@ -14,6 +14,7 @@ import 'how_to_play.dart';
 import 'palette.dart';
 import 'panels.dart';
 import 'pieces.dart';
+import 'placement_help.dart';
 import 'sounds.dart';
 import 'splash_layer.dart';
 import 'stats.dart';
@@ -290,6 +291,14 @@ class _GameScreenState extends State<GameScreen> {
                   ),
                 ),
                 _RoundButton(child: HowToPlayButton(settings: c.game.settings, players: c.game.playerCount)),
+                _RoundButton(
+                  child: IconButton(
+                    tooltip: tr('Placement help: show the best spots', 'Plasseringshjelp: vis de beste stedene'),
+                    color: PlacementHelp.instance.value ? Palette.gold : Colors.white,
+                    onPressed: () => setState(PlacementHelp.instance.toggle),
+                    icon: Icon(PlacementHelp.instance.value ? Icons.lightbulb : Icons.lightbulb_outline),
+                  ),
+                ),
                 _RoundButton(
                   child: IconButton(
                     tooltip: tr('Send an emoji', 'Send en emoji'),
