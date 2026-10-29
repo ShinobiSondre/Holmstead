@@ -333,14 +333,10 @@ class _GameScreenState extends State<GameScreen> {
                   ),
                 ),
                 const Spacer(),
-                // Shrinks to fit rather than running into the buttons on the left.
-                const Flexible(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerRight,
-                    child: _RoundButton(child: AudioToggles()),
-                  ),
-                ),
+                // Full-size like the buttons on the left: language, and one
+                // sound button with music, next song and sound effects.
+                const _RoundButton(child: _LanguageButton()),
+                const _RoundButton(child: _SoundMenuButton()),
               ]),
             ),
             // Taps go through the instruction to the board underneath.
@@ -432,6 +428,82 @@ class _RoundButton extends StatelessWidget {
         decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.28), borderRadius: BorderRadius.circular(24)),
         child: child,
       );
+}
+
+/// Switches between English and Norwegian, as big as the other buttons.
+class _LanguageButton extends StatelessWidget {
+  const _LanguageButton();
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: Language.instance,
+        builder: (context, _) => Tooltip(
+          message: tr('Language: English. Tap for Norwegian.', 'Språk: norsk. Trykk for engelsk.'),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(24),
+            onTap: () => Language.instance.set(Language.instance.norwegian ? Lang.en : Lang.no),
+            child: SizedBox(
+              width: 48,
+              height: 48,
+              child: Center(
+                child: Text(Language.instance.norwegian ? 'NO' : 'EN',
+                    style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900)),
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+/// One big button for sound: tap it for music, next song and sound effects.
+class _SoundMenuButton extends StatelessWidget {
+  const _SoundMenuButton();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Sounds.instance;
+    return AnimatedBuilder(
+      animation: s,
+      builder: (context, _) => PopupMenuButton<int>(
+        tooltip: tr('Music and sounds', 'Musikk og lyder'),
+        icon: Icon(s.musicOn ? Icons.music_note : (s.effectsOn ? Icons.volume_up : Icons.volume_off), color: Colors.white),
+        onSelected: (i) {
+          if (i == 0) {
+            s.toggleMusic();
+          } else if (i == 1) {
+            s.nextSong();
+          } else {
+            s.toggleEffects();
+          }
+        },
+        itemBuilder: (context) => [
+          PopupMenuItem(
+            value: 0,
+            child: ListTile(
+              leading: Icon(s.musicOn ? Icons.music_note : Icons.music_off),
+              title: Text(s.musicOn ? tr('Music off', 'Musikk av') : tr('Music on', 'Musikk på')),
+            ),
+          ),
+          if (s.musicOn)
+            PopupMenuItem(
+              value: 1,
+              child: ListTile(
+                leading: const Icon(Icons.skip_next),
+                title: Text(tr('Next song', 'Neste sang')),
+                subtitle: Text(tr('Now: ${s.songName}', 'Nå: ${s.songName}')),
+              ),
+            ),
+          PopupMenuItem(
+            value: 2,
+            child: ListTile(
+              leading: Icon(s.effectsOn ? Icons.volume_up : Icons.volume_off),
+              title: Text(s.effectsOn ? tr('Sounds off', 'Lyder av') : tr('Sounds on', 'Lyder på')),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Music and sound effect on/off buttons.
