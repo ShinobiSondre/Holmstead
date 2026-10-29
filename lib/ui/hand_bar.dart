@@ -116,13 +116,7 @@ class _Hand extends StatelessWidget {
       }
     }
 
-    // Holding more than the limit: a 7 would cost half the cards.
-    final held = pl.hand.total;
-    final atRisk = g.phase != Phase.gameOver && held > g.discardLimit(viewer);
-    return _RiskPulse(
-      active: atRisk,
-      lose: held ~/ 2,
-      child: SizedBox(
+    return SizedBox(
       height: 66,
       child: Row(children: [
         Expanded(
@@ -130,7 +124,6 @@ class _Hand extends StatelessWidget {
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.only(top: 6, right: 6),
             child: Row(children: [
-              if (atRisk) _RiskChip(lose: held ~/ 2),
               if (cards.isEmpty && devTiles.isEmpty)
                 Text(tr('No cards yet', 'Ingen kort ennå'), style: TextStyle(color: Palette.inkSoft)),
               for (final w in cards) Padding(padding: const EdgeInsets.only(right: 8), child: w),
@@ -140,7 +133,6 @@ class _Hand extends StatelessWidget {
           ),
         ),
       ]),
-      ),
     );
   }
 }
@@ -190,91 +182,6 @@ class _PressCardState extends State<_PressCard> with SingleTickerProviderStateMi
               child: widget.child,
             ),
           ),
-        ),
-      );
-}
-
-/// Glows red around your cards while a 7 would cost you some of them.
-class _RiskPulse extends StatefulWidget {
-  final bool active;
-  final int lose;
-  final Widget child;
-  const _RiskPulse({required this.active, required this.lose, required this.child});
-
-  @override
-  State<_RiskPulse> createState() => _RiskPulseState();
-}
-
-class _RiskPulseState extends State<_RiskPulse> with SingleTickerProviderStateMixin {
-  late final AnimationController _a = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300));
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.active) _a.repeat();
-  }
-
-  @override
-  void didUpdateWidget(_RiskPulse old) {
-    super.didUpdateWidget(old);
-    if (widget.active && !_a.isAnimating) _a.repeat();
-    if (!widget.active && _a.isAnimating) {
-      _a.stop();
-      _a.value = 0;
-    }
-  }
-
-  @override
-  void dispose() {
-    _a.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!widget.active) return widget.child;
-    return AnimatedBuilder(
-      animation: _a,
-      child: widget.child,
-      builder: (context, child) {
-        final t = _a.value;
-        final beat = sin(t * pi).abs();
-        // A small shiver at the start of every beat.
-        final shiver = t < 0.18 ? sin(t / 0.18 * pi * 4) * 2.5 * (1 - t / 0.18) : 0.0;
-        return Transform.translate(
-          offset: Offset(shiver, 0),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Palette.tokenRed.withValues(alpha: 0.35 + 0.55 * beat), width: 2.5),
-              boxShadow: [BoxShadow(color: Palette.tokenRed.withValues(alpha: 0.35 * beat), blurRadius: 14, spreadRadius: 1)],
-            ),
-            child: child,
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// "A 7 costs you N" at the start of your cards while you hold too many.
-class _RiskChip extends StatelessWidget {
-  final int lose;
-  const _RiskChip({required this.lose});
-
-  @override
-  Widget build(BuildContext context) => Tooltip(
-        message: tr('If a 7 is rolled you must give away $lose cards. Spend or trade some!',
-            'Hvis noen kaster 7 må du gi bort $lose kort. Bruk eller bytt noen!'),
-        child: Container(
-          margin: const EdgeInsets.only(right: 8),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          decoration: BoxDecoration(color: Palette.tokenRed, borderRadius: BorderRadius.circular(10)),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.warning_amber_rounded, color: Colors.white, size: 18),
-            Text(tr('7: −$lose', '7: −$lose'),
-                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12)),
-          ]),
         ),
       );
 }

@@ -92,7 +92,8 @@ class PlayerPanel extends StatelessWidget {
     final ck = g.ck;
     final stats = Wrap(spacing: 8, runSpacing: 2, children: [
       _Stat(GameIcons.cards, '${controller.shownCardCount(player)}', tooltip: tr('Cards in hand', 'Kort på hånden'),
-          warn: controller.shownCardCount(player) > g.discardLimit(player)),
+          warn: controller.shownCardCount(player) > g.discardLimit(player),
+          blink: controller.shownCardCount(player) > g.discardLimit(player) && g.phase != Phase.gameOver),
       if (ck == null) ...[
         _Stat(GameIcons.dev, '${pl.devCardCount}', tooltip: tr('Development cards', 'Utviklingskort')),
         _Stat(GameIcons.knight, '${pl.knightsPlayed}', tooltip: tr('Knights played (Largest Army)', 'Riddere spilt (Største hær)'), gold: hasArmy),
@@ -149,15 +150,23 @@ class _Stat extends StatelessWidget {
   final String tooltip;
   final bool gold;
   final bool warn;
-  const _Stat(this.icon, this.value, {required this.tooltip, this.gold = false, this.warn = false});
+
+  /// Grows and blinks (the card counter when a 7 would cost cards).
+  final bool blink;
+  const _Stat(this.icon, this.value, {required this.tooltip, this.gold = false, this.warn = false, this.blink = false});
 
   @override
-  Widget build(BuildContext context) => Tooltip(
-        message: tooltip,
-        child: Container(
+  Widget build(BuildContext context) {
+    final stat = _box();
+    // Too many cards: the counter grows and blinks red, so a 7 doesn't
+    // catch anyone out.
+    return Tooltip(message: tooltip, child: blink ? _Blink(child: stat) : stat);
+  }
+
+  Widget _box() => Container(
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
           decoration: BoxDecoration(
-            color: gold ? Palette.gold : (warn ? const Color(0xFFFFD9D6) : Colors.transparent),
+            color: gold ? Palette.gold : (warn && !blink ? const Color(0xFFFFD9D6) : Colors.transparent),
             borderRadius: BorderRadius.circular(6),
           ),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -165,7 +174,45 @@ class _Stat extends StatelessWidget {
             const SizedBox(width: 2),
             Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Palette.ink)),
           ]),
-        ),
+        );
+}
+
+/// Grows and blinks its child in red, again and again.
+class _Blink extends StatefulWidget {
+  final Widget child;
+  const _Blink({required this.child});
+
+  @override
+  State<_Blink> createState() => _BlinkState();
+}
+
+class _BlinkState extends State<_Blink> with SingleTickerProviderStateMixin {
+  late final AnimationController _a = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))
+    ..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: _a,
+        child: widget.child,
+        builder: (context, child) {
+          final t = Curves.easeInOut.transform(_a.value);
+          return Transform.scale(
+            scale: 1 + 0.3 * t,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Color.lerp(const Color(0xFFFFD9D6), Palette.tokenRed, t),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: child,
+            ),
+          );
+        },
       );
 }
 
