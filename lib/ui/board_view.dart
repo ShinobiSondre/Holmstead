@@ -277,29 +277,43 @@ class _BoardPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final board = game.board;
 
-    // Open sea first, so beaches and land sit on top of it.
+    // The ocean fills the whole area: deep water with big rolling swells,
+    // foam on their crests and light glinting on top.
+    final now = (DateTime.now().millisecondsSinceEpoch % 100000000) / 1000.0;
+    _ocean(canvas, size, now);
+
+    // Sea hexes only keep a faint outline, so the waves run through them.
     for (final h in board.hexes) {
       if (!h.isSea) continue;
-      final path = geo.hexPath(h, 0.99);
-      canvas.drawPath(path, Paint()..color = Palette.terrain(Terrain.sea));
       canvas.drawPath(
-          path,
+          geo.hexPath(h, 0.99),
           Paint()
-            ..color = Colors.white.withValues(alpha: 0.12)
+            ..color = Colors.white.withValues(alpha: 0.1)
             ..style = PaintingStyle.stroke
-            ..strokeWidth = u * 0.03);
-      PiecePainter.icon(canvas, GameIcons.terrain(Terrain.sea), geo.hexCenter(h.id), u * 0.5,
-          Colors.white.withValues(alpha: 0.13));
+            ..strokeWidth = u * 0.025);
     }
 
-    // Moving water: little wave crests drifting over the sea, and surf
-    // that swells and sinks around the coast.
-    final now = DateTime.now().millisecondsSinceEpoch / 1000.0;
-    _waves(canvas, size, now);
+    // Surf around the coast: a foam rim, and waves that roll in towards the
+    // shore one after another.
     for (final h in board.hexes) {
       if (!h.isLand) continue;
-      final swell = 0.5 + 0.5 * sin(now * 1.3 + h.id * 0.9);
-      canvas.drawPath(geo.hexPath(h, 1.17 + 0.07 * swell), Paint()..color = Colors.white.withValues(alpha: 0.18 + 0.2 * swell));
+      canvas.drawPath(geo.hexPath(h, 1.2), Paint()..color = Colors.white.withValues(alpha: 0.3));
+    }
+    for (final h in board.hexes) {
+      if (!h.isLand) continue;
+      for (var k = 0; k < 2; k++) {
+        // 0 = far out, 1 = reaching the beach.
+        final phase = ((now * 0.35 + k * 0.5 + (h.id % 5) * 0.07) % 1.0);
+        final radius = 1.62 - 0.45 * phase;
+        final strength = sin(phase * pi);
+        canvas.drawPath(
+          geo.hexPath(h, radius),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = u * (0.03 + 0.05 * phase)
+            ..color = Colors.white.withValues(alpha: 0.32 * strength),
+        );
+      }
     }
 
     // Beach rim under the land.
@@ -430,29 +444,109 @@ class _BoardPainter extends CustomPainter {
     }
   }
 
-  /// Rows of small wave crests that drift sideways and fade in and out.
-  void _waves(Canvas canvas, Size size, double now) {
-    final stepX = u * 0.95, stepY = u * 0.62;
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = u * 0.035;
-    var row = 0;
-    for (var y = -stepY; y < size.height + stepY; y += stepY, row++) {
-      final drift = sin(now * 0.45 + row * 0.7) * u * 0.25 + (row.isEven ? 0 : stepX / 2);
-      var col = 0;
-      for (var x = -stepX; x < size.width + stepX; x += stepX, col++) {
-        final glint = 0.5 + 0.5 * sin(now * 1.1 + row * 1.7 + col * 2.3);
-        if (glint < 0.35) continue;
-        final c = Offset(x + drift, y + sin(now * 0.9 + col) * u * 0.04);
-        final wv = u * 0.16;
-        final path = Path()
-          ..moveTo(c.dx - wv, c.dy)
-          ..quadraticBezierTo(c.dx - wv / 2, c.dy - wv * 0.55, c.dx, c.dy)
-          ..quadraticBezierTo(c.dx + wv / 2, c.dy - wv * 0.55, c.dx + wv, c.dy);
-        paint.color = Colors.white.withValues(alpha: 0.28 * (glint - 0.35) / 0.65);
-        canvas.drawPath(path, paint);
+  /// Deep water with big swells rolling diagonally across it. Each swell
+  /// has a dark trough, a lighter face and a foamy crest that breaks into
+  /// white caps here and there; sunlight glints between them.
+  void _ocean(Canvas canvas, Size size, double now) {
+    final rect = Offset.zero & size;
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF4FA3E6), Color(0xFF2F7DCB), Color(0xFF1E5FA8)],
+        ).createShader(rect),
+    );
+
+    final spacing = u * 1.15;
+    final length = u * 3.4;
+    final amp = u * 0.2;
+    final step = max(4.0, u * 0.12);
+    // The swells march down the screen and slope a little.
+    final march = (now * u * 0.32) % spacing;
+    final slope = 0.18;
+    final rows = (size.height / spacing).ceil() + 3;
+
+    double crest(double x, double base, int i) =>
+        base +
+        x * slope -
+        sin((x / length) * 2 * pi + now * 0.9 + i * 1.3) * amp -
+        sin((x / (length * 0.47)) * 2 * pi - now * 1.4 + i * 2.1) * amp * 0.35;
+
+    for (var i = -2 - (size.width * slope / spacing).ceil(); i < rows; i++) {
+      final base = i * spacing + march;
+      final top = Path(), face = Path();
+      var first = true;
+      for (var x = -step; x <= size.width + step; x += step) {
+        final y = crest(x, base, i);
+        if (first) {
+          top.moveTo(x, y);
+          face.moveTo(x, y);
+          first = false;
+        } else {
+          top.lineTo(x, y);
+          face.lineTo(x, y);
+        }
       }
+      // The face of the swell: lighter just under the crest.
+      for (var x = size.width + step; x >= -step; x -= step) {
+        face.lineTo(x, crest(x, base, i) + spacing * 0.45);
+      }
+      face.close();
+      canvas.drawPath(
+        face,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Colors.white.withValues(alpha: 0.16), Colors.white.withValues(alpha: 0)],
+          ).createShader(Rect.fromLTWH(0, base - amp, size.width, spacing * 0.5 + amp * 2)),
+      );
+      // Shadow of the trough just in front of the crest.
+      canvas.drawPath(
+        top.shift(Offset(0, -u * 0.08)),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = u * 0.14
+          ..color = const Color(0xFF0D3B73).withValues(alpha: 0.18),
+      );
+      // Foam along the crest.
+      canvas.drawPath(
+        top,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = u * 0.045
+          ..color = Colors.white.withValues(alpha: 0.42),
+      );
+      // White caps: where the crest is highest it breaks into spray.
+      for (var x = 0.0; x <= size.width; x += u * 0.55) {
+        final peak = sin((x / length) * 2 * pi + now * 0.9 + i * 1.3);
+        if (peak < 0.7) continue;
+        final y = crest(x, base, i);
+        final k = (peak - 0.7) / 0.3;
+        for (var d = 0; d < 4; d++) {
+          final dx = (d - 1.5) * u * 0.09 + sin(now * 3 + d + x) * u * 0.02;
+          final dy = -u * (0.03 + 0.05 * ((d * 7 + i) % 3) / 2) * k;
+          canvas.drawCircle(Offset(x + dx, y + dy), u * (0.03 + 0.025 * k), Paint()..color = Colors.white.withValues(alpha: 0.55 * k));
+        }
+      }
+    }
+
+    // Glints of sunlight that come and go.
+    final rng = Random(11);
+    final glints = (size.width * size.height / (u * u) * 0.6).round().clamp(10, 160);
+    final glint = Paint()
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = u * 0.03;
+    for (var g = 0; g < glints; g++) {
+      final x = rng.nextDouble() * size.width;
+      final y = (rng.nextDouble() * (size.height + spacing) + now * u * 0.32) % (size.height + spacing) - spacing / 2;
+      final on = sin(now * (1.2 + rng.nextDouble() * 1.5) + g);
+      if (on < 0.6) continue;
+      glint.color = Colors.white.withValues(alpha: 0.5 * (on - 0.6) / 0.4);
+      canvas.drawLine(Offset(x - u * 0.08, y), Offset(x + u * 0.08, y), glint);
     }
   }
 
