@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 
-/// The player's name, picture and pass and play players, kept in a file of
+/// The player's name, picture, pass and play players and last host settings, kept in a file of
 /// their own in the app's private folder on the phone. It is read and written
 /// directly by the start screen, apart from all other saved settings, and
 /// every save is read back to check it really landed.
@@ -33,8 +33,16 @@ class ProfileFile {
     return null;
   }
 
-  /// Saves [profile]. Returns null when it is safely on the phone, or what
-  /// went wrong.
+  /// Adds [values] to what is saved (keeping everything else). Returns null
+  /// when it is safely on the phone, or what went wrong.
+  static Future<String?> update(Map<String, Object?> values) async {
+    final now = await load() ?? {};
+    now.addAll(values);
+    return save(now);
+  }
+
+  /// Saves [profile] as the whole file. Returns null when it is safely on the
+  /// phone, or what went wrong.
   static Future<String?> save(Map<String, Object?> profile) async {
     try {
       final f = await _file();

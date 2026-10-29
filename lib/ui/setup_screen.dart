@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -13,6 +14,7 @@ import '../net/profile_file.dart';
 import '../net/protocol.dart';
 import '../net/saved_games.dart';
 import '../net/session.dart';
+import '../net/transport.dart';
 import 'game_controller.dart';
 import 'game_screen.dart';
 import 'home_backdrop.dart';
@@ -99,11 +101,11 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
     if (!_loaded) return;
     _profileTimer?.cancel();
     if (now) {
-      ProfileFile.save(_profile);
+      ProfileFile.update(_profile);
       return;
     }
     _profileTimer = Timer(const Duration(milliseconds: 300), () async {
-      final error = await ProfileFile.save(_profile);
+      final error = await ProfileFile.update(_profile);
       if (!mounted) return;
       setState(() {
         _profileError = error;
@@ -116,7 +118,21 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
     });
   }
 
+  /// The game settings picked last time this phone hosted.
+  GameSettings? _hostSettings;
+
+  void _applyProfileHost(Map<String, Object?> p) {
+    final host = p['hostSettings'];
+    if (host is Map) {
+      try {
+        final s = GameSettings.fromJson(Map<String, Object?>.from(host));
+        if (s.isValid) _hostSettings = s;
+      } catch (_) {}
+    }
+  }
+
   void _applyProfile(Map<String, Object?> p) {
+    _applyProfileHost(p);
     final me = p['me'];
     if (me is String) _myName.text = me;
     if (p.containsKey('photo')) _myPhoto = p['photo'] is String ? p['photo'] as String : null;
@@ -161,11 +177,63 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
   }
 
   @override
-  void didPush() => Updater.instance.setHomeVisible(true);
+  void didPush() {
+    Updater.instance.setHomeVisible(true);
+    _startNearby();
+  }
+
   @override
-  void didPopNext() => Updater.instance.setHomeVisible(true);
+  void didPopNext() {
+    Updater.instance.setHomeVisible(true);
+    _startNearby();
+  }
+
   @override
-  void didPushNext() => Updater.instance.setHomeVisible(false);
+  void didPushNext() {
+    Updater.instance.setHomeVisible(false);
+    _stopNearby();
+  }
+
+  // --- Games nearby ------------------------------------------------------------
+
+  /// While the start screen shows, it listens for games being hosted nearby
+  /// so they can be joined with one tap.
+  ClientLink? _scanner;
+  StreamSubscription<List<FoundGame>>? _scanFound;
+  List<FoundGame> _nearby = const [];
+  bool _scanning = false;
+
+  static bool get _canScan {
+    if (kIsWeb) return false;
+    try {
+      if (Platform.environment.containsKey('FLUTTER_TEST')) return false;
+      return Platform.isAndroid || Platform.isIOS || Platform.isMacOS;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _startNearby() async {
+    if (!_canScan || _scanning) return;
+    _scanning = true;
+    try {
+      final link = _scanner ??= BleClientLink();
+      _scanFound ??= link.found.listen((games) {
+        if (mounted) setState(() => _nearby = games);
+      });
+      await link.startScan();
+    } catch (_) {
+      _scanning = false;
+    }
+  }
+
+  Future<void> _stopNearby() async {
+    if (!_scanning) return;
+    _scanning = false;
+    try {
+      await _scanner?.stopScan();
+    } catch (_) {}
+  }
 
   /// Fills in everything as it was picked last time.
   Future<void> _loadChoices() async {
@@ -280,6 +348,8 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
     _savedTimer?.cancel();
     updaterRouteObserver.unsubscribe(this);
     Updater.instance.setHomeVisible(false);
+    _scanFound?.cancel();
+    _scanner?.close();
     for (final n in _names) {
       n.dispose();
     }
@@ -289,23 +359,27 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
 
   String get _nameForNearby => _myName.text.trim().isEmpty ? tr('Player', 'Spiller') : _myName.text.trim();
 
-  void _host() {
+  Future<void> _host() async {
     SavedGames.remember({'me': _myName.text});
+    await _stopNearby();
+    if (!mounted) return;
     Navigator.of(context)
         .push(MaterialPageRoute(
           builder: (_) => HostLobbyScreen(
             name: _nameForNearby,
             tracker: false,
             createLink: BleHostLink.new,
-            settings: _settings,
+            settings: _hostSettings ?? _settings,
             photo: _myPhoto,
           ),
         ))
         .then((_) => _reloadAfterGame());
   }
 
-  void _join({String? rejoin}) {
+  Future<void> _join({String? rejoin}) async {
     SavedGames.remember({'me': _myName.text});
+    await _stopNearby();
+    if (!mounted) return;
     Navigator.of(context)
         .push(MaterialPageRoute(
             builder: (_) => JoinScreen(
@@ -316,6 +390,9 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
   /// Back from a game: the closing game writes its save a moment after the
   /// screen goes, so look again once that has happened.
   Future<void> _reloadAfterGame() async {
+    // The lobby may have changed the host settings.
+    final profile = await ProfileFile.load();
+    if (profile != null && mounted) setState(() => _applyProfileHost(profile));
     await _loadSaves();
     await Future<void>.delayed(const Duration(milliseconds: 600));
     await _loadSaves();
@@ -744,6 +821,44 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
         ]),
         const SizedBox(height: 6),
         Text(tr('One phone taps Host, the other taps Join.', 'Én telefon trykker Vert, de andre trykker Bli med.'), style: TextStyle(color: Palette.inkSoft, fontSize: 12.5)),
+        if (_nearby.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Row(children: [
+            const _RadarDot(),
+            const SizedBox(width: 8),
+            Text(tr('Games nearby', 'Spill i nærheten'), style: const TextStyle(fontWeight: FontWeight.w800)),
+          ]),
+          const SizedBox(height: 6),
+          for (final g in _nearby)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Material(
+                color: const Color(0xFFE7F1FB),
+                borderRadius: BorderRadius.circular(12),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => _join(rejoin: g.name),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+                    child: Row(children: [
+                      const Icon(Icons.hexagon, color: Palette.oceanBottom),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(g.name,
+                            overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                      ),
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(backgroundColor: Palette.accent, visualDensity: VisualDensity.compact),
+                        onPressed: () => _join(rejoin: g.name),
+                        icon: const Icon(Icons.login, size: 18),
+                        label: Text(tr('Join', 'Bli med'), style: const TextStyle(fontWeight: FontWeight.w800)),
+                      ),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ]);
 }
 
@@ -822,4 +937,42 @@ class _PhotoButton extends StatelessWidget {
       return null;
     }
   }
+}
+
+/// A dot with a ring pulsing out of it: "searching nearby".
+class _RadarDot extends StatefulWidget {
+  const _RadarDot();
+
+  @override
+  State<_RadarDot> createState() => _RadarDotState();
+}
+
+class _RadarDotState extends State<_RadarDot> with SingleTickerProviderStateMixin {
+  late final AnimationController _a = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))..repeat();
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: 18,
+        height: 18,
+        child: AnimatedBuilder(
+          animation: _a,
+          builder: (context, _) => Stack(alignment: Alignment.center, children: [
+            Container(
+              width: 6 + 12 * _a.value,
+              height: 6 + 12 * _a.value,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: Palette.accent.withValues(alpha: 1 - _a.value), width: 2),
+              ),
+            ),
+            Container(width: 7, height: 7, decoration: const BoxDecoration(color: Palette.accent, shape: BoxShape.circle)),
+          ]),
+        ),
+      );
 }

@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -29,7 +30,21 @@ class BoardView extends StatefulWidget {
   State<BoardView> createState() => _BoardViewState();
 }
 
+/// The light rippling on the sea floor (a GPU shader), loaded once.
+ui.FragmentProgram? _causticsProgram;
+bool _causticsAsked = false;
+
+void _loadCaustics(VoidCallback ready) {
+  if (_causticsAsked) return;
+  _causticsAsked = true;
+  ui.FragmentProgram.fromAsset('shaders/caustics.frag').then((p) {
+    _causticsProgram = p;
+    ready();
+  }).catchError((_) {});
+}
+
 class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
+  ui.FragmentShader? _caustics;
   late final AnimationController _pulse =
       AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))..repeat(reverse: true);
 
@@ -52,6 +67,10 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    _caustics = _causticsProgram?.fragmentShader();
+    _loadCaustics(() {
+      if (mounted) setState(() => _caustics = _causticsProgram?.fragmentShader());
+    });
     _zoomAnim.addListener(() {
       final t = _zoomTween;
       if (t != null) _zoom.value = t.value;
@@ -161,7 +180,7 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
             child: Stack(children: [
               CustomPaint(
                 size: size,
-                painter: _BoardPainter(c.game, c.colors, geo, targets, _pulse, c.actingKnight, c.diceShow),
+                painter: _BoardPainter(c.game, c.colors, geo, targets, _pulse, c.actingKnight, c.diceShow, _caustics),
               ),
               IgnorePointer(
                 child: CustomPaint(size: size, painter: _EffectsPainter(c, geo, _fx)),
@@ -268,7 +287,10 @@ class _BoardPainter extends CustomPainter {
   /// The dice still rolling: the numbers they hit aren't marked until they land.
   final DiceShow? dice;
 
-  _BoardPainter(this.game, this.colors, this.geo, this.targets, this.pulse, this.selectedKnight, this.dice)
+  /// Light on the sea floor, once the shader has loaded.
+  final ui.FragmentShader? caustics;
+
+  _BoardPainter(this.game, this.colors, this.geo, this.targets, this.pulse, this.selectedKnight, this.dice, this.caustics)
       : super(repaint: pulse);
 
   double get u => geo.scale;
@@ -277,44 +299,42 @@ class _BoardPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final board = game.board;
 
-    // The ocean fills the whole area: deep water with big rolling swells,
-    // foam on their crests and light glinting on top.
+    // A calm lagoon: clear turquoise water, light rippling on the sea
+    // floor, lighter shallows round the island and foam lapping the beach.
     final now = (DateTime.now().millisecondsSinceEpoch % 100000000) / 1000.0;
     _ocean(canvas, size, now);
 
-    // Sea hexes only keep a faint outline, so the waves run through them.
+    // Sea hexes only keep a faint outline, so the water runs through them.
     for (final h in board.hexes) {
       if (!h.isSea) continue;
       canvas.drawPath(
           geo.hexPath(h, 0.99),
           Paint()
-            ..color = Colors.white.withValues(alpha: 0.1)
+            ..color = Colors.white.withValues(alpha: 0.12)
             ..style = PaintingStyle.stroke
             ..strokeWidth = u * 0.025);
     }
 
-    // Surf around the coast: a foam rim, and waves that roll in towards the
-    // shore one after another.
-    for (final h in board.hexes) {
-      if (!h.isLand) continue;
-      canvas.drawPath(geo.hexPath(h, 1.2), Paint()..color = Colors.white.withValues(alpha: 0.3));
+    Path coast(double scale) {
+      final all = Path();
+      for (final h in board.hexes) {
+        if (h.isLand) all.addPath(geo.hexPath(h, scale), Offset.zero);
+      }
+      return all;
     }
-    for (final h in board.hexes) {
-      if (!h.isLand) continue;
-      for (var k = 0; k < 2; k++) {
-        // 0 = far out, 1 = reaching the beach.
-        final phase = ((now * 0.35 + k * 0.5 + (h.id % 5) * 0.07) % 1.0);
-        final radius = 1.62 - 0.45 * phase;
-        final strength = sin(phase * pi);
-        canvas.drawPath(
-          geo.hexPath(h, radius),
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = u * (0.03 + 0.05 * phase)
-            ..color = Colors.white.withValues(alpha: 0.32 * strength),
-        );
+
+    canvas.drawPath(coast(1.55), Paint()..color = const Color(0xFFA0F0E6).withValues(alpha: 0.32));
+    for (var k = 0; k < 3; k++) {
+      final p = (now * 0.25 + k / 3) % 1.0;
+      final ripple = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = u * 0.035
+        ..color = Colors.white.withValues(alpha: 0.5 * sin(p * pi));
+      for (final h in board.hexes) {
+        if (h.isLand) canvas.drawPath(geo.hexPath(h, 1.18 + 0.32 * p), ripple);
       }
     }
+    canvas.drawPath(coast(1.19 + 0.025 * sin(now * 1.6)), Paint()..color = Colors.white.withValues(alpha: 0.55));
 
     // Beach rim under the land.
     final sand = Paint()..color = Palette.sand;
@@ -444,109 +464,34 @@ class _BoardPainter extends CustomPainter {
     }
   }
 
-  /// Deep water with big swells rolling diagonally across it. Each swell
-  /// has a dark trough, a lighter face and a foamy crest that breaks into
-  /// white caps here and there; sunlight glints between them.
+  /// Clear water, lighter round the island and deeper towards the edges,
+  /// with light rippling across the sea floor.
   void _ocean(Canvas canvas, Size size, double now) {
     final rect = Offset.zero & size;
+    var centre = Offset.zero;
+    var n = 0;
+    for (final h in game.board.hexes) {
+      if (h.isSea) continue;
+      centre += geo.hexCenter(h.id);
+      n++;
+    }
+    centre = n == 0 ? size.center(Offset.zero) : centre / n.toDouble();
     canvas.drawRect(
       rect,
       Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF4FA3E6), Color(0xFF2F7DCB), Color(0xFF1E5FA8)],
+        ..shader = RadialGradient(
+          center: Alignment((centre.dx / size.width) * 2 - 1, (centre.dy / size.height) * 2 - 1),
+          radius: 0.9,
+          colors: const [Color(0xFF5FD3D0), Color(0xFF2AA7BF), Color(0xFF155F8F)],
+          stops: const [0.15, 0.5, 1],
         ).createShader(rect),
     );
-
-    final spacing = u * 1.15;
-    final length = u * 3.4;
-    final amp = u * 0.2;
-    final step = max(4.0, u * 0.12);
-    // The swells march down the screen and slope a little.
-    final march = (now * u * 0.32) % spacing;
-    final slope = 0.18;
-    final rows = (size.height / spacing).ceil() + 3;
-
-    double crest(double x, double base, int i) =>
-        base +
-        x * slope -
-        sin((x / length) * 2 * pi + now * 0.9 + i * 1.3) * amp -
-        sin((x / (length * 0.47)) * 2 * pi - now * 1.4 + i * 2.1) * amp * 0.35;
-
-    for (var i = -2 - (size.width * slope / spacing).ceil(); i < rows; i++) {
-      final base = i * spacing + march;
-      final top = Path(), face = Path();
-      var first = true;
-      for (var x = -step; x <= size.width + step; x += step) {
-        final y = crest(x, base, i);
-        if (first) {
-          top.moveTo(x, y);
-          face.moveTo(x, y);
-          first = false;
-        } else {
-          top.lineTo(x, y);
-          face.lineTo(x, y);
-        }
-      }
-      // The face of the swell: lighter just under the crest.
-      for (var x = size.width + step; x >= -step; x -= step) {
-        face.lineTo(x, crest(x, base, i) + spacing * 0.45);
-      }
-      face.close();
-      canvas.drawPath(
-        face,
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Colors.white.withValues(alpha: 0.16), Colors.white.withValues(alpha: 0)],
-          ).createShader(Rect.fromLTWH(0, base - amp, size.width, spacing * 0.5 + amp * 2)),
-      );
-      // Shadow of the trough just in front of the crest.
-      canvas.drawPath(
-        top.shift(Offset(0, -u * 0.08)),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = u * 0.14
-          ..color = const Color(0xFF0D3B73).withValues(alpha: 0.18),
-      );
-      // Foam along the crest.
-      canvas.drawPath(
-        top,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeCap = StrokeCap.round
-          ..strokeWidth = u * 0.045
-          ..color = Colors.white.withValues(alpha: 0.42),
-      );
-      // White caps: where the crest is highest it breaks into spray.
-      for (var x = 0.0; x <= size.width; x += u * 0.55) {
-        final peak = sin((x / length) * 2 * pi + now * 0.9 + i * 1.3);
-        if (peak < 0.7) continue;
-        final y = crest(x, base, i);
-        final k = (peak - 0.7) / 0.3;
-        for (var d = 0; d < 4; d++) {
-          final dx = (d - 1.5) * u * 0.09 + sin(now * 3 + d + x) * u * 0.02;
-          final dy = -u * (0.03 + 0.05 * ((d * 7 + i) % 3) / 2) * k;
-          canvas.drawCircle(Offset(x + dx, y + dy), u * (0.03 + 0.025 * k), Paint()..color = Colors.white.withValues(alpha: 0.55 * k));
-        }
-      }
-    }
-
-    // Glints of sunlight that come and go.
-    final rng = Random(11);
-    final glints = (size.width * size.height / (u * u) * 0.6).round().clamp(10, 160);
-    final glint = Paint()
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = u * 0.03;
-    for (var g = 0; g < glints; g++) {
-      final x = rng.nextDouble() * size.width;
-      final y = (rng.nextDouble() * (size.height + spacing) + now * u * 0.32) % (size.height + spacing) - spacing / 2;
-      final on = sin(now * (1.2 + rng.nextDouble() * 1.5) + g);
-      if (on < 0.6) continue;
-      glint.color = Colors.white.withValues(alpha: 0.5 * (on - 0.6) / 0.4);
-      canvas.drawLine(Offset(x - u * 0.08, y), Offset(x + u * 0.08, y), glint);
+    final light = caustics;
+    if (light != null) {
+      light
+        ..setFloat(0, now % 1000)
+        ..setFloat(1, u);
+      canvas.drawRect(rect, Paint()..shader = light);
     }
   }
 

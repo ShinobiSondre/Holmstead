@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../net/profile_file.dart';
 import '../net/saved_games.dart';
 import '../net/session.dart';
 import '../net/transport.dart';
@@ -212,6 +213,8 @@ class _HostLobbyScreenState extends State<HostLobbyScreen> {
           onChanged: (v) {
             _session.changeSettings(v);
             SavedGames.remember({'settings': v.toJson()});
+            // Kept with the name and picture, for next time this phone hosts.
+            ProfileFile.update({'hostSettings': v.toJson()});
           },
         ),
         const SizedBox(height: 14),

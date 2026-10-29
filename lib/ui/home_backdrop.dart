@@ -192,21 +192,21 @@ class _HexlandsLogoState extends State<HexlandsLogo> with SingleTickerProviderSt
   Widget build(BuildContext context) => ValueListenableBuilder<double>(
         valueListenable: seconds,
         builder: (context, t, _) {
-          final shine = ((t % 4.5) / 1.2).clamp(0.0, 1.0);
-          return Column(mainAxisSize: MainAxisSize.min, children: [
-            SizedBox(
-              width: 110,
-              height: 100,
-              child: CustomPaint(painter: _IslandPainter(t)),
-            ),
-            const SizedBox(height: 4),
-            ShaderMask(
+          // The shine runs from fully off the left to fully off the right,
+          // then waits off screen, so every sweep starts and ends cleanly.
+          final shine = -0.3 + 1.6 * ((t % 3.5) / 1.6);
+          final showing = shine < 1.3;
+          double at(double v) => v.clamp(0.0, 1.0);
+          const clear = Color(0x00FFFFFF);
+          final title = Transform.translate(
+            offset: Offset(0, sin(t * 1.4 - 0.6) * 2),
+            child: ShaderMask(
               blendMode: BlendMode.srcATop,
               shaderCallback: (rect) => LinearGradient(
                 begin: Alignment.centerLeft,
                 end: Alignment.centerRight,
-                colors: [Colors.white.withValues(alpha: 0), Palette.gold.withValues(alpha: 0.9), Colors.white.withValues(alpha: 0)],
-                stops: [max(0, shine - 0.15), shine, min(1, shine + 0.15)],
+                colors: showing ? [clear, clear, Palette.gold.withValues(alpha: 0.95), clear, clear] : [clear, clear],
+                stops: showing ? [0, at(shine - 0.18), at(shine), at(shine + 0.18), 1] : [0, 1],
               ).createShader(rect),
               child: const Text('Hexlands',
                   style: TextStyle(
@@ -217,6 +217,11 @@ class _HexlandsLogoState extends State<HexlandsLogo> with SingleTickerProviderSt
                     shadows: [Shadow(color: Colors.black26, blurRadius: 8, offset: Offset(0, 3))],
                   )),
             ),
+          );
+          return Column(mainAxisSize: MainAxisSize.min, children: [
+            SizedBox(width: 110, height: 100, child: CustomPaint(painter: _IslandPainter(t))),
+            const SizedBox(height: 4),
+            title,
           ]);
         },
       );
@@ -247,7 +252,8 @@ class _IslandPainter extends CustomPainter {
       final k = ((t - 0.15 - i * 0.12) / 0.45).clamp(0.0, 1.0);
       if (k <= 0) continue;
       final drop = (1 - Curves.bounceOut.transform(k)) * -60;
-      final c = centre + Offset(x * r * 1.75, y * r * 1.75 * 1.0) + Offset(0, drop);
+      final wave = k >= 1 ? sin(t * 2.2 - (x + y) * 1.4) * 2.2 : 0.0;
+      final c = centre + Offset(x * r * 1.75, y * r * 1.75) + Offset(0, drop + wave);
       Path hexAt(double rad) {
         final path = Path();
         for (var j = 0; j < 6; j++) {
