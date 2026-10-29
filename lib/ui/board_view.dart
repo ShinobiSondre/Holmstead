@@ -459,7 +459,7 @@ class _BoardPainter extends CustomPainter {
     // Beach rim under the land.
     final sand = Paint()..color = Palette.sand;
     for (final h in board.hexes) {
-      if (h.isLand) canvas.drawPath(geo.hexPath(h, 1.13), sand);
+      if (h.isLand && !game.fog.contains(h.id)) canvas.drawPath(geo.hexPath(h, 1.13), sand);
     }
 
     var rolled = game.hasRolled ? game.lastRoll : null;
@@ -471,7 +471,7 @@ class _BoardPainter extends CustomPainter {
     final rolledTotal = rolled == null ? null : rolled.$1 + rolled.$2;
 
     for (final h in board.hexes) {
-      if (h.isSea) continue;
+      if (h.isSea || game.fog.contains(h.id)) continue;
       final path = geo.hexPath(h, 0.97);
       final color = Palette.terrain(h.terrain);
       canvas.drawPath(path, Paint()..color = color);
@@ -519,6 +519,7 @@ class _BoardPainter extends CustomPainter {
     }
 
     _drawRivers(canvas);
+    _drawFog(canvas);
 
     for (final e in board.edges) {
       final falling = _arriving(EffectKind.build, (f) => f.edge == e.id && f.piece != null, BoardEffect.landing);
@@ -550,6 +551,7 @@ class _BoardPainter extends CustomPainter {
     }
 
     _drawCaravans(canvas);
+    _drawBarbarians(canvas);
 
     final pirate = game.pirateHex;
     if (pirate != null) {
@@ -747,6 +749,58 @@ class _BoardPainter extends CustomPainter {
           ..strokeWidth = u * 0.05
           ..strokeCap = StrokeCap.round);
       }
+    }
+  }
+
+  /// Explorers & Pirates: unexplored tiles under drifting cloud, and the
+  /// pirate lairs that have been found.
+  void _drawFog(Canvas canvas) {
+    final board = game.board;
+    if (game.fog.isNotEmpty) {
+      final now = (DateTime.now().millisecondsSinceEpoch % 100000000) / 1000.0;
+      for (final h in game.fog) {
+        final hex = board.hexes[h];
+        final c = geo.hexCenter(h);
+        canvas.drawPath(geo.hexPath(hex, 1.02), Paint()..color = const Color(0xFFDDE6EE).withValues(alpha: 0.93));
+        final drift = sin(now * 0.5 + h) * u * 0.12;
+        for (var i = 0; i < 3; i++) {
+          canvas.drawCircle(c + Offset(drift + (i - 1) * u * 0.32, (i == 1 ? -0.12 : 0.06) * u), u * (i == 1 ? 0.3 : 0.22),
+              Paint()..color = Colors.white.withValues(alpha: 0.8));
+        }
+        PiecePainter.text(canvas, '?', c + Offset(0, u * 0.28),
+            TextStyle(fontSize: u * 0.3, fontWeight: FontWeight.w900, color: const Color(0xFF9AA9B8)));
+      }
+    }
+    for (final MapEntry(key: h, value: strength) in game.lairs.entries) {
+      if (game.fog.contains(h)) continue;
+      final c = geo.hexCenter(h);
+      canvas.drawCircle(c, u * 0.34, Paint()..color = const Color(0xFF2B2B2B).withValues(alpha: 0.85));
+      PiecePainter.text(canvas, '☠', c - Offset(0, u * 0.05), TextStyle(fontSize: u * 0.36, color: Colors.white));
+      for (var i = 0; i < strength; i++) {
+        canvas.drawCircle(c + Offset((i - (strength - 1) / 2) * u * 0.16, u * 0.24), u * 0.05, Paint()..color = const Color(0xFFE53935));
+      }
+    }
+  }
+
+  /// Barbarian Attack: barbarians on the coast, knights on the roads.
+  void _drawBarbarians(Canvas canvas) {
+    for (final MapEntry(key: h, value: n) in game.barbarians.entries) {
+      final c = geo.hexCenter(h) + Offset(u * 0.4, -u * 0.05);
+      for (var i = 0; i < n; i++) {
+        final at = c + Offset(0, (i - (n - 1) / 2) * u * 0.26);
+        canvas.drawCircle(at, u * 0.13, Paint()..color = const Color(0xFF6D2E1F));
+        PiecePainter.text(canvas, '⚔', at, TextStyle(fontSize: u * 0.16, color: Colors.white));
+      }
+    }
+    for (final MapEntry(key: e, value: owner) in game.guards.entries) {
+      final edge = game.board.edges[e];
+      final mid = Offset.lerp(geo.vertex(edge.a), geo.vertex(edge.b), 0.5)!;
+      canvas.drawCircle(mid, u * 0.15, Paint()..color = colors[owner]);
+      canvas.drawCircle(mid, u * 0.15, Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = u * 0.03);
+      PiecePainter.icon(canvas, Icons.shield, mid, u * 0.18, Palette.onColor(colors[owner]));
     }
   }
 

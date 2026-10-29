@@ -46,6 +46,8 @@ final allActions = <GameAction>[
   const ReplenishTokens(),
   CamelBid(ResourceSet.of(sheep: 1, wheat: 2)),
   const PlaceCamel(17),
+  const HireGuard(9),
+  const AttackLair(30),
   const CancelTrade(),
   const EndTurn(),
 ];

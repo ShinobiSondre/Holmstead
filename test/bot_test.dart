@@ -76,4 +76,8 @@ void main() {
       playBots(const GameSettings(scenario: Scenario.caravans, pointsToWin: 12), 3 + seed % 2, seed);
     }
   });
+  test('bots finish Barbarian Attack and Explorers & Pirates games', () {
+    playBots(const GameSettings(scenario: Scenario.barbarians), 4, 2);
+    playBots(const GameSettings(scenario: Scenario.explorers, mode: GameMode.seafarers, pointsToWin: 13), 3, 4);
+  });
 }

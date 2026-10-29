@@ -156,6 +156,18 @@ class PlaceCamel extends GameAction {
   const PlaceCamel(this.edge);
 }
 
+/// Barbarian Attack: a knight on one of your roads.
+class HireGuard extends GameAction {
+  final int edge;
+  const HireGuard(this.edge);
+}
+
+/// Explorers & Pirates: a crew attacks the pirate lair at [hex].
+class AttackLair extends GameAction {
+  final int hex;
+  const AttackLair(this.hex);
+}
+
 class CancelTrade extends GameAction {
   const CancelTrade();
 }

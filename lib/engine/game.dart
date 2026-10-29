@@ -11,6 +11,8 @@ part 'scenarios.dart';
 part 'rivers.dart';
 part 'duo.dart';
 part 'caravans.dart';
+part 'barbarians.dart';
+part 'explorers.dart';
 
 enum Phase {
   setupSettlement,
@@ -214,6 +216,19 @@ class Game {
   final Map<int, int> camelBids = {};
   int? camelFinisher;
   int? camelPlacer;
+
+  /// Barbarian Attack: barbarians by tile, knights by path (the owner), and
+  /// everyone's prisoners.
+  final Map<int, int> barbarians = {};
+  final Map<int, int> guards = {};
+  final List<int> prisoners;
+
+  /// Explorers & Pirates: tiles still in fog, pirate lairs by tile (their
+  /// strength), lairs each player has captured, and this turn's attack.
+  final Set<int> fog = {};
+  final Map<int, int> lairs = {};
+  final List<int> lairsTaken;
+  bool lairAttackUsed = false;
   int? wealthiestHolder;
   int coinBuysThisTurn = 0;
   bool get isKnights => ck != null;
@@ -221,6 +236,8 @@ class Game {
   Game._(this._rng, this.board, this.players, this.devDeck, this.settings, this.ck)
       : fish = [for (var i = 0; i < players.length; i++) <int>[]],
         coins = List.filled(players.length, 0),
+        prisoners = List.filled(players.length, 0),
+        lairsTaken = List.filled(players.length, 0),
         tradeTokens = List.filled(players.length, Rules.startingTradeTokens),
         bankSize = players.length > 4 ? Rules.bankPerResourceLarge : Rules.bankPerResource,
         bank = ResourceSet.filled(players.length > 4 ? Rules.bankPerResourceLarge : Rules.bankPerResource),
@@ -260,6 +277,7 @@ class Game {
     if (game.isDuo) game._placeNeutralStart();
     // The Caravans: the robber waits beside the board until the first 7.
     if (settings.scenario == Scenario.caravans) game.robberHex = -1;
+    if (game.isExplorers) game._setUpFog();
     if (ck != null) {
       for (final c in Resource.commodities) {
         game.bank[c] = Rules.commoditiesPerType;
@@ -330,6 +348,8 @@ class Game {
       ReplenishTokens() => _replenishTokens(player),
       CamelBid(:final votes) => _camelBid(player, votes),
       PlaceCamel(:final edge) => _placeCamel(player, edge),
+      HireGuard(:final edge) => _hireGuard(player, edge),
+      AttackLair(:final hex) => _attackLair(player, hex),
       BuyWithCoins(:final resource) => _buyWithCoins(player, resource),
       TakeCounter(:final partner) => _takeCounter(player, partner),
       CancelTrade() => _cancelTrade(player),
@@ -397,6 +417,7 @@ class Game {
       }
     } else {
       _produce(d1 + d2);
+      if (isBarbarianAttack) _barbariansLand(d1 + d2);
       phase = Phase.main;
       _startGoldPick(Phase.main);
     }
@@ -410,6 +431,8 @@ class Game {
     for (final hex in board.hexes) {
       final hit = hex.number == roll || (isRivers && roll == 2 && hex.number == 12);
       if (!hit || hex.id == robberHex) continue;
+      // Barbarians and fog stop a tile producing.
+      if (barbarians.containsKey(hex.id) || fog.contains(hex.id)) continue;
       final res = hex.terrain.resource;
       for (final v in hex.vertices) {
         final owner = vertexOwner[v];
@@ -689,6 +712,7 @@ class Game {
     events.add(Built(p, PieceKind.road, cost?.copy() ?? ResourceSet()));
     if (isRivers && board.edges[e].hexes.any(board.riverHexes.contains)) _earnCoins(p, 1);
     if (isDuo && !isSetup) _neutralBuild(PieceKind.road);
+    _explore(p, e);
   }
 
   /// After a free road or ship from Road Building.
@@ -742,6 +766,7 @@ class Game {
     shipOwner[e] = p;
     players[p].shipsLeft--;
     events.add(Built(p, PieceKind.ship, cost?.copy() ?? ResourceSet()));
+    _explore(p, e);
   }
 
   String? _moveShip(int p, int from, int to) {
@@ -756,6 +781,7 @@ class Game {
     shipOwner[to] = p;
     shipMovedThisTurn = true;
     events.add(ShipMoved(p, from, to));
+    _explore(p, to);
     _updateLongestRoad();
     return null;
   }
@@ -1003,6 +1029,7 @@ class Game {
     }
     tradeOffer = null;
     coinBuysThisTurn = 0;
+    lairAttackUsed = false;
     tokenActionUsed = false;
     tokensReplenished = false;
     final pl = players[p];
@@ -1128,6 +1155,8 @@ class Game {
     if (ck != null) vp += knightsVictoryPoints(p);
     if (isRivers) vp += riverPoints(p);
     if (isCaravans) vp += camelPoints(p);
+    if (isBarbarianAttack) vp += barbarianPoints(p);
+    if (isExplorers) vp += explorerPoints(p);
     if (includeHidden) vp += pl.hiddenVictoryPoints;
     return vp;
   }
@@ -1276,7 +1305,9 @@ class Game {
   List<int> legalRobberHexes() {
     final all = [
       for (final h in board.hexes)
-        if (h.isLand ? h.id != robberHex && h.terrain != Terrain.oasis : (isSeafarers && pirateHex != null && h.id != pirateHex)) h.id,
+        if (!fog.contains(h.id) &&
+            (h.isLand ? h.id != robberHex && h.terrain != Terrain.oasis : (isSeafarers && pirateHex != null && h.id != pirateHex)))
+          h.id,
     ];
     if (!settings.friendlyRobber) return all;
     // The friendly robber spares small players, unless that leaves nowhere.

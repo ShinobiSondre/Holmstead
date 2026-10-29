@@ -373,3 +373,42 @@ class CamelPlaced extends GameEvent {
   final int player, edge, caravan;
   const CamelPlaced(this.player, this.edge, this.caravan);
 }
+
+// --- Barbarian Attack --------------------------------------------------------------
+
+class GuardHired extends GameEvent {
+  final int player, edge;
+  final ResourceSet cost;
+  const GuardHired(this.player, this.edge, this.cost);
+}
+
+class BarbariansLanded extends GameEvent {
+  final int hex, count;
+  const BarbariansLanded(this.hex, this.count);
+}
+
+/// Barbarians driven off [hex]; prisoners taken, by player.
+class BarbariansDefeated extends GameEvent {
+  final int hex;
+  final Map<int, int> prisoners;
+  const BarbariansDefeated(this.hex, this.prisoners);
+}
+
+// --- Explorers & Pirates -----------------------------------------------------------
+
+/// [player] revealed [hex] and took one [resource] from it, if any.
+class HexDiscovered extends GameEvent {
+  final int player, hex;
+  final Resource? resource;
+  const HexDiscovered(this.player, this.hex, this.resource);
+}
+
+class LairAttacked extends GameEvent {
+  final int player, hex, strengthLeft;
+  const LairAttacked(this.player, this.hex, this.strengthLeft);
+}
+
+class LairCaptured extends GameEvent {
+  final int player, hex;
+  const LairCaptured(this.player, this.hex);
+}

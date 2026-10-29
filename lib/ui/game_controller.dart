@@ -27,6 +27,9 @@ enum BuildMode {
 
   /// Rivers of Catan.
   bridge,
+
+  /// Barbarian Attack: a knight on a road. Explorers & Pirates: a lair.
+  guard, lair,
 }
 
 class PlayerSetup {
@@ -333,7 +336,7 @@ class GameController extends ChangeNotifier {
     Set<int> bots = const {},
   })  : bots = {...bots},
         game = Game.create(playerNames: [for (final p in players) p.name], seed: seed, settings: settings),
-        colors = [for (final p in players) p.color, ..._neutralColors],
+        colors = [for (final p in players) p.color],
         localSeat = null,
         submit = null,
         requestHurry = null,
@@ -358,7 +361,7 @@ class GameController extends ChangeNotifier {
     Set<int> bots = const {},
   })  : bots = {...bots},
         game = Game.create(playerNames: [for (final p in players) p.name], seed: seed, settings: settings),
-        colors = [for (final p in players) p.color, ..._neutralColors],
+        colors = [for (final p in players) p.color],
         hideHandsBetweenTurns = false {
     _seenEvents = game.events.length;
     _snap = _Snapshot(game);
@@ -1350,6 +1353,8 @@ class GameController extends ChangeNotifier {
           BuildMode.city => BoardTargets(vertices: game.legalCitySpots(p).toSet()),
           BuildMode.ship => BoardTargets(edges: game.legalShipSpots(p).toSet()),
           BuildMode.bridge => BoardTargets(edges: game.legalBridgeSpots(p).toSet()),
+          BuildMode.guard => BoardTargets(edges: game.legalGuardSpots(p).toSet()),
+          BuildMode.lair => BoardTargets(hexes: game.attackableLairs(p).toSet()),
           BuildMode.moveShip => _movingShip == null
               ? BoardTargets(edges: {
                   for (final e in game.movableShips(p))
@@ -1440,6 +1445,8 @@ class GameController extends ChangeNotifier {
         act(p, PlaceShip(e));
       case BuildMode.bridge:
         act(p, BuildBridge(e));
+      case BuildMode.guard:
+        act(p, HireGuard(e));
       case BuildMode.progress:
         _tapForProgress(e);
       case BuildMode.moveShip:
@@ -1458,6 +1465,10 @@ class GameController extends ChangeNotifier {
 
   void tapHex(int h) {
     final p = game.currentPlayer;
+    if (game.phase == Phase.main && mode == BuildMode.lair) {
+      act(p, AttackLair(h));
+      return;
+    }
     if (game.phase != Phase.moveRobber && mode == BuildMode.progress) return _tapForProgress(h);
     if (game.phase != Phase.moveRobber && mode == BuildMode.knightAction && _actingKnight != null) {
       final k = _actingKnight!;
@@ -1526,6 +1537,8 @@ class GameController extends ChangeNotifier {
                   : tr('Tap where the knight goes', 'Trykk der ridderen skal')),
           BuildMode.progress => _pickPrompt(),
           BuildMode.bridge => tr('Tap a river crossing for the bridge', 'Trykk på et elvekryss for broen'),
+          BuildMode.guard => tr('Tap one of your roads for the knight', 'Trykk på en av veiene dine for ridderen'),
+          BuildMode.lair => tr('Tap the pirate lair to attack', 'Trykk på piratredet du vil angripe'),
           BuildMode.none => to(p, tr('build, trade or end your turn', 'bygg, bytt eller avslutt turen')),
         };
       case Phase.pillage:

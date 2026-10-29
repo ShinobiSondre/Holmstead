@@ -108,14 +108,7 @@ class SettingsEditor extends StatelessWidget {
               items: [
                 for (final s in Scenario.values) DropdownMenuItem(value: s, child: Text(scenarioName(s))),
               ],
-              onChanged: edit == null
-                  ? null
-                  // The Caravans is played to 12; back to 10 when leaving it.
-                  : (s) => edit(value.copyWith(
-                      scenario: s,
-                      pointsToWin: s == Scenario.caravans && value.pointsToWin == Rules.victoryPointsToWin
-                          ? 12
-                          : (s != Scenario.caravans && value.scenario == Scenario.caravans && value.pointsToWin == 12 ? Rules.victoryPointsToWin : null))),
+              onChanged: edit == null ? null : (s) => edit(_withScenario(s!)),
             ),
             Padding(
               padding: const EdgeInsets.only(top: 4, left: 2),
@@ -189,6 +182,18 @@ class SettingsEditor extends StatelessWidget {
   }
 
   static const seafarersPoints = 13;
+
+  /// The Caravans is played to 12 (back to 10 when leaving it); Explorers &
+  /// Pirates needs the Seafarers board.
+  GameSettings _withScenario(Scenario s) {
+    var v = value;
+    if (s == Scenario.explorers && v.mode != GameMode.seafarers) v = _withMode(GameMode.seafarers);
+    if (s == Scenario.caravans && v.pointsToWin == Rules.victoryPointsToWin) v = v.copyWith(pointsToWin: 12);
+    if (s != Scenario.caravans && v.scenario == Scenario.caravans && v.pointsToWin == 12) {
+      v = v.copyWith(pointsToWin: Rules.victoryPointsToWin);
+    }
+    return v.copyWith(scenario: s);
+  }
 
   String _extrasSummary() {
     final on = [

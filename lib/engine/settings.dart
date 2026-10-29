@@ -25,6 +25,14 @@ enum Scenario {
   /// Camel caravans leave the oasis in the middle; players vote with wool
   /// and grain on where each camel goes. Towns between camels score a point.
   caravans,
+
+  /// Barbarians land on the coast and stop it producing; knights on your
+  /// roads drive them off. Every 2 prisoners score a point.
+  barbarians,
+
+  /// Seafarers only: the sea lies in fog until ships explore it, and pirate
+  /// lairs wait to be captured.
+  explorers,
 }
 
 /// Everything chosen before a game starts. Every phone builds the same game

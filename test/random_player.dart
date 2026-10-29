@@ -127,6 +127,8 @@ GameAction _mainMove(Game g, Random rng, int p) {
     options.add(MoveShip(from, pick(g.shipDestinations(p, from))));
   }
   if (g.canBuyDevCard(p)) options.add(const BuyDevCard());
+  if (g.canHireGuard(p)) options.add(HireGuard(pick(g.legalGuardSpots(p))));
+  if (g.lairBlockedReason(p) == null) options.add(AttackLair(pick(g.attackableLairs(p))));
   if (g.isKnights) options.addAll(_knightsMoves(g, rng, p));
   if (g.isFishermen) {
     for (final use in FishUse.values) {

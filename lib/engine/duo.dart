@@ -89,6 +89,7 @@ extension DuoRules on Game {
         seven = true;
       } else {
         _produce(d1 + d2, keepGold: true);
+        if (isBarbarianAttack) _barbariansLand(d1 + d2);
       }
     }
     if (seven) {

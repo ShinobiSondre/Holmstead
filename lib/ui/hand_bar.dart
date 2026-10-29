@@ -466,6 +466,28 @@ class _Actions extends StatelessWidget {
           badge: g.tradeTokens[c.viewer],
           child: const Icon(Icons.token, size: 24, color: Palette.accent),
         ),
+      if (g.isBarbarianAttack)
+        _ActionButton(
+          tooltip: tr('Knight: 1 wool, 1 grain, 1 ore (${g.knightsLeft(p)} left, ${g.prisoners[c.viewer]} prisoners)', 'Ridder: 1 ull, 1 korn, 1 malm (${g.knightsLeft(p)} igjen, ${g.prisoners[c.viewer]} fanger)'),
+          selected: c.mode == BuildMode.guard,
+          enabled: canBuildNow && g.canHireGuard(p),
+          onTap: () => c.setMode(BuildMode.guard),
+          onBlocked: () => c.explain(tr("Can't hire a knight", 'Kan ikke leie ridder'),
+              tr('A knight costs 1 wool, 1 grain and 1 ore and stands on one of your roads, one per road. You have 6.', 'En ridder koster 1 ull, 1 korn og 1 malm og står på en av veiene dine, én per vei. Du har 6.')),
+          badge: g.knightsLeft(p),
+          child: const Icon(Icons.shield, size: 24, color: Palette.oceanBottom),
+        ),
+      if (g.isExplorers)
+        _ActionButton(
+          tooltip: tr('Attack a pirate lair: 1 wool, 1 ore', 'Angrip et piratrede: 1 ull, 1 malm'),
+          selected: c.mode == BuildMode.lair,
+          enabled: inMain && g.lairBlockedReason(p) == null,
+          onTap: () => c.setMode(BuildMode.lair),
+          onBlocked: () => c.explain(tr("Can't attack a lair", 'Kan ikke angripe et rede'),
+              g.lairBlockedReason(p) ?? tr('Use it on your turn.', 'Bruk det på din tur.')),
+          badge: g.lairsTaken[c.viewer],
+          child: const Icon(Icons.dangerous, size: 24, color: Palette.oceanBottom),
+        ),
       if (g.isRivers) ...[
         _ActionButton(
           tooltip: tr('Bridge: 2 brick, 1 wood (earns 3 coins, ${g.bridgesLeft(p)} left)', 'Bro: 2 murstein, 1 skog (gir 3 mynter, ${g.bridgesLeft(p)} igjen)'),

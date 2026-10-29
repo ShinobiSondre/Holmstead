@@ -74,6 +74,8 @@ class _HowToPlayViewState extends State<HowToPlayView> {
       if (s.scenario == Scenario.fishermen) 'fishermen',
       if (s.scenario == Scenario.rivers) 'rivers',
       if (s.scenario == Scenario.caravans) 'caravans',
+      if (s.scenario == Scenario.barbarians) 'barbarians',
+      if (s.scenario == Scenario.explorers) 'explorers',
       if (s.twoPlayer && widget.players == 2) 'duo',
       if (s.friendlyRobber || s.harbormaster || s.balancedDice) 'variants',
     };

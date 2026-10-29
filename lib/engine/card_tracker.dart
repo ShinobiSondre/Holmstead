@@ -73,6 +73,12 @@ class CardTracker {
         _delta(player, _neg(cards));
       case CamelBidMade(:final player, :final votes):
         _delta(player, _neg(votes));
+      case GuardHired(:final player, :final cost):
+        _delta(player, _neg(cost));
+      case HexDiscovered(:final player, :final resource):
+        if (resource != null) _delta(player, ResourceSet.single(resource));
+      case LairAttacked(:final player):
+        _delta(player, _neg(Costs.crew));
       case YearOfPlentyTaken(:final player, :final cards):
         _delta(player, cards);
       case GoldTaken(:final player, :final cards):

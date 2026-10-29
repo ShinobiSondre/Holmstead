@@ -231,6 +231,10 @@ class Costs {
   static final cheapCity = ResourceSet.of(wheat: 1, ore: 2);
   static final bridge = ResourceSet.of(wood: 1, brick: 2);
 
+  /// Barbarian Attack: a knight. Explorers & Pirates: a crew for a lair.
+  static final guard = ResourceSet.of(sheep: 1, wheat: 1, ore: 1);
+  static final crew = ResourceSet.of(sheep: 1, ore: 1);
+
   static ResourceSet of(PieceKind k) => switch (k) {
         PieceKind.road => road,
         PieceKind.settlement => settlement,
@@ -250,6 +254,14 @@ class Rules {
   /// The Caravans.
   static const camels = 22;
   static const caravans = 3;
+
+  /// Barbarian Attack.
+  static const barbarianKnights = 6;
+  static const barbariansToConquer = 3;
+
+  /// Explorers & Pirates.
+  static const lairStrength = 3;
+  static const pointsPerLair = 2;
 
   /// Rivers of Catan.
   static const bridgesPerPlayer = 3;

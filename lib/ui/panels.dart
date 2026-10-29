@@ -435,6 +435,28 @@ List<InlineSpan> describeEvent(GameEvent e, GameController c) {
       return [name(player), t(change > 0
           ? tr(' got $change trade token${change == 1 ? '' : 's'}', ' fikk $change byttemerke${change == 1 ? '' : 'r'}')
           : tr(' spent ${-change} trade token${change == -1 ? '' : 's'}', ' brukte ${-change} byttemerke${change == -1 ? '' : 'r'}'))];
+    case GuardHired(:final player):
+      return [name(player), t(tr(' hired a knight 🛡️', ' leide en ridder 🛡️'))];
+    case BarbariansLanded(:final count):
+      return [t(count >= 3
+          ? tr('⚔️ Barbarians have conquered a tile!', '⚔️ Barbarer har erobret en rute!')
+          : tr('⚔️ A barbarian came ashore', '⚔️ En barbar gikk i land'))];
+    case BarbariansDefeated(:final prisoners):
+      return [
+        for (final MapEntry(key: p, value: n) in prisoners.entries) ...[
+          name(p),
+          t(tr(' took $n prisoner${n == 1 ? '' : 's'} ', ' tok $n fange${n == 1 ? '' : 'r'} ')),
+        ],
+        t('🛡️'),
+      ];
+    case HexDiscovered(:final player, :final resource):
+      return resource == null
+          ? [name(player), t(tr(' explored the fog 🧭', ' utforsket tåken 🧭'))]
+          : [name(player), t(tr(' discovered land and took ', ' oppdaget land og tok ')), cards(ResourceSet.single(resource))];
+    case LairAttacked(:final player, :final strengthLeft):
+      return [name(player), t(tr(' attacked a pirate lair ($strengthLeft left) ☠', ' angrep et piratrede ($strengthLeft igjen) ☠'))];
+    case LairCaptured(:final player):
+      return [name(player), t(tr(' captured a pirate lair! +2 points', ' tok et piratrede! +2 poeng'))];
     case CamelVoteStarted():
       return [t(tr('🐪 A camel is ready to move: everyone bids', '🐪 En kamel skal flytte seg: alle byr'))];
     case CamelBidMade(:final player, :final votes):

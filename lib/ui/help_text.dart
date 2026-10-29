@@ -212,6 +212,33 @@ const _english = <HelpChapter>[
       'Everyone tied for the fewest coins is a poor settler: 2 points less. Even at the start!',
     ]),
   ]),
+  HelpChapter('barbarians', Icons.shield, 'Barbarian Attack', 'Knights on your roads drive the barbarians off the coast.', [
+    HelpTopic(Icons.sailing, 'The barbarians land', [
+      'After every roll (not a 7), a barbarian lands on each coastal tile with that number.',
+      'A tile with any barbarians produces nothing. A tile holds 3 at most.',
+    ]),
+    HelpTopic(Icons.shield, 'Knights', [
+      'A knight costs 1 wool, 1 grain and 1 ore and stands on one of your roads, one per road. You have 6.',
+      'When the knights on the paths around a tile outnumber its barbarians, the barbarians are beaten.',
+      'Whoever has the most knights there takes the prisoners; a tie shares them.',
+    ]),
+    HelpTopic(Icons.emoji_events, 'Prisoners', [
+      'Every 2 prisoners are worth 1 victory point.',
+      'This version uses the normal development cards.',
+    ]),
+  ]),
+  HelpChapter('explorers', Icons.explore, 'Explorers & Pirates', 'Sail into the fog, discover land and capture pirate lairs.', [
+    HelpTopic(Icons.cloud, 'The fog', [
+      'Only the home island and the sea around it can be seen at the start.',
+      'A ship or road reveals every tile around both ends of its path.',
+      'Discover a land tile and take one of its resources. Fog tiles produce nothing.',
+    ]),
+    HelpTopic(Icons.dangerous, 'Pirate lairs', [
+      'Pirate lairs hide in the fog near the far islands. Each has strength 3.',
+      'With a ship beside a lair, pay a crew (1 wool, 1 ore) to attack it, once a turn.',
+      'The attack that brings it to 0 captures it: 2 victory points.',
+    ]),
+  ]),
   HelpChapter('caravans', Icons.route, 'The Caravans', 'Vote with wool and grain on where the camels walk.', [
     HelpTopic(Icons.water_drop, 'The oasis', [
       'The oasis sits in the middle of the island and gives nothing. The robber never goes there.',
@@ -469,6 +496,33 @@ const _norwegian = <HelpChapter>[
     HelpTopic(Icons.emoji_events, 'Rik og fattig', [
       'Den eneste med flest mynter er den rikeste: 1 ekstra poeng.',
       'Alle som har færrest mynter er fattige: 2 poeng mindre. Også i starten!',
+    ]),
+  ]),
+  HelpChapter('barbarians', Icons.shield, 'Barbarangrep', 'Riddere på veiene dine jager barbarene bort fra kysten.', [
+    HelpTopic(Icons.sailing, 'Barbarene går i land', [
+      'Etter hvert kast (ikke 7) går en barbar i land på hver kystrute med det tallet.',
+      'En rute med barbarer gir ingenting. Det er plass til høyst 3 på en rute.',
+    ]),
+    HelpTopic(Icons.shield, 'Riddere', [
+      'En ridder koster 1 ull, 1 korn og 1 malm og står på en av veiene dine, én per vei. Du har 6.',
+      'Når ridderne på stiene rundt en rute er flere enn barbarene, er barbarene slått.',
+      'Den med flest riddere der tar fangene; ved likt deles de.',
+    ]),
+    HelpTopic(Icons.emoji_events, 'Fanger', [
+      'Hver 2. fange er verdt 1 seierspoeng.',
+      'Denne versjonen bruker de vanlige utviklingskortene.',
+    ]),
+  ]),
+  HelpChapter('explorers', Icons.explore, 'Oppdagere og pirater', 'Seil inn i tåken, oppdag land og ta piratreder.', [
+    HelpTopic(Icons.cloud, 'Tåken', [
+      'Bare hjemøya og havet rundt den synes i starten.',
+      'Et skip eller en vei avslører alle rutene rundt begge ender av stien.',
+      'Oppdager du en landrute, får du en av råvarene der. Ruter i tåke gir ingenting.',
+    ]),
+    HelpTopic(Icons.dangerous, 'Piratreder', [
+      'Piratreder skjuler seg i tåken nær de fjerne øyene. Hvert har styrke 3.',
+      'Med et skip ved siden av et rede kan du betale et mannskap (1 ull, 1 malm) og angripe, én gang per tur.',
+      'Angrepet som bringer det til 0 tar redet: 2 seierspoeng.',
     ]),
   ]),
   HelpChapter('caravans', Icons.route, 'Karavanene', 'Stem med ull og korn på hvor kamelene går.', [

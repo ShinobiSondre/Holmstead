@@ -294,6 +294,23 @@ List<GameAction> _builds(Game g, int p, Random rng) {
     out.add(PlaceShip(g.legalShipSpots(p)[rng.nextInt(g.legalShipSpots(p).length)]));
   }
   if (g.canBuildBridge(p)) out.add(BuildBridge(g.legalBridgeSpots(p).first));
+  // Barbarian Attack: knights where barbarians sit, nearest our towns.
+  if (g.canHireGuard(p)) {
+    double worth(int e) {
+      var v = 0.0;
+      for (final h in g.board.edges[e].hexes) {
+        final b = g.barbarians[h] ?? 0;
+        if (b == 0) continue;
+        final mine = g.board.hexes[h].vertices.where((w) => g.vertexOwner[w] == p).length;
+        v += 2 + b + mine * 2;
+      }
+      return v;
+    }
+    final e = _best(g.legalGuardSpots(p), worth);
+    if (e != null && worth(e) > 0) out.add(HireGuard(e));
+  }
+  // Explorers & Pirates: attack a lair beside our ships.
+  if (g.lairBlockedReason(p) == null) out.add(AttackLair(g.attackableLairs(p).first));
   if (g.canBuyDevCard(p) && !g.canBuild(p, PieceKind.city) && !g.canBuild(p, PieceKind.settlement)) {
     out.add(const BuyDevCard());
   }
