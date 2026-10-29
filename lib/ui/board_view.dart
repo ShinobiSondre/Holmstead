@@ -292,6 +292,16 @@ class _BoardPainter extends CustomPainter {
           Colors.white.withValues(alpha: 0.13));
     }
 
+    // Moving water: little wave crests drifting over the sea, and surf
+    // that swells and sinks around the coast.
+    final now = DateTime.now().millisecondsSinceEpoch / 1000.0;
+    _waves(canvas, size, now);
+    for (final h in board.hexes) {
+      if (!h.isLand) continue;
+      final swell = 0.5 + 0.5 * sin(now * 1.3 + h.id * 0.9);
+      canvas.drawPath(geo.hexPath(h, 1.17 + 0.07 * swell), Paint()..color = Colors.white.withValues(alpha: 0.18 + 0.2 * swell));
+    }
+
     // Beach rim under the land.
     final sand = Paint()..color = Palette.sand;
     for (final h in board.hexes) {
@@ -417,6 +427,32 @@ class _BoardPainter extends CustomPainter {
             ..color = Colors.white
             ..style = PaintingStyle.stroke
             ..strokeWidth = u * 0.05);
+    }
+  }
+
+  /// Rows of small wave crests that drift sideways and fade in and out.
+  void _waves(Canvas canvas, Size size, double now) {
+    final stepX = u * 0.95, stepY = u * 0.62;
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = u * 0.035;
+    var row = 0;
+    for (var y = -stepY; y < size.height + stepY; y += stepY, row++) {
+      final drift = sin(now * 0.45 + row * 0.7) * u * 0.25 + (row.isEven ? 0 : stepX / 2);
+      var col = 0;
+      for (var x = -stepX; x < size.width + stepX; x += stepX, col++) {
+        final glint = 0.5 + 0.5 * sin(now * 1.1 + row * 1.7 + col * 2.3);
+        if (glint < 0.35) continue;
+        final c = Offset(x + drift, y + sin(now * 0.9 + col) * u * 0.04);
+        final wv = u * 0.16;
+        final path = Path()
+          ..moveTo(c.dx - wv, c.dy)
+          ..quadraticBezierTo(c.dx - wv / 2, c.dy - wv * 0.55, c.dx, c.dy)
+          ..quadraticBezierTo(c.dx + wv / 2, c.dy - wv * 0.55, c.dx + wv, c.dy);
+        paint.color = Colors.white.withValues(alpha: 0.28 * (glint - 0.35) / 0.65);
+        canvas.drawPath(path, paint);
+      }
     }
   }
 

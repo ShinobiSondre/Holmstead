@@ -40,17 +40,17 @@ class Sounds extends ChangeNotifier {
         .catchError((_) {});
   }
 
-  /// The music, played in turn. Each track plays the given number of times
-  /// before the next one starts.
+  /// The music, played in turn. Each track loops seamlessly (the files are
+  /// made to join end to start) for a while, given in seconds, before the
+  /// next one starts. Skip moves on at once.
   static const playlist = [
-    ('Mists of the Glen', 'audio/mists_of_the_glen.m4a', 1),
-    ("The Harper's Rest", 'audio/the_harpers_rest.m4a', 1),
-    ('Lantern Isle', 'audio/lantern_isle.m4a', 1),
-    ('Hearthfire Lullaby', 'audio/hearthfire_lullaby.m4a', 1),
+    ('Mists of the Glen', 'audio/mists_of_the_glen.m4a', 100 * 3),
+    ("The Harper's Rest", 'audio/the_harpers_rest.m4a', 145 * 2),
+    ('Lantern Isle', 'audio/lantern_isle.m4a', 115 * 3),
+    ('Hearthfire Lullaby', 'audio/hearthfire_lullaby.m4a', 120 * 3),
   ];
+  Timer? _nextTimer;
   int _track = 0;
-  int _plays = 0;
-  StreamSubscription<void>? _done;
 
   String get songName => playlist[_track].$1;
 
@@ -60,8 +60,7 @@ class Sounds extends ChangeNotifier {
     _musicPlaying = true;
     try {
       final m = _music ??= AudioPlayer();
-      _done ??= m.onPlayerComplete.listen((_) => _onTrackDone());
-      await m.setReleaseMode(ReleaseMode.stop);
+      await m.setReleaseMode(ReleaseMode.loop);
       await m.setVolume(0.35);
       await _playCurrent();
     } catch (_) {
@@ -70,31 +69,28 @@ class Sounds extends ChangeNotifier {
   }
 
   Future<void> _playCurrent() async {
+    _nextTimer?.cancel();
+    _nextTimer = Timer(Duration(seconds: playlist[_track].$3), () {
+      if (!_musicPlaying) return;
+      _track = (_track + 1) % playlist.length;
+      notifyListeners();
+      _playCurrent();
+    });
     try {
       await _music?.play(AssetSource(playlist[_track].$2));
     } catch (_) {}
   }
 
-  void _onTrackDone() {
-    if (!_musicPlaying) return;
-    if (++_plays >= playlist[_track].$3) {
-      _track = (_track + 1) % playlist.length;
-      _plays = 0;
-      notifyListeners();
-    }
-    _playCurrent();
-  }
-
   /// Skips to the next song.
   void nextSong() {
     _track = (_track + 1) % playlist.length;
-    _plays = 0;
     if (_musicPlaying) _playCurrent();
     notifyListeners();
   }
 
   Future<void> _stopMusic() async {
     _musicPlaying = false;
+    _nextTimer?.cancel();
     try {
       await _music?.stop();
     } catch (_) {}

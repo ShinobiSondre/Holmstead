@@ -69,9 +69,11 @@ def render(name, bpm, beats_per_bar, unit, chords, melody, form, arp, flute_oct=
         else:
             cs, ms = sections[s]
             plan += list(zip(cs, ms))
-    total = len(plan)*units_per_bar*spu + 6
-    buf = np.zeros((int(total*SR), 2))
-    t0 = 0.5
+    # The tune is exactly this long; whatever rings on past the end (harp
+    # decay, reverb) is folded back onto the start, so it loops seamlessly.
+    loop = int(round(len(plan)*units_per_bar*spu*SR))
+    buf = np.zeros((loop + int(9*SR), 2))
+    t0 = 0.0
     for bi, (ch, mel) in enumerate(plan):
         bar_t = t0 + bi*units_per_bar*spu
         tones = CHORD[ch]
@@ -98,10 +100,10 @@ def render(name, bpm, beats_per_bar, unit, chords, melody, form, arp, flute_oct=
         ir[0] = 0; ir /= np.sqrt((ir**2).sum())
         wet = fftconvolve(buf[:, ch], ir)[:len(buf)]
         buf[:, ch] = buf[:, ch]*0.75 + wet*0.42
+    tail = buf[loop:]
+    buf = buf[:loop].copy()
+    buf[:len(tail)] += tail[:loop]
     buf /= np.max(np.abs(buf)) * 1.12
-    fade = int(SR*1.5)
-    buf[:fade] *= np.linspace(0, 1, fade)[:, None]
-    buf[-fade*2:] *= np.linspace(1, 0, fade*2)[:, None]
     pcm = (buf*32767).astype(np.int16)
     import wave
     with wave.open(name, 'wb') as w:

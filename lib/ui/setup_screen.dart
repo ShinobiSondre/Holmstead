@@ -15,6 +15,7 @@ import '../net/saved_games.dart';
 import '../net/session.dart';
 import 'game_controller.dart';
 import 'game_screen.dart';
+import 'home_backdrop.dart';
 import 'how_to_play.dart';
 import 'lobby_widgets.dart';
 import 'sounds.dart';
@@ -472,15 +473,9 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Palette.oceanTop, Palette.oceanBottom],
-          ),
-        ),
-        child: SafeArea(
+      body: Stack(children: [
+        const Positioned.fill(child: HomeBackdrop()),
+        SafeArea(
           child: Center(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(16),
@@ -501,9 +496,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
                     ),
                     const AudioToggles(),
                   ])),
-                  const Icon(Icons.hexagon, size: 64, color: Palette.sand),
-                  const Text('Hexlands',
-                      style: TextStyle(fontSize: 34, fontWeight: FontWeight.w900, color: Colors.white)),
+                  const HexlandsLogo(),
                   Text(tr('Settle, trade and build. Offline.', 'Bosett, bytt og bygg. Uten internett.'), style: TextStyle(color: Colors.white70)),
                   const SizedBox(height: 20),
                   if (_localSave != null || _hostedSave != null || _joinedGame != null) ...[
@@ -561,7 +554,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
             ),
           ),
         ),
-      ),
+      ]),
     );
   }
 
