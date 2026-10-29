@@ -175,7 +175,17 @@ class CardFlight {
   final int index, of;
   final DateTime start;
 
-  CardFlight(this.player, this.resource, {this.hex, this.fromPlayer, required this.index, required this.of, Duration delay = Duration.zero})
+  /// Cards going into the bank ([player] gives them) or coming out of it.
+  final bool toBank, fromBank;
+
+  CardFlight(this.player, this.resource,
+      {this.hex,
+      this.fromPlayer,
+      this.toBank = false,
+      this.fromBank = false,
+      required this.index,
+      required this.of,
+      Duration delay = Duration.zero})
       : start = DateTime.now().add(delay + Duration(milliseconds: 80 * index));
 
   static const length = Duration(milliseconds: 1100);
@@ -435,9 +445,13 @@ class GameController extends ChangeNotifier {
             _flyCards(p, set, cardsAt, sourceHex: (r) => _sourceHex(p, r, total));
           }
         case GoldTaken(:final player, :final cards):
-          _flyCards(player, cards, cardsAt);
+          _flyCards(player, cards, cardsAt, fromBank: true);
         case YearOfPlentyTaken(:final player, :final cards):
-          _flyCards(player, cards, cardsAt);
+          _flyCards(player, cards, cardsAt, fromBank: true);
+        case BankTraded(:final player, :final gave, :final got):
+          // The cards go into the bank, then what was picked comes back.
+          _flyCards(player, gave, cardsAt, toBank: true);
+          _flyCards(player, got, cardsAt + const Duration(milliseconds: 700), fromBank: true);
         case MonopolyTaken(:final player, :final resource, :final takenFrom):
           for (final MapEntry(key: from, value: n) in takenFrom.entries) {
             if (n > 0) _flyCards(player, ResourceSet.single(resource, n), cardsAt, fromPlayer: from);
@@ -522,7 +536,7 @@ class GameController extends ChangeNotifier {
     final pending = ResourceSet();
     for (final f in flights) {
       final r = f.resource;
-      if (f.player == p && r != null && f.progress(now) < 1) pending[r]++;
+      if (f.player == p && !f.toBank && r != null && f.progress(now) < 1) pending[r]++;
     }
     if (pending.total == 0) return hand;
     final out = ResourceSet();
@@ -535,7 +549,7 @@ class GameController extends ChangeNotifier {
   /// How many cards [p] has, not counting ones still flying to them.
   int shownCardCount(int p) {
     final now = DateTime.now();
-    final pending = flights.where((f) => f.player == p && f.progress(now) < 1).length;
+    final pending = flights.where((f) => f.player == p && !f.toBank && f.progress(now) < 1).length;
     return max(0, game.players[p].hand.total - pending);
   }
 
@@ -576,11 +590,17 @@ class GameController extends ChangeNotifier {
   }
 
   void _flyCards(int player, ResourceSet cards, Duration after,
-      {int? Function(Resource r)? sourceHex, int? fromPlayer}) {
+      {int? Function(Resource r)? sourceHex, int? fromPlayer, bool toBank = false, bool fromBank = false}) {
     final list = [for (final r in Resource.values) for (var i = 0; i < cards[r]; i++) r];
     for (var i = 0; i < list.length; i++) {
       flights.add(CardFlight(player, list[i],
-          hex: sourceHex?.call(list[i]), fromPlayer: fromPlayer, index: i, of: list.length, delay: after));
+          hex: sourceHex?.call(list[i]),
+          fromPlayer: fromPlayer,
+          toBank: toBank,
+          fromBank: fromBank,
+          index: i,
+          of: list.length,
+          delay: after));
     }
     if (flights.length > 60) flights.removeRange(0, flights.length - 60);
   }

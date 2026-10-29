@@ -51,6 +51,14 @@ class _GameScreenState extends State<GameScreen> {
   /// Each player's box, so cards and emojis know where to fly.
   final _panelKeys = List.generate(Rules.maxPlayers, (_) => GlobalKey());
 
+  final _bankKey = GlobalKey();
+
+  Rect? _bankRect() {
+    final box = _bankKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.attached || !box.hasSize) return null;
+    return box.localToGlobal(Offset.zero) & box.size;
+  }
+
   Rect? _panelRect(int p) {
     if (p < 0 || p >= _panelKeys.length) return null;
     final box = _panelKeys[p].currentContext?.findRenderObject() as RenderBox?;
@@ -172,7 +180,7 @@ class _GameScreenState extends State<GameScreen> {
               ),
               if (overlay != null) Positioned.fill(child: overlay),
               Positioned.fill(child: SplashLayer(controller: c)),
-              Positioned.fill(child: FxLayer(controller: c, panelRect: _panelRect)),
+              Positioned.fill(child: FxLayer(controller: c, panelRect: _panelRect, bankRect: _bankRect)),
               if (c.notice != null)
                 Positioned(top: 0, left: 0, right: 0, child: SafeArea(child: _NoticeBanner(c.notice!))),
             ]),
@@ -208,7 +216,7 @@ class _GameScreenState extends State<GameScreen> {
         child: Padding(
           padding: EdgeInsets.fromLTRB(14, short ? 4 : 8, 10, short ? 4 : 8),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            FittedBox(fit: BoxFit.scaleDown, child: BankPanel(controller: c, cardWidth: short ? 18 : 24)),
+            FittedBox(fit: BoxFit.scaleDown, child: BankPanel(key: _bankKey, controller: c, cardWidth: short ? 18 : 24)),
             if (short) ...[
               Expanded(child: ListView(padding: EdgeInsets.zero, children: players)),
               const SizedBox(height: 4),
@@ -244,7 +252,7 @@ class _GameScreenState extends State<GameScreen> {
       ),
       Padding(
         padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
-        child: FittedBox(fit: BoxFit.scaleDown, child: BankPanel(controller: c, cardWidth: 18)),
+        child: FittedBox(fit: BoxFit.scaleDown, child: BankPanel(key: _bankKey, controller: c, cardWidth: 18)),
       ),
       Expanded(child: _boardArea()),
       _LatestEvent(c),

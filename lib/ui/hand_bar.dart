@@ -71,7 +71,10 @@ class _Hand extends StatelessWidget {
             duration: const Duration(milliseconds: 450),
             curve: Curves.elasticOut,
             builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
-            child: ResourceCard(r, count: hand[r]),
+            child: _PressCard(
+              onTap: () => quickBankTrade(context, c, r),
+              child: ResourceCard(r, count: hand[r]),
+            ),
           ),
     ];
     final devCounts = <DevCard, (int, int)>{};
@@ -113,7 +116,13 @@ class _Hand extends StatelessWidget {
       }
     }
 
-    return SizedBox(
+    // Holding more than the limit: a 7 would cost half the cards.
+    final held = pl.hand.total;
+    final atRisk = g.phase != Phase.gameOver && held > g.discardLimit(viewer);
+    return _RiskPulse(
+      active: atRisk,
+      lose: held ~/ 2,
+      child: SizedBox(
       height: 66,
       child: Row(children: [
         Expanded(
@@ -121,6 +130,7 @@ class _Hand extends StatelessWidget {
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.only(top: 6, right: 6),
             child: Row(children: [
+              if (atRisk) _RiskChip(lose: held ~/ 2),
               if (cards.isEmpty && devTiles.isEmpty)
                 Text(tr('No cards yet', 'Ingen kort ennå'), style: TextStyle(color: Palette.inkSoft)),
               for (final w in cards) Padding(padding: const EdgeInsets.only(right: 8), child: w),
@@ -130,6 +140,272 @@ class _Hand extends StatelessWidget {
           ),
         ),
       ]),
+      ),
+    );
+  }
+}
+
+/// A card in your hand that dips when pressed. [onTap] returns false when
+/// it can't be used, and the card then gives a little shake.
+class _PressCard extends StatefulWidget {
+  final bool Function() onTap;
+  final Widget child;
+  const _PressCard({required this.onTap, required this.child});
+
+  @override
+  State<_PressCard> createState() => _PressCardState();
+}
+
+class _PressCardState extends State<_PressCard> with SingleTickerProviderStateMixin {
+  bool _down = false;
+  late final AnimationController _shake = AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
+
+  @override
+  void dispose() {
+    _shake.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _down = true),
+        onTapCancel: () => setState(() => _down = false),
+        onTapUp: (_) {
+          setState(() => _down = false);
+          if (!widget.onTap()) _shake.forward(from: 0);
+        },
+        child: AnimatedBuilder(
+          animation: _shake,
+          builder: (context, child) => Transform.translate(
+            offset: Offset(sin(_shake.value * pi * 6) * 6 * (1 - _shake.value), 0),
+            child: child,
+          ),
+          child: AnimatedScale(
+            scale: _down ? 0.88 : 1,
+            duration: const Duration(milliseconds: 110),
+            child: AnimatedSlide(
+              offset: _down ? const Offset(0, 0.08) : Offset.zero,
+              duration: const Duration(milliseconds: 110),
+              child: widget.child,
+            ),
+          ),
+        ),
+      );
+}
+
+/// Glows red around your cards while a 7 would cost you some of them.
+class _RiskPulse extends StatefulWidget {
+  final bool active;
+  final int lose;
+  final Widget child;
+  const _RiskPulse({required this.active, required this.lose, required this.child});
+
+  @override
+  State<_RiskPulse> createState() => _RiskPulseState();
+}
+
+class _RiskPulseState extends State<_RiskPulse> with SingleTickerProviderStateMixin {
+  late final AnimationController _a = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300));
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.active) _a.repeat();
+  }
+
+  @override
+  void didUpdateWidget(_RiskPulse old) {
+    super.didUpdateWidget(old);
+    if (widget.active && !_a.isAnimating) _a.repeat();
+    if (!widget.active && _a.isAnimating) {
+      _a.stop();
+      _a.value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.active) return widget.child;
+    return AnimatedBuilder(
+      animation: _a,
+      child: widget.child,
+      builder: (context, child) {
+        final t = _a.value;
+        final beat = sin(t * pi).abs();
+        // A small shiver at the start of every beat.
+        final shiver = t < 0.18 ? sin(t / 0.18 * pi * 4) * 2.5 * (1 - t / 0.18) : 0.0;
+        return Transform.translate(
+          offset: Offset(shiver, 0),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: Palette.tokenRed.withValues(alpha: 0.35 + 0.55 * beat), width: 2.5),
+              boxShadow: [BoxShadow(color: Palette.tokenRed.withValues(alpha: 0.35 * beat), blurRadius: 14, spreadRadius: 1)],
+            ),
+            child: child,
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// "A 7 costs you N" at the start of your cards while you hold too many.
+class _RiskChip extends StatelessWidget {
+  final int lose;
+  const _RiskChip({required this.lose});
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: tr('If a 7 is rolled you must give away $lose cards. Spend or trade some!',
+            'Hvis noen kaster 7 må du gi bort $lose kort. Bruk eller bytt noen!'),
+        child: Container(
+          margin: const EdgeInsets.only(right: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          decoration: BoxDecoration(color: Palette.tokenRed, borderRadius: BorderRadius.circular(10)),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.warning_amber_rounded, color: Colors.white, size: 18),
+            Text(tr('7: −$lose', '7: −$lose'),
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12)),
+          ]),
+        ),
+      );
+}
+
+/// Tapping a card in your hand: trade a full lot of it with the bank (4, or
+/// 3 or 2 with a harbor) for one card you pick. Returns false (and says why)
+/// when that can't be done right now.
+bool quickBankTrade(BuildContext context, GameController c, Resource r) {
+  final g = c.game;
+  final p = c.viewer;
+  final title = tr("Can't trade with the bank", 'Kan ikke bytte med banken');
+  if (!c.myTurn || g.currentPlayer != p) {
+    c.showInfo(tr('On your turn, tap a card to trade it with the bank.', 'På din tur kan du trykke på et kort for å bytte det med banken.'));
+    return false;
+  }
+  if (g.phase != Phase.main) {
+    c.explainTrade();
+    return false;
+  }
+  if (g.tradeOffer != null) {
+    c.explain(title, tr('Finish or cancel the trade offer first.', 'Gjør ferdig eller avbryt byttetilbudet først.'));
+    return false;
+  }
+  final ratio = g.tradeRatios(p)[r]!;
+  final have = g.players[p].hand[r];
+  if (have < ratio) {
+    c.explain(
+        title,
+        tr('The bank takes $ratio ${resourceName(r)} for 1 card of your choice. You have $have.',
+            'Banken tar $ratio ${resourceName(r)} for 1 kort du velger. Du har $have.'));
+    return false;
+  }
+  showModalBottomSheet(
+    context: context,
+    backgroundColor: Palette.panel,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+    builder: (_) => _QuickBankSheet(c: c, give: r, ratio: ratio),
+  );
+  return true;
+}
+
+class _QuickBankSheet extends StatefulWidget {
+  final GameController c;
+  final Resource give;
+  final int ratio;
+  const _QuickBankSheet({required this.c, required this.give, required this.ratio});
+
+  @override
+  State<_QuickBankSheet> createState() => _QuickBankSheetState();
+}
+
+class _QuickBankSheetState extends State<_QuickBankSheet> with SingleTickerProviderStateMixin {
+  late final AnimationController _in = AnimationController(vsync: this, duration: const Duration(milliseconds: 700))..forward();
+
+  @override
+  void dispose() {
+    _in.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.c;
+    final g = c.game;
+    final r = widget.give;
+    final n = widget.ratio;
+    final options = [for (final t in g.cardTypes) if (t != r) t];
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(tr('Trade with the bank', 'Bytt med banken'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 12),
+          // The cards you give fan out one by one, then point at the bank.
+          AnimatedBuilder(
+            animation: _in,
+            builder: (context, _) => Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              SizedBox(
+                width: 46.0 + 22 * (n - 1),
+                height: 70,
+                child: Stack(clipBehavior: Clip.none, children: [
+                  for (var i = 0; i < n; i++)
+                    Builder(builder: (_) {
+                      final k = ((_in.value - i * 0.12) / 0.5).clamp(0.0, 1.0);
+                      final pop = Curves.easeOutBack.transform(k);
+                      return Positioned(
+                        left: 22.0 * i * pop,
+                        top: 6 + (1 - pop) * 30,
+                        child: Opacity(
+                          opacity: k,
+                          child: Transform.rotate(angle: (i - (n - 1) / 2) * 0.12 * pop, child: ResourceCard(r, width: 42)),
+                        ),
+                      );
+                    }),
+                ]),
+              ),
+              const SizedBox(width: 10),
+              Opacity(
+                opacity: ((_in.value - 0.5) / 0.3).clamp(0.0, 1.0),
+                child: Transform.translate(
+                  offset: Offset(-12 * (1 - ((_in.value - 0.5) / 0.5).clamp(0.0, 1.0)), 0),
+                  child: const Icon(Icons.arrow_forward_rounded, size: 34, color: Palette.inkSoft),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Opacity(
+                opacity: ((_in.value - 0.6) / 0.4).clamp(0.0, 1.0),
+                child: const Icon(Icons.account_balance, size: 34, color: Palette.oceanBottom),
+              ),
+            ]),
+          ),
+          const SizedBox(height: 6),
+          Text(tr('You give $n ${resourceName(r)}. Pick the card you want:', 'Du gir $n ${resourceName(r)}. Velg kortet du vil ha:'),
+              textAlign: TextAlign.center, style: const TextStyle(color: Palette.inkSoft)),
+          const SizedBox(height: 12),
+          Wrap(alignment: WrapAlignment.center, spacing: 12, runSpacing: 10, children: [
+            for (final o in options)
+              _PressCard(
+                onTap: () {
+                  if (g.bank[o] == 0) return false;
+                  final error = c.act(c.viewer, BankTrade(ResourceSet.single(r, n), ResourceSet.single(o)));
+                  if (error == null) Navigator.of(context).pop();
+                  return error == null;
+                },
+                child: ResourceCard(o, width: 52, count: g.bank[o], dimmed: g.bank[o] == 0),
+              ),
+          ]),
+          const SizedBox(height: 8),
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Cancel', 'Avbryt'))),
+        ]),
+      ),
     );
   }
 }

@@ -43,7 +43,10 @@ class FxLayer extends StatefulWidget {
 
   /// Where player [p]'s box is on screen (global), if it is showing.
   final Rect? Function(int p) panelRect;
-  const FxLayer({super.key, required this.controller, required this.panelRect});
+
+  /// Where the bank is on screen (global).
+  final Rect? Function() bankRect;
+  const FxLayer({super.key, required this.controller, required this.panelRect, required this.bankRect});
 
   @override
   State<FxLayer> createState() => _FxLayerState();
@@ -87,6 +90,11 @@ class _FxLayerState extends State<FxLayer> with SingleTickerProviderStateMixin<F
     return me.globalToLocal(Offset(r.left + min(28.0, r.width / 2), r.center.dy));
   }
 
+  Offset? _bankPoint(RenderBox me) {
+    final r = widget.bankRect();
+    return r == null ? null : me.globalToLocal(r.center);
+  }
+
   @override
   Widget build(BuildContext context) {
     // Positions come from the last frame's layout, which is settled by now.
@@ -113,14 +121,18 @@ class _FxLayerState extends State<FxLayer> with SingleTickerProviderStateMixin<F
   List<Widget> _flight(CardFlight f, DateTime now, RenderBox me, Size size) {
     final t = f.progress(now);
     if (t < 0) return const [];
-    final dst = _playerPoint(f.player, me);
+    final dst = f.toBank ? (_bankPoint(me) ?? size.center(Offset.zero)) : _playerPoint(f.player, me);
     if (dst == null) return const [];
     final color = c.colorOf(f.player);
     final out = <Widget>[];
 
     if (t < 1) {
       Offset? src;
-      if (f.hex != null) {
+      if (f.toBank) {
+        src = _playerPoint(f.player, me);
+      } else if (f.fromBank) {
+        src = _bankPoint(me);
+      } else if (f.hex != null) {
         final g = c.hexOnScreen?.call(f.hex!);
         if (g != null) src = me.globalToLocal(g);
       } else if (f.fromPlayer != null) {
@@ -193,7 +205,7 @@ class _FxLayerState extends State<FxLayer> with SingleTickerProviderStateMixin<F
           ),
         ));
       }
-      if (f.index == f.of - 1) out.addAll(_gainBadge(dst, a / 1.2, f, color));
+      if (f.index == f.of - 1 && !f.toBank) out.addAll(_gainBadge(dst, a / 1.2, f, color));
     }
     return out;
   }
