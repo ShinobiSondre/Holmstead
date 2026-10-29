@@ -102,6 +102,19 @@ class ConfirmTrade extends GameAction {
   const ConfirmTrade(this.partner);
 }
 
+/// Answers an offer with a different deal: [give] is what this player gives,
+/// [want] what they want from whoever made the offer.
+class CounterTrade extends GameAction {
+  final ResourceSet give, want;
+  const CounterTrade(this.give, this.want);
+}
+
+/// The player who made the offer takes [partner]'s counter-offer.
+class TakeCounter extends GameAction {
+  final int partner;
+  const TakeCounter(this.partner);
+}
+
 class CancelTrade extends GameAction {
   const CancelTrade();
 }

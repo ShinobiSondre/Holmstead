@@ -84,6 +84,12 @@ class TradeOffer {
   /// true = accepted, false = declined. Players who haven't answered are absent.
   final Map<int, bool> responses = {};
 
+  /// Counter-offers: what each player would give, and want back, instead.
+  final Map<int, (ResourceSet give, ResourceSet want)> counters = {};
+
+  /// Asking for cards without saying what you'd give: others make offers.
+  bool get isRequest => give.isEmpty;
+
   TradeOffer(this.from, this.give, this.want);
 }
 
@@ -276,6 +282,8 @@ class Game {
       ProposeTrade(:final give, :final want) => _proposeTrade(player, give, want),
       RespondToTrade(:final accept) => _respondToTrade(player, accept),
       ConfirmTrade(:final partner) => _confirmTrade(player, partner),
+      CounterTrade(:final give, :final want) => _counterTrade(player, give, want),
+      TakeCounter(:final partner) => _takeCounter(player, partner),
       CancelTrade() => _cancelTrade(player),
       EndTurn() => _endTurn(player),
       SpendFish(:final use, :final target, :final resource) when ck == null => _spendFish(player, use, target, resource),
@@ -835,8 +843,9 @@ class Game {
   String? _proposeTrade(int p, ResourceSet give, ResourceSet want) {
     final err = _requireTurn(p, {Phase.main});
     if (err != null) return err;
-    if (give.hasNegative || want.hasNegative || give.isEmpty || want.isEmpty) {
-      return 'A trade needs cards on both sides.';
+    // Giving nothing is asking: "I need wheat". Others then make offers.
+    if (give.hasNegative || want.hasNegative || want.isEmpty) {
+      return 'Say which cards you want.';
     }
     if (Resource.values.any((r) => give[r] > 0 && want[r] > 0)) {
       return "You can't trade a resource for itself.";
@@ -851,6 +860,7 @@ class Game {
     final offer = tradeOffer;
     if (offer == null) return 'There is no trade offer.';
     if (p == offer.from) return "You can't answer your own offer.";
+    if (accept && offer.isRequest) return 'They are asking: make them an offer instead.';
     if (accept && !players[p].hand.covers(offer.want)) return "You don't have the cards they want.";
     offer.responses[p] = accept;
     return null;
@@ -870,6 +880,43 @@ class Game {
       ..subtract(offer.want)
       ..add(offer.give);
     events.add(PlayersTraded(p, partner, offer.give, offer.want));
+    tradeOffer = null;
+    return null;
+  }
+
+  String? _counterTrade(int p, ResourceSet give, ResourceSet want) {
+    final offer = tradeOffer;
+    if (offer == null) return 'There is no trade offer.';
+    if (p == offer.from) return "You can't answer your own offer.";
+    if (give.hasNegative || want.hasNegative || give.isEmpty || want.isEmpty) {
+      return 'A trade needs cards on both sides.';
+    }
+    if (Resource.values.any((r) => give[r] > 0 && want[r] > 0)) {
+      return "You can't trade a resource for itself.";
+    }
+    if (!players[p].hand.covers(give)) return "You don't have those cards.";
+    offer.counters[p] = (give.copy(), want.copy());
+    offer.responses.remove(p);
+    events.add(TradeCountered(p, give.copy(), want.copy()));
+    return null;
+  }
+
+  String? _takeCounter(int p, int partner) {
+    final offer = tradeOffer;
+    if (offer == null) return 'There is no trade offer.';
+    if (p != offer.from) return 'Only the player who made the offer can take a counter-offer.';
+    final counter = offer.counters[partner];
+    if (counter == null) return "That player hasn't made a counter-offer.";
+    final (theyGive, theyWant) = counter;
+    if (!players[p].hand.covers(theyWant)) return "You don't have the cards they want.";
+    if (!players[partner].hand.covers(theyGive)) return "They don't have those cards anymore.";
+    players[p].hand
+      ..subtract(theyWant)
+      ..add(theyGive);
+    players[partner].hand
+      ..subtract(theyGive)
+      ..add(theyWant);
+    events.add(PlayersTraded(p, partner, theyWant, theyGive));
     tradeOffer = null;
     return null;
   }

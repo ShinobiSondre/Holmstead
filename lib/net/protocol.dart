@@ -7,7 +7,7 @@ import '../engine/types.dart';
 
 /// Bumped whenever the messages change, so old and new app versions refuse
 /// to play together instead of drifting out of sync.
-const protocolVersion = 10;
+const protocolVersion = 11;
 
 /// How the phones keep one game in sync.
 ///
@@ -265,6 +265,8 @@ Map<String, Object?> actionToJson(GameAction a) => switch (a) {
       ProposeTrade(:final give, :final want) => {'k': 'offer', 'g': _set(give), 'w': _set(want)},
       RespondToTrade(:final accept) => {'k': 'answer', 'y': accept},
       ConfirmTrade(:final partner) => {'k': 'deal', 'p': partner},
+      CounterTrade(:final give, :final want) => {'k': 'counter', 'g': _set(give), 'w': _set(want)},
+      TakeCounter(:final partner) => {'k': 'take', 'p': partner},
       CancelTrade() => {'k': 'cancel'},
       EndTurn() => {'k': 'end'},
       BuildKnight(:final vertex) => {'k': 'knight+', 'v': vertex},
@@ -315,6 +317,8 @@ GameAction actionFromJson(Map<String, Object?> j) => switch (j['k']) {
       'offer' => ProposeTrade(_readSet(j['g']), _readSet(j['w'])),
       'answer' => RespondToTrade(j['y'] as bool),
       'deal' => ConfirmTrade(j['p'] as int),
+      'counter' => CounterTrade(_readSet(j['g']), _readSet(j['w'])),
+      'take' => TakeCounter(j['p'] as int),
       'cancel' => const CancelTrade(),
       'end' => const EndTurn(),
       'knight+' => BuildKnight(j['v'] as int),

@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../engine/actions.dart';
@@ -141,7 +143,9 @@ class _TradeDialogState extends State<_TradeDialog> {
     }
     final bankOk =
         give.isNotEmpty && want.isNotEmpty && !overlap && divisible && lots == want.total && g.bank.covers(want);
-    final offerOk = give.isNotEmpty && want.isNotEmpty && !overlap;
+    // Wanting cards but giving none asks everyone: "I need wheat".
+    final offerOk = want.isNotEmpty && !overlap;
+    final asking = give.isEmpty;
 
     return AlertDialog(
       title: Text(tr('Trade', 'Bytt')),
@@ -188,8 +192,8 @@ class _TradeDialogState extends State<_TradeDialog> {
                   if (widget.c.act(p, ProposeTrade(give, want)) == null) Navigator.pop(context);
                 }
               : null,
-          icon: const Icon(Icons.groups),
-          label: Text(tr('Offer to players', 'Tilby spillerne')),
+          icon: Icon(asking ? Icons.campaign : Icons.groups),
+          label: Text(asking ? tr('Ask everyone', 'Spør alle') : tr('Offer to players', 'Tilby spillerne')),
         ),
       ],
     );
@@ -575,23 +579,25 @@ class TradeOfferOverlay extends StatelessWidget {
             TextSpan(
                 text: c.nameOf(offer.from),
                 style: TextStyle(fontWeight: FontWeight.w800, color: readableColor(c.colorOf(offer.from)))),
-            TextSpan(text: tr(' offers a trade', ' tilbyr et bytte')),
+            TextSpan(text: offer.isRequest ? tr(' is looking for cards', ' ser etter kort') : tr(' offers a trade', ' tilbyr et bytte')),
           ]),
           style: const TextStyle(fontSize: 17),
         ),
         const SizedBox(height: 10),
-        Row(children: [
-          SizedBox(width: 60, child: Text(tr('Gives', 'Gir'), style: TextStyle(fontWeight: FontWeight.w700))),
-          ResourceSetView(offer.give, size: 20),
-        ]),
-        const SizedBox(height: 6),
+        if (!offer.isRequest) ...[
+          Row(children: [
+            SizedBox(width: 60, child: Text(tr('Gives', 'Gir'), style: TextStyle(fontWeight: FontWeight.w700))),
+            ResourceSetView(offer.give, size: 20),
+          ]),
+          const SizedBox(height: 6),
+        ],
         Row(children: [
           SizedBox(width: 60, child: Text(tr('Wants', 'Vil ha'), style: TextStyle(fontWeight: FontWeight.w700))),
           ResourceSetView(offer.want, size: 20),
         ]),
         const Divider(height: 22),
         for (final pl in g.players)
-          if (pl.id != offer.from) _responseRow(pl.id, offer),
+          if (pl.id != offer.from) _responseRow(context, pl.id, offer),
         const SizedBox(height: 8),
         if (c.controls(offer.from))
           Align(
@@ -602,17 +608,60 @@ class TradeOfferOverlay extends StatelessWidget {
     );
   }
 
-  Widget _responseRow(int p, TradeOffer offer) {
+  Widget _responseRow(BuildContext context, int p, TradeOffer offer) {
     final g = c.game;
     final response = offer.responses[p];
-    final canPay = g.players[p].hand.covers(offer.want);
+    final counter = offer.counters[p];
+    final canPay = !offer.isRequest && g.players[p].hand.covers(offer.want);
+    final counterButton = IconButton(
+      tooltip: tr('Make a counter-offer', 'Kom med et motbud'),
+      onPressed: () => _counter(context, p, offer),
+      color: Palette.oceanBottom,
+      icon: const Icon(Icons.reply),
+    );
+    if (counter != null) {
+      final (give, want) = counter;
+      final canTake = g.players[offer.from].hand.covers(want);
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(children: [
+          PlayerAvatar(c.nameOf(p), c.colorOf(p), size: 36),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(c.nameOf(p), style: const TextStyle(fontWeight: FontWeight.w700)),
+              Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 4, children: [
+                Text(tr('gives', 'gir'), style: const TextStyle(fontSize: 12, color: Palette.inkSoft)),
+                ResourceSetView(give, size: 16),
+                Text(tr('for', 'mot'), style: const TextStyle(fontSize: 12, color: Palette.inkSoft)),
+                ResourceSetView(want, size: 16),
+              ]),
+            ]),
+          ),
+          if (c.controls(offer.from))
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: Palette.accent),
+              onPressed: canTake ? () => c.act(offer.from, TakeCounter(p)) : null,
+              child: Text(tr('Take', 'Ta')),
+            )
+          else if (c.controls(p))
+            counterButton,
+        ]),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(children: [
         PlayerAvatar(c.nameOf(p), c.colorOf(p), size: 36),
         const SizedBox(width: 8),
         Expanded(child: Text(c.nameOf(p), style: const TextStyle(fontWeight: FontWeight.w700))),
-        if (response == true && c.controls(offer.from))
+        if (offer.isRequest && c.controls(p) && !c.controls(offer.from))
+          FilledButton.icon(
+            onPressed: () => _counter(context, p, offer),
+            icon: const Icon(Icons.reply, size: 18),
+            label: Text(tr('Offer', 'Tilby')),
+          )
+        else if (response == true && c.controls(offer.from))
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Palette.accent),
             onPressed: () => c.act(offer.from, ConfirmTrade(p)),
@@ -631,6 +680,7 @@ class TradeOfferOverlay extends StatelessWidget {
             color: Palette.accent,
             icon: const Icon(Icons.check_circle),
           ),
+          counterButton,
           IconButton(
             tooltip: tr('Decline', 'Avslå'),
             onPressed: () => c.act(p, const RespondToTrade(false)),
@@ -639,6 +689,51 @@ class TradeOfferOverlay extends StatelessWidget {
           ),
         ],
       ]),
+    );
+  }
+
+  /// Lets player [p] answer with their own deal, starting from the offer
+  /// turned round (they give what was wanted, want what was offered).
+  Future<void> _counter(BuildContext context, int p, TradeOffer offer) async {
+    final g = c.game;
+    var give = ResourceSet();
+    for (final r in Resource.values) {
+      give[r] = min(offer.want[r], g.players[p].hand[r]);
+    }
+    var want = offer.give.copy();
+    await showDialog<void>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) {
+          final ok = give.isNotEmpty && want.isNotEmpty && !Resource.values.any((r) => give[r] > 0 && want[r] > 0);
+          return AlertDialog(
+            title: Text(tr('Your counter-offer', 'Ditt motbud')),
+            content: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(tr('You give ${c.nameOf(offer.from)}', 'Du gir ${c.nameOf(offer.from)}'), style: const TextStyle(fontWeight: FontWeight.w800)),
+                const SizedBox(height: 6),
+                ResourceSetEditor(value: give, limits: g.players[p].hand, types: g.cardTypes, onChanged: (v) => setState(() => give = v)),
+                const SizedBox(height: 12),
+                Text(tr('You want', 'Du vil ha'), style: const TextStyle(fontWeight: FontWeight.w800)),
+                const SizedBox(height: 6),
+                ResourceSetEditor(value: want, types: g.cardTypes, onChanged: (v) => setState(() => want = v)),
+              ]),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel', 'Avbryt'))),
+              FilledButton.icon(
+                onPressed: ok
+                    ? () {
+                        if (c.act(p, CounterTrade(give, want)) == null) Navigator.pop(context);
+                      }
+                    : null,
+                icon: const Icon(Icons.reply),
+                label: Text(tr('Send', 'Send')),
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 }

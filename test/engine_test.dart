@@ -187,6 +187,29 @@ void main() {
       expect(g.tradeOffer, isNull);
     });
 
+    test('asking for cards and taking a counter-offer', () {
+      final g = setUpGame();
+      while (g.phase != Phase.main) {
+        final (p, a) = randomMove(g, Random(0));
+        ok(g.apply(p, a));
+      }
+      final p = g.currentPlayer, o = (p + 1) % 3;
+      g.players[p].hand.add(ResourceSet.of(wood: 2));
+      g.players[o].hand.add(ResourceSet.of(wheat: 1));
+      g.bank.subtract(ResourceSet.of(wood: 2, wheat: 1));
+      final pBefore = g.players[p].hand.copy(), oBefore = g.players[o].hand.copy();
+      // "I need wheat": nobody can simply accept, they make an offer.
+      ok(g.apply(p, ProposeTrade(ResourceSet(), ResourceSet.of(wheat: 1))));
+      expect(g.apply(o, const RespondToTrade(true)), isNotNull);
+      expect(g.apply(o, CounterTrade(ResourceSet.of(wheat: 2), ResourceSet.of(wood: 2))), isNotNull, reason: 'has 1 wheat');
+      ok(g.apply(o, CounterTrade(ResourceSet.of(wheat: 1), ResourceSet.of(wood: 2))));
+      expect(g.apply(o, const TakeCounter(1)), isNotNull, reason: 'only the asker takes');
+      ok(g.apply(p, TakeCounter(o)));
+      expect(g.players[p].hand, pBefore - ResourceSet.of(wood: 2) + ResourceSet.of(wheat: 1));
+      expect(g.players[o].hand, oBefore + ResourceSet.of(wood: 2) - ResourceSet.of(wheat: 1));
+      expect(g.tradeOffer, isNull);
+    });
+
     test('dev card cannot be played the turn it is bought', () {
       final g = setUpGame();
       while (g.phase != Phase.main) {

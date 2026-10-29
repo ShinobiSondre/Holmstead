@@ -37,6 +37,8 @@ final allActions = <GameAction>[
   ProposeTrade(ResourceSet.of(sheep: 1), ResourceSet.of(ore: 2)),
   const RespondToTrade(true),
   const ConfirmTrade(3),
+  CounterTrade(ResourceSet.of(wheat: 1), ResourceSet.of(brick: 1)),
+  const TakeCounter(2),
   const CancelTrade(),
   const EndTurn(),
 ];

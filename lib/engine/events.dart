@@ -79,6 +79,13 @@ class TradeOffered extends GameEvent {
   const TradeOffered(this.player, this.give, this.want);
 }
 
+/// A player answered an offer with a different deal.
+class TradeCountered extends GameEvent {
+  final int player;
+  final ResourceSet give, want;
+  const TradeCountered(this.player, this.give, this.want);
+}
+
 class PlayersTraded extends GameEvent {
   final int from, to;
   final ResourceSet fromGave, toGave;

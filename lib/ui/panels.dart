@@ -379,7 +379,10 @@ List<InlineSpan> describeEvent(GameEvent e, GameController c) {
     case BankTraded(:final player, :final gave, :final got):
       return [name(player), t(tr(' traded ', ' byttet ')), cards(gave), t(tr(' for ', ' mot ')), cards(got), t(tr(' with the bank', ' med banken'))];
     case TradeOffered(:final player, :final give, :final want):
+      if (give.isEmpty) return [name(player), t(tr(' is looking for ', ' ser etter ')), cards(want)];
       return [name(player), t(tr(' offers ', ' tilbyr ')), cards(give), t(tr(' for ', ' mot ')), cards(want)];
+    case TradeCountered(:final player, :final give, :final want):
+      return [name(player), t(tr(' counters: ', ' foreslår: ')), cards(give), t(tr(' for ', ' mot ')), cards(want)];
     case PlayersTraded(:final from, :final to, :final fromGave, :final toGave):
       return [name(from), t(tr(' gave ', ' ga ')), cards(fromGave), t(tr(' to ', ' til ')), name(to), t(tr(' for ', ' mot ')), cards(toGave)];
     case Discarded(:final player, cards: final discarded):
