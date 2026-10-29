@@ -43,8 +43,75 @@ void _loadCaustics(VoidCallback ready) {
   }).catchError((_) {});
 }
 
+/// The lagoon behind the whole game screen: clear turquoise water, deeper
+/// towards the edges, with light rippling across the sea floor. The board
+/// draws the shallows and surf round the island on top of it.
+class OceanBackdrop extends StatefulWidget {
+  const OceanBackdrop({super.key});
+
+  @override
+  State<OceanBackdrop> createState() => _OceanBackdropState();
+}
+
+class _OceanBackdropState extends State<OceanBackdrop> with SingleTickerProviderStateMixin {
+  final _time = ValueNotifier<double>(0);
+  late final _ticker = createTicker((e) => _time.value = e.inMicroseconds / 1e6);
+  ui.FragmentShader? _shader;
+
+  @override
+  void initState() {
+    super.initState();
+    _shader = _causticsProgram?.fragmentShader();
+    _loadCaustics(() {
+      if (mounted) setState(() => _shader = _causticsProgram?.fragmentShader());
+    });
+    _ticker.start();
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    _time.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      RepaintBoundary(child: CustomPaint(painter: _OceanPainter(_time, _shader), size: Size.infinite));
+}
+
+class _OceanPainter extends CustomPainter {
+  final ValueNotifier<double> time;
+  final ui.FragmentShader? shader;
+  _OceanPainter(this.time, this.shader) : super(repaint: time);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = const RadialGradient(
+          center: Alignment(0, 0.05),
+          radius: 0.95,
+          colors: [Color(0xFF5FD3D0), Color(0xFF2AA7BF), Color(0xFF155F8F)],
+          stops: [0.1, 0.5, 1],
+        ).createShader(rect),
+    );
+    final light = shader;
+    if (light != null) {
+      light
+        ..setFloat(0, time.value % 1000)
+        ..setFloat(1, max(24.0, size.shortestSide / 11));
+      canvas.drawRect(rect, Paint()..shader = light);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_OceanPainter old) => old.shader != shader;
+}
+
 class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
-  ui.FragmentShader? _caustics;
   late final AnimationController _pulse =
       AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))..repeat(reverse: true);
 
@@ -67,10 +134,6 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    _caustics = _causticsProgram?.fragmentShader();
-    _loadCaustics(() {
-      if (mounted) setState(() => _caustics = _causticsProgram?.fragmentShader());
-    });
     _zoomAnim.addListener(() {
       final t = _zoomTween;
       if (t != null) _zoom.value = t.value;
@@ -180,7 +243,7 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
             child: Stack(children: [
               CustomPaint(
                 size: size,
-                painter: _BoardPainter(c.game, c.colors, geo, targets, _pulse, c.actingKnight, c.diceShow, _caustics),
+                painter: _BoardPainter(c.game, c.colors, geo, targets, _pulse, c.actingKnight, c.diceShow),
               ),
               IgnorePointer(
                 child: CustomPaint(size: size, painter: _EffectsPainter(c, geo, _fx)),
@@ -287,10 +350,7 @@ class _BoardPainter extends CustomPainter {
   /// The dice still rolling: the numbers they hit aren't marked until they land.
   final DiceShow? dice;
 
-  /// Light on the sea floor, once the shader has loaded.
-  final ui.FragmentShader? caustics;
-
-  _BoardPainter(this.game, this.colors, this.geo, this.targets, this.pulse, this.selectedKnight, this.dice, this.caustics)
+  _BoardPainter(this.game, this.colors, this.geo, this.targets, this.pulse, this.selectedKnight, this.dice)
       : super(repaint: pulse);
 
   double get u => geo.scale;
@@ -302,7 +362,6 @@ class _BoardPainter extends CustomPainter {
     // A calm lagoon: clear turquoise water, light rippling on the sea
     // floor, lighter shallows round the island and foam lapping the beach.
     final now = (DateTime.now().millisecondsSinceEpoch % 100000000) / 1000.0;
-    _ocean(canvas, size, now);
 
     // Sea hexes only keep a faint outline, so the water runs through them.
     for (final h in board.hexes) {
@@ -461,37 +520,6 @@ class _BoardPainter extends CustomPainter {
             ..color = Colors.white
             ..style = PaintingStyle.stroke
             ..strokeWidth = u * 0.05);
-    }
-  }
-
-  /// Clear water, lighter round the island and deeper towards the edges,
-  /// with light rippling across the sea floor.
-  void _ocean(Canvas canvas, Size size, double now) {
-    final rect = Offset.zero & size;
-    var centre = Offset.zero;
-    var n = 0;
-    for (final h in game.board.hexes) {
-      if (h.isSea) continue;
-      centre += geo.hexCenter(h.id);
-      n++;
-    }
-    centre = n == 0 ? size.center(Offset.zero) : centre / n.toDouble();
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = RadialGradient(
-          center: Alignment((centre.dx / size.width) * 2 - 1, (centre.dy / size.height) * 2 - 1),
-          radius: 0.9,
-          colors: const [Color(0xFF5FD3D0), Color(0xFF2AA7BF), Color(0xFF155F8F)],
-          stops: const [0.15, 0.5, 1],
-        ).createShader(rect),
-    );
-    final light = caustics;
-    if (light != null) {
-      light
-        ..setFloat(0, now % 1000)
-        ..setFloat(1, u);
-      canvas.drawRect(rect, Paint()..shader = light);
     }
   }
 

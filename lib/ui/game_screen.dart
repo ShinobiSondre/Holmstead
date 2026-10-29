@@ -158,15 +158,9 @@ class _GameScreenState extends State<GameScreen> {
         animation: c,
         builder: (context, _) {
           final overlay = phaseOverlay(c, onNewGame: () => _leave(endForAll: true));
-          return Container(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Palette.oceanTop, Palette.oceanBottom],
-              ),
-            ),
-            child: Stack(children: [
+          return Stack(children: [
+              // The sea fills the whole screen, top to bottom.
+              const Positioned.fill(child: OceanBackdrop()),
               SafeArea(
                 bottom: false,
                 child: LayoutBuilder(builder: (context, box) {
@@ -183,8 +177,7 @@ class _GameScreenState extends State<GameScreen> {
               Positioned.fill(child: FxLayer(controller: c, panelRect: _panelRect, bankRect: _bankRect)),
               if (c.notice != null)
                 Positioned(top: 0, left: 0, right: 0, child: SafeArea(child: _NoticeBanner(c.notice!))),
-            ]),
-          );
+            ]);
         },
       ),
       ),
