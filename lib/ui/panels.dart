@@ -105,6 +105,15 @@ class PlayerPanel extends StatelessWidget {
       if (g.settings.harbormaster)
         _Stat(Icons.anchor, '${g.harborPoints(player)}',
             tooltip: tr('Harbor points (Harbormaster from ${Rules.minHarborPoints})', 'Havnepoeng (Havnesjef fra ${Rules.minHarborPoints})'), gold: g.harbormasterHolder == player),
+      if (g.isRivers)
+        _Stat(Icons.paid, '${g.coins[player]}',
+            tooltip: g.wealthiestHolder == player
+                ? tr('Gold coins: the wealthiest settler (+1 point)', 'Gullmynter: den rikeste (+1 poeng)')
+                : g.isPoor(player)
+                    ? tr('Gold coins: a poor settler (-2 points)', 'Gullmynter: fattig nybygger (-2 poeng)')
+                    : tr('Gold coins', 'Gullmynter'),
+            gold: g.wealthiestHolder == player,
+            warn: g.isPoor(player)),
       if (g.isFishermen) _Stat(Icons.phishing, '${g.fish[player].length}', tooltip: tr('Fish tokens', 'Fiskebrikker')),
       if (g.bootHolder == player) _Stat(Icons.hiking, '+1', tooltip: tr('The old boot: needs 1 more point to win', 'Den gamle støvelen: trenger 1 poeng til for å vinne'), warn: true),
       if (ck != null)
@@ -416,6 +425,14 @@ List<InlineSpan> describeEvent(GameEvent e, GameController c) {
       return player == null ? [t(tr('Nobody holds $label now', 'Ingen har $label nå'))] : [name(player), t(tr(' takes $label', ' tar $label'))];
     case GameWon(:final player, :final points):
       return [name(player), t(tr(' wins with $points victory points!', ' vinner med $points seierspoeng!'))];
+    case CoinsEarned(:final player, :final coins):
+      return [name(player), t(tr(' got $coins gold coin${coins == 1 ? '' : 's'} 🪙', ' fikk $coins gullmynt${coins == 1 ? '' : 'er'} 🪙'))];
+    case CoinsSpent(:final player, :final resource):
+      return [name(player), t(tr(' bought 1 ', ' kjøpte 1 ')), cards(ResourceSet.single(resource)), t(tr(' with gold', ' for gull'))];
+    case WealthChanged(:final player):
+      return player == null
+          ? [t(tr('Nobody is the wealthiest settler now', 'Ingen er den rikeste nå'))]
+          : [name(player), t(tr(' is the wealthiest settler (+1 point)', ' er den rikeste (+1 poeng)'))];
     case FishCaught(:final player, :final tokens):
       return [name(player), t(tr(" caught $tokens fish token${tokens == 1 ? '' : 's'} 🐟", " fanget $tokens fiskebrikke${tokens == 1 ? '' : 'r'} 🐟"))];
     case BootCaught(:final player):

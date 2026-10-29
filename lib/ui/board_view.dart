@@ -518,6 +518,8 @@ class _BoardPainter extends CustomPainter {
       _drawFishingGround(canvas, f);
     }
 
+    _drawRivers(canvas);
+
     for (final e in board.edges) {
       final falling = _arriving(EffectKind.build, (f) => f.edge == e.id && f.piece != null, BoardEffect.landing);
       final owner = game.edgeOwner[e.id];
@@ -526,6 +528,24 @@ class _BoardPainter extends CustomPainter {
       if (captain != null && !falling) {
         final a = geo.vertex(e.a), b = geo.vertex(e.b);
         PiecePainter.ship(canvas, Offset.lerp(a, b, 0.5)!, atan2(b.dy - a.dy, b.dx - a.dx), u * 0.28, colors[captain]);
+      }
+    }
+
+    // Bridges: planks across the road where it crosses the river.
+    for (final e in game.bridges) {
+      final owner = game.edgeOwner[e];
+      if (owner == null) continue;
+      final edge = board.edges[e];
+      final a = geo.vertex(edge.a), b = geo.vertex(edge.b);
+      final dir = (b - a) / (b - a).distance;
+      final side = Offset(-dir.dy, dir.dx);
+      final plank = Paint()
+        ..color = const Color(0xFF8D6E63)
+        ..strokeWidth = u * 0.05
+        ..strokeCap = StrokeCap.round;
+      for (var i = 1; i <= 5; i++) {
+        final m = Offset.lerp(a, b, i / 6)!;
+        canvas.drawLine(m - side * u * 0.14, m + side * u * 0.14, plank);
       }
     }
 
@@ -662,6 +682,69 @@ class _BoardPainter extends CustomPainter {
       // Its shadow on the water below.
       canvas.drawOval(Rect.fromCenter(center: Offset(x + u * 0.4, y + u * 0.9), width: w * 1.4, height: w * 0.3),
           Paint()..color = Colors.black.withValues(alpha: 0.08));
+    }
+  }
+
+  /// Rivers of Catan: blue water winding from the coast through each river
+  /// hex, gently flowing, and a mark on every crossing still free for a bridge.
+  void _drawRivers(Canvas canvas) {
+    final board = game.board;
+    if (board.rivers.isEmpty) return;
+    final now = (DateTime.now().millisecondsSinceEpoch % 100000000) / 1000.0;
+    for (var r = 0; r < board.rivers.length; r++) {
+      final chain = board.rivers[r];
+      final pts = <Offset>[];
+      if (r < board.riverMouths.length) {
+        final m = geo.edgeMid(board.riverMouths[r]);
+        pts.add(geo.toScreen(m.dx, m.dy));
+      }
+      pts.addAll([for (final h in chain) geo.hexCenter(h)]);
+      final path = Path()..moveTo(pts.first.dx, pts.first.dy);
+      for (var i = 1; i < pts.length; i++) {
+        final a = pts[i - 1], b = pts[i];
+        final mid = Offset.lerp(a, b, 0.5)!;
+        final d = b - a;
+        final bend = Offset(-d.dy, d.dx) * (i.isEven ? 0.12 : -0.12);
+        path.quadraticBezierTo(mid.dx + bend.dx, mid.dy + bend.dy, b.dx, b.dy);
+      }
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..strokeWidth = u * 0.26
+          ..color = const Color(0xFF2F7FC4).withValues(alpha: 0.85),
+      );
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = u * 0.15
+          ..color = const Color(0xFF6EC1F0),
+      );
+      // Light glinting as it flows towards the sea.
+      for (final metric in path.computeMetrics()) {
+        final len = metric.length;
+        for (var k = 0.0; k < len; k += u * 0.6) {
+          final at = (len - ((k + now * u * 0.5) % len));
+          final pos = metric.getTangentForOffset(at)?.position;
+          if (pos != null) canvas.drawCircle(pos, u * 0.03, Paint()..color = Colors.white.withValues(alpha: 0.7));
+        }
+      }
+    }
+    // Free crossings: a faint dashed mark where a bridge can go.
+    for (final e in board.bridgeSites) {
+      if (game.edgeOwner[e] != null) continue;
+      final edge = board.edges[e];
+      final a = geo.vertex(edge.a), b = geo.vertex(edge.b);
+      for (var i = 0; i < 4; i++) {
+        canvas.drawLine(Offset.lerp(a, b, 0.2 + i * 0.17)!, Offset.lerp(a, b, 0.28 + i * 0.17)!, Paint()
+          ..color = const Color(0xFF8D6E63).withValues(alpha: 0.7)
+          ..strokeWidth = u * 0.05
+          ..strokeCap = StrokeCap.round);
+      }
     }
   }
 

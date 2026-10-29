@@ -17,6 +17,10 @@ enum Scenario {
   /// A lake instead of the desert and fishing grounds off the coast. Fish
   /// buy small favours; the old boot slows its holder down.
   fishermen,
+
+  /// Two rivers cross the island. Building beside them earns gold coins,
+  /// bridges earn more; the richest player gains a point, the poorest lose two.
+  rivers,
 }
 
 /// Everything chosen before a game starts. Every phone builds the same game

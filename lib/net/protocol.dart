@@ -7,7 +7,7 @@ import '../engine/types.dart';
 
 /// Bumped whenever the messages change, so old and new app versions refuse
 /// to play together instead of drifting out of sync.
-const protocolVersion = 11;
+const protocolVersion = 12;
 
 /// How the phones keep one game in sync.
 ///
@@ -267,6 +267,8 @@ Map<String, Object?> actionToJson(GameAction a) => switch (a) {
       ConfirmTrade(:final partner) => {'k': 'deal', 'p': partner},
       CounterTrade(:final give, :final want) => {'k': 'counter', 'g': _set(give), 'w': _set(want)},
       TakeCounter(:final partner) => {'k': 'take', 'p': partner},
+      BuildBridge(:final edge) => {'k': 'bridge', 'e': edge},
+      BuyWithCoins(:final resource) => {'k': 'coinbuy', 'r': resource.index},
       CancelTrade() => {'k': 'cancel'},
       EndTurn() => {'k': 'end'},
       BuildKnight(:final vertex) => {'k': 'knight+', 'v': vertex},
@@ -319,6 +321,8 @@ GameAction actionFromJson(Map<String, Object?> j) => switch (j['k']) {
       'deal' => ConfirmTrade(j['p'] as int),
       'counter' => CounterTrade(_readSet(j['g']), _readSet(j['w'])),
       'take' => TakeCounter(j['p'] as int),
+      'bridge' => BuildBridge(j['e'] as int),
+      'coinbuy' => BuyWithCoins(_res(j['r'])),
       'cancel' => const CancelTrade(),
       'end' => const EndTurn(),
       'knight+' => BuildKnight(j['v'] as int),
@@ -393,6 +397,10 @@ String gameDigest(Game g) {
     g.fishBag.length,
     g.bootHolder,
     for (final f in g.fish) ...[...f, -1],
+    ...g.coins,
+    ...(g.bridges.toList()..sort()),
+    g.wealthiestHolder,
+    g.coinBuysThisTurn,
     ...?g.ck?.digestParts(),
     for (final h in g.board.hexes) h.number,
   ];

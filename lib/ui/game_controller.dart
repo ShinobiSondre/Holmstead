@@ -24,6 +24,9 @@ enum BuildMode {
 
   /// Picking spots on the board for a progress card.
   progress,
+
+  /// Rivers of Catan.
+  bridge,
 }
 
 class PlayerSetup {
@@ -1333,6 +1336,7 @@ class GameController extends ChangeNotifier {
           BuildMode.settlement => BoardTargets(vertices: game.legalSettlementSpots(p).toSet()),
           BuildMode.city => BoardTargets(vertices: game.legalCitySpots(p).toSet()),
           BuildMode.ship => BoardTargets(edges: game.legalShipSpots(p).toSet()),
+          BuildMode.bridge => BoardTargets(edges: game.legalBridgeSpots(p).toSet()),
           BuildMode.moveShip => _movingShip == null
               ? BoardTargets(edges: {
                   for (final e in game.movableShips(p))
@@ -1417,6 +1421,8 @@ class GameController extends ChangeNotifier {
     switch (mode) {
       case BuildMode.ship:
         act(p, PlaceShip(e));
+      case BuildMode.bridge:
+        act(p, BuildBridge(e));
       case BuildMode.progress:
         _tapForProgress(e);
       case BuildMode.moveShip:

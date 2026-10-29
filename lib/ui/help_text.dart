@@ -192,6 +192,26 @@ const _english = <HelpChapter>[
       'You can give the boot to a player who has as many points as you, or more.',
     ]),
   ]),
+  HelpChapter('rivers', Icons.water, 'Rivers of Catan', 'Build by the rivers to earn gold. The richest gets a point, the poorest lose two.', [
+    HelpTopic(Icons.water, 'The rivers', [
+      'Two rivers run in from the sea. Swamps give nothing; the robber starts in one.',
+      'The 12 also pays when a 2 is rolled.',
+    ]),
+    HelpTopic(Icons.paid, 'Gold coins', [
+      'A house beside a river gives 1 coin. So does a road beside a river.',
+      'A bridge across a river gives 3 coins. Making a house a city gives none.',
+      'Pay 2 coins for any card from the bank, up to twice a turn.',
+      "The robber can't steal coins, and they don't count when a 7 is rolled.",
+    ]),
+    HelpTopic(Icons.construction, 'Bridges', [
+      'Roads can\'t cross a river. Build a bridge there instead: 2 brick and 1 wood.',
+      'A bridge has to touch your road, house or city, and counts as a road. You have 3.',
+    ]),
+    HelpTopic(Icons.emoji_events, 'Rich and poor', [
+      'The only player with the most coins is the wealthiest settler: 1 extra point.',
+      'Everyone tied for the fewest coins is a poor settler: 2 points less. Even at the start!',
+    ]),
+  ]),
   HelpChapter('variants', Icons.extension, 'Extra rules', 'Small rules you can turn on in the settings.', [
     HelpTopic(Icons.favorite, 'Friendly robber', [
       'The robber may not go next to a player who has only 2 points or fewer.',
@@ -394,6 +414,26 @@ const _norwegian = <HelpChapter>[
       'Noen ganger fisker du opp en gammel støvel i stedet for fisk!',
       'Den som har støvelen, trenger 1 poeng ekstra for å vinne.',
       'Du kan gi støvelen til en spiller som har like mange poeng som deg, eller flere.',
+    ]),
+  ]),
+  HelpChapter('rivers', Icons.water, 'Elvene', 'Bygg ved elvene for å tjene gull. Den rikeste får et poeng, de fattigste mister to.', [
+    HelpTopic(Icons.water, 'Elvene', [
+      'To elver renner inn fra havet. Sump gir ingenting; røveren starter i en sump.',
+      '12 betaler også når det kastes 2.',
+    ]),
+    HelpTopic(Icons.paid, 'Gullmynter', [
+      'Et hus ved en elv gir 1 mynt. Det gjør en vei ved en elv også.',
+      'En bro over en elv gir 3 mynter. Å gjøre et hus til en by gir ingen.',
+      'Betal 2 mynter for et valgfritt kort fra banken, opptil to ganger per tur.',
+      'Røveren kan ikke stjele mynter, og de telles ikke når det kastes 7.',
+    ]),
+    HelpTopic(Icons.construction, 'Broer', [
+      'Veier kan ikke gå over en elv. Bygg en bro der i stedet: 2 murstein og 1 skog.',
+      'En bro må røre veien, huset eller byen din, og teller som en vei. Du har 3.',
+    ]),
+    HelpTopic(Icons.emoji_events, 'Rik og fattig', [
+      'Den eneste med flest mynter er den rikeste: 1 ekstra poeng.',
+      'Alle som har færrest mynter er fattige: 2 poeng mindre. Også i starten!',
     ]),
   ]),
   HelpChapter('variants', Icons.extension, 'Ekstra regler', 'Små regler du kan slå på i innstillingene.', [

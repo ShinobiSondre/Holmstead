@@ -184,6 +184,16 @@ class Board {
   /// Fishermen only.
   final List<FishingGround> fishingGrounds = [];
 
+  /// Rivers of Catan: each river as a chain of hexes from the sea inland,
+  /// the hexes they flow through, and the paths that cross them (where
+  /// bridges go, roads can't).
+  final List<List<int>> rivers = [];
+  final Set<int> riverHexes = {};
+  final Set<int> bridgeSites = {};
+
+  /// Where each river reaches the sea: one coastal path per river.
+  final List<int> riverMouths = [];
+
   Board._(this.hexes, this.vertices, this.edges, this.ports);
 
   static const _numberPool = [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12];
@@ -203,6 +213,7 @@ class Board {
           Board._build(layout.rowLengths.isNotEmpty ? _rows(layout.rowLengths) : _hexagon(layout.radius));
       board._randomizeIsland(rng, layout);
       if (settings.scenario == Scenario.fishermen) board._addFishing(rng);
+      if (settings.scenario == Scenario.rivers) board._addRivers(rng);
       return board;
     }
     // Islands are placed at random. Now and then the sea gets too crowded
@@ -212,6 +223,7 @@ class Board {
       final board = Board._build(_rectangle(layout.cols, layout.rows));
       if (board._randomizeSea(rng, layout, lastTry: attempt >= 20)) {
         if (settings.scenario == Scenario.fishermen) board._addFishing(rng);
+        if (settings.scenario == Scenario.rivers) board._addRivers(rng);
         return board;
       }
       if (attempt > 40) throw StateError('Could not lay out the islands.');
@@ -522,7 +534,8 @@ class Board {
   }
 
   /// Where the robber starts: the desert, or the lake in Fishermen.
-  Hex get desert => hexes.firstWhere((h) => h.terrain == Terrain.desert || h.terrain == Terrain.lake);
+  Hex get desert => hexes.firstWhere(
+      (h) => h.terrain == Terrain.desert || h.terrain == Terrain.lake || h.terrain == Terrain.swamp);
 
   /// Fishermen: the first desert becomes the lake, and fishing grounds go
   /// round the home coast, away from the harbors.
@@ -556,6 +569,79 @@ class Board {
         fishingGrounds.add(FishingGround(e.id, numbers[placed++]));
         break;
       }
+    }
+  }
+
+  /// Rivers of Catan: the desert and the hex with the 2 become swampland
+  /// (the 12 then also pays on a 2), and two rivers, of 4 and 3 hexes, run
+  /// in from the coast without touching each other.
+  void _addRivers(Random rng) {
+    final home = [for (final h in hexes) if (h.isLand && (h.island ?? 0) == 0) h];
+    for (final h in home) {
+      if (h.terrain == Terrain.desert) h.terrain = Terrain.swamp;
+    }
+    final two = home.where((h) => h.number == 2).firstOrNull;
+    if (two != null) {
+      two
+        ..terrain = Terrain.swamp
+        ..number = null;
+    }
+    bool usable(Hex h) => h.isLand && (h.island ?? 0) == 0 && h.terrain != Terrain.swamp;
+    bool coastal(Hex h) => h.neighbors.length < 6 || h.neighbors.any((n) => hexes[n].isSea);
+
+    for (var attempt = 0; attempt < 200; attempt++) {
+      final chains = <List<int>>[];
+      final taken = <int>{};
+      var ok = true;
+      for (final length in const [4, 3]) {
+        // Not next to a river already laid.
+        bool free(Hex h) => usable(h) && !taken.contains(h.id) && !h.neighbors.any(taken.contains);
+        final starts = [for (final h in home) if (coastal(h) && free(h)) h.id]..shuffle(rng);
+        List<int>? chain;
+        for (final s in starts) {
+          final c = <int>[s];
+          while (c.length < length) {
+            final next = [
+              for (final n in hexes[c.last].neighbors)
+                if (free(hexes[n]) && !c.contains(n) && !coastal(hexes[n]) &&
+                    // A river doesn't fold back on itself.
+                    hexes[n].neighbors.where(c.contains).length == 1) n,
+            ]..shuffle(rng);
+            if (next.isEmpty) break;
+            c.add(next.first);
+          }
+          if (c.length == length) {
+            chain = c;
+            break;
+          }
+        }
+        if (chain == null) {
+          ok = false;
+          break;
+        }
+        chains.add(chain);
+        taken.addAll(chain);
+      }
+      if (!ok) continue;
+      rivers.addAll(chains);
+      riverHexes.addAll(taken);
+      final harbors = {for (final p in ports) p.edge};
+      for (final c in chains) {
+        for (var i = 0; i + 1 < c.length; i++) {
+          final shared = [for (final e in edges) if (e.hexes.contains(c[i]) && e.hexes.contains(c[i + 1])) e.id];
+          bridgeSites.addAll(shared);
+        }
+        // The mouth: a coastal path of the first hex, a harbor only if it must.
+        final coast = [
+          for (final e in edges)
+            if (e.hexes.contains(c.first) && e.hexes.where((h) => hexes[h].isLand).length == 1) e.id,
+        ]..sort((a, b) => (harbors.contains(a) ? 1 : 0).compareTo(harbors.contains(b) ? 1 : 0));
+        if (coast.isNotEmpty) {
+          bridgeSites.add(coast.first);
+          riverMouths.add(coast.first);
+        }
+      }
+      return;
     }
   }
 

@@ -457,6 +457,32 @@ class _Actions extends StatelessWidget {
         ),
       ],
       if (g.isKnights) ..._knightButtons(context, canBuildNow, inMain, color),
+      if (g.isRivers) ...[
+        _ActionButton(
+          tooltip: tr('Bridge: 2 brick, 1 wood (earns 3 coins, ${g.bridgesLeft(p)} left)', 'Bro: 2 murstein, 1 skog (gir 3 mynter, ${g.bridgesLeft(p)} igjen)'),
+          selected: c.mode == BuildMode.bridge,
+          enabled: canBuildNow && g.canBuildBridge(p),
+          onTap: () => c.setMode(BuildMode.bridge),
+          onBlocked: () => c.explain(tr("Can't build a bridge", 'Kan ikke bygge bro'),
+              tr('A bridge costs 2 brick and 1 wood, crosses a river where it meets your roads or houses, and you have 3.', 'En bro koster 2 murstein og 1 skog, går over en elv der den møter veiene eller husene dine, og du har 3.')),
+          badge: g.bridgesLeft(p),
+          child: const Icon(Icons.water, size: 24, color: Palette.oceanBottom),
+        ),
+        _ActionButton(
+          tooltip: tr('Gold coins: ${g.coins[c.viewer]}. 2 coins buy any resource, twice a turn.', 'Gullmynter: ${g.coins[c.viewer]}. 2 mynter kjøper en valgfri råvare, to ganger per tur.'),
+          enabled: inMain && g.coinBuyBlockedReason(p) == null,
+          onTap: () async {
+            final picked = await pickResources(context,
+                title: tr('Buy with gold', 'Kjøp med gull'),
+                subtitle: tr('2 coins for one resource of your choice.', '2 mynter for én valgfri råvare.'),
+                count: 1);
+            if (picked != null && picked.isNotEmpty) c.act(p, BuyWithCoins(picked.first));
+          },
+          onBlocked: () => c.explain(tr("Can't buy with gold", 'Kan ikke kjøpe med gull'), g.coinBuyBlockedReason(p) ?? ''),
+          badge: g.coins[c.viewer],
+          child: const Icon(Icons.paid, size: 24, color: Palette.gold),
+        ),
+      ],
       if (g.isFishermen)
         _ActionButton(
           tooltip: tr("Fish: ${g.fishCount(c.viewer)}${g.bootHolder == c.viewer ? ' (you have the old boot)' : ''}", "Fisk: ${g.fishCount(c.viewer)}${g.bootHolder == c.viewer ? ' (du har den gamle støvelen)' : ''}"),

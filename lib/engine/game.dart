@@ -8,6 +8,7 @@ import 'types.dart';
 
 part 'knights.dart';
 part 'scenarios.dart';
+part 'rivers.dart';
 
 enum Phase {
   setupSettlement,
@@ -180,10 +181,19 @@ class Game {
   final List<int> fishBag = [];
   final List<List<int>> fish;
   int? bootHolder;
+
+  /// Rivers of Catan: everyone's gold coins, the paths with bridges, who is
+  /// the wealthiest settler, and how many resources were bought with coins
+  /// this turn.
+  final List<int> coins;
+  final Set<int> bridges = {};
+  int? wealthiestHolder;
+  int coinBuysThisTurn = 0;
   bool get isKnights => ck != null;
 
   Game._(this._rng, this.board, this.players, this.devDeck, this.settings, this.ck)
       : fish = [for (var i = 0; i < players.length; i++) <int>[]],
+        coins = List.filled(players.length, 0),
         bankSize = players.length > 4 ? Rules.bankPerResourceLarge : Rules.bankPerResource,
         bank = ResourceSet.filled(players.length > 4 ? Rules.bankPerResourceLarge : Rules.bankPerResource),
         vertexOwner = List.filled(board.vertices.length, null),
@@ -283,6 +293,8 @@ class Game {
       RespondToTrade(:final accept) => _respondToTrade(player, accept),
       ConfirmTrade(:final partner) => _confirmTrade(player, partner),
       CounterTrade(:final give, :final want) => _counterTrade(player, give, want),
+      BuildBridge(:final edge) => _buildBridge(player, edge),
+      BuyWithCoins(:final resource) => _buyWithCoins(player, resource),
       TakeCounter(:final partner) => _takeCounter(player, partner),
       CancelTrade() => _cancelTrade(player),
       EndTurn() => _endTurn(player),
@@ -356,7 +368,8 @@ class Game {
     final owed = <Resource, Map<int, int>>{};
     final gold = <int, int>{};
     for (final hex in board.hexes) {
-      if (hex.number != roll || hex.id == robberHex) continue;
+      final hit = hex.number == roll || (isRivers && roll == 2 && hex.number == 12);
+      if (!hit || hex.id == robberHex) continue;
       final res = hex.terrain.resource;
       for (final v in hex.vertices) {
         final owner = vertexOwner[v];
@@ -582,6 +595,7 @@ class Game {
     vertexBuilding[v] = Building.settlement;
     players[p].settlementsLeft--;
     events.add(Built(p, PieceKind.settlement, cost?.copy() ?? ResourceSet()));
+    if (isRivers && board.vertices[v].hexes.any(board.riverHexes.contains)) _earnCoins(p, 1);
     if (isSeafarers && !isSetup) {
       for (final h in board.vertices[v].hexes) {
         final island = board.hexes[h].island;
@@ -627,6 +641,7 @@ class Game {
     edgeOwner[e] = p;
     players[p].roadsLeft--;
     events.add(Built(p, PieceKind.road, cost?.copy() ?? ResourceSet()));
+    if (isRivers && board.edges[e].hexes.any(board.riverHexes.contains)) _earnCoins(p, 1);
   }
 
   /// After a free road or ship from Road Building.
@@ -932,6 +947,7 @@ class Game {
     final err = _requireTurn(p, _buildPhases);
     if (err != null) return err;
     tradeOffer = null;
+    coinBuysThisTurn = 0;
     final pl = players[p];
     pl.devCards.addAll(pl.newDevCards);
     pl.newDevCards.clear();
@@ -1047,6 +1063,7 @@ class Game {
     if (harbormasterHolder == p) vp += 2;
     vp += Rules.islandBonus * pl.islandsSettled.length;
     if (ck != null) vp += knightsVictoryPoints(p);
+    if (isRivers) vp += riverPoints(p);
     if (includeHidden) vp += pl.hiddenVictoryPoints;
     return vp;
   }
@@ -1097,7 +1114,7 @@ class Game {
 
   bool canPlaceRoadAt(int p, int e) {
     final edge = board.edges[e];
-    if (!edge.isRoadEdge || !_edgeFree(e)) return false;
+    if (!edge.isRoadEdge || !_edgeFree(e) || board.bridgeSites.contains(e)) return false;
     for (final v in [edge.a, edge.b]) {
       final owner = vertexOwner[v];
       if (owner == p) return true;
@@ -1136,7 +1153,7 @@ class Game {
       if (v == null) return [];
       return [
         for (final e in board.vertices[v].edges)
-          if (_edgeFree(e) && board.edges[e].isRoadEdge) e,
+          if (_edgeFree(e) && board.edges[e].isRoadEdge && !board.bridgeSites.contains(e)) e,
       ];
     }
     return [for (final e in board.edges) if (canPlaceRoadAt(p, e.id)) e.id];

@@ -72,6 +72,7 @@ class _HowToPlayViewState extends State<HowToPlayView> {
       if (s.mode == GameMode.seafarers) 'seafarers',
       if (s.knights) 'knights',
       if (s.scenario == Scenario.fishermen) 'fishermen',
+      if (s.scenario == Scenario.rivers) 'rivers',
       if (s.friendlyRobber || s.harbormaster || s.balancedDice) 'variants',
     };
   }

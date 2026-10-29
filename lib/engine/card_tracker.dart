@@ -75,6 +75,8 @@ class CardTracker {
         _delta(player, cards);
       case GoldTaken(:final player, :final cards):
         _delta(player, cards);
+      case CoinsSpent(:final player, :final resource):
+        _delta(player, ResourceSet.single(resource));
       case MonopolyTaken(:final player, :final resource, :final takenFrom):
         _monopoly(player, resource, takenFrom);
       case Stolen(:final thief, :final victim, :final resource):

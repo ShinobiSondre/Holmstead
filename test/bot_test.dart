@@ -63,4 +63,7 @@ void main() {
     playBots(const GameSettings(mode: GameMode.seafarers), 3, 5);
     playBots(const GameSettings(knights: true, pointsToWin: 13), 4, 6);
   });
+  test('bots finish a Rivers of Catan game', () {
+    playBots(const GameSettings(scenario: Scenario.rivers), 4, 8);
+  });
 }

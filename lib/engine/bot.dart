@@ -267,6 +267,7 @@ List<GameAction> _builds(Game g, int p, Random rng) {
   if (g.canBuild(p, PieceKind.ship) && g.legalRoadSpots(p).isEmpty && g.legalShipSpots(p).isNotEmpty) {
     out.add(PlaceShip(g.legalShipSpots(p)[rng.nextInt(g.legalShipSpots(p).length)]));
   }
+  if (g.canBuildBridge(p)) out.add(BuildBridge(g.legalBridgeSpots(p).first));
   if (g.canBuyDevCard(p) && !g.canBuild(p, PieceKind.city) && !g.canBuild(p, PieceKind.settlement)) {
     out.add(const BuyDevCard());
   }
@@ -316,6 +317,11 @@ List<GameAction> _main(Game g, int p, Random rng, Duration offerAge) {
   out.addAll(_builds(g, p, rng));
   if (g.isKnights) out.addAll(_knightsBuilds(g, p));
 
+  // Gold buys a missing card.
+  if (need.total > 0 && g.coinBuyBlockedReason(p) == null) {
+    final want = [for (final x in Resource.basics) if (need[x] > 0 && g.bank[x] > 0) x].firstOrNull;
+    if (want != null) out.add(BuyWithCoins(want));
+  }
   // Trade spare cards with the bank for what's missing.
   if (need.total > 0) {
     final goal = _goal(g, p);

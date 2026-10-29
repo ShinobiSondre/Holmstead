@@ -317,3 +317,22 @@ class FishSpent extends GameEvent {
   final FishUse use;
   const FishSpent(this.player, this.use);
 }
+
+// --- Rivers of Catan ------------------------------------------------------------
+
+class CoinsEarned extends GameEvent {
+  final int player, coins;
+  const CoinsEarned(this.player, this.coins);
+}
+
+class CoinsSpent extends GameEvent {
+  final int player;
+  final Resource resource;
+  const CoinsSpent(this.player, this.resource);
+}
+
+/// Who is the wealthiest settler now (null: nobody).
+class WealthChanged extends GameEvent {
+  final int? player;
+  const WealthChanged(this.player);
+}

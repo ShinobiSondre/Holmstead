@@ -115,6 +115,18 @@ class TakeCounter extends GameAction {
   const TakeCounter(this.partner);
 }
 
+/// Rivers of Catan: a bridge across a river.
+class BuildBridge extends GameAction {
+  final int edge;
+  const BuildBridge(this.edge);
+}
+
+/// Rivers of Catan: 2 coins for one resource from the bank.
+class BuyWithCoins extends GameAction {
+  final Resource resource;
+  const BuyWithCoins(this.resource);
+}
+
 class CancelTrade extends GameAction {
   const CancelTrade();
 }

@@ -39,6 +39,8 @@ final allActions = <GameAction>[
   const ConfirmTrade(3),
   CounterTrade(ResourceSet.of(wheat: 1), ResourceSet.of(brick: 1)),
   const TakeCounter(2),
+  const BuildBridge(17),
+  const BuyWithCoins(Resource.ore),
   const CancelTrade(),
   const EndTurn(),
 ];

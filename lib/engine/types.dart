@@ -20,6 +20,9 @@ enum Terrain {
 
   /// Fishermen: the lake that replaces the desert. It yields fish on 2, 3, 11 and 12.
   lake,
+
+  /// Rivers of Catan: swampland, which yields nothing.
+  swamp,
 }
 
 extension TerrainResource on Terrain {
@@ -29,7 +32,7 @@ extension TerrainResource on Terrain {
         Terrain.pasture => Resource.sheep,
         Terrain.fields => Resource.wheat,
         Terrain.mountains => Resource.ore,
-        Terrain.desert || Terrain.sea || Terrain.gold || Terrain.lake => null,
+        Terrain.desert || Terrain.sea || Terrain.gold || Terrain.lake || Terrain.swamp => null,
       };
 }
 
@@ -223,6 +226,7 @@ class Costs {
 
   /// Medicine: a city for less.
   static final cheapCity = ResourceSet.of(wheat: 1, ore: 2);
+  static final bridge = ResourceSet.of(wood: 1, brick: 2);
 
   static ResourceSet of(PieceKind k) => switch (k) {
         PieceKind.road => road,
@@ -236,6 +240,13 @@ class Costs {
 
 class Rules {
   static const victoryPointsToWin = 10;
+
+  /// Rivers of Catan.
+  static const bridgesPerPlayer = 3;
+  static const coinsPerBridge = 3;
+  static const coinsPerResource = 2;
+  static const coinBuysPerTurn = 2;
+  static const poorSettlerPenalty = 2;
   static const minPointsToWin = 5;
   static const maxPointsToWin = 20;
   static const bankPerResource = 19;
