@@ -4,47 +4,51 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 
 /// The player's name, picture and pass and play players, kept in a file of
-/// their own in the app's private folder on the phone. Updates keep this
-/// folder, and it doesn't depend on the settings store, so the profile is
-/// there even if the other saved choices are ever lost.
+/// their own in the app's private folder on the phone. It is read and written
+/// directly by the start screen, apart from all other saved settings, and
+/// every save is read back to check it really landed.
 class ProfileFile {
   /// Off in tests, which have no app folder.
   static bool enabled = false;
 
-  /// The choices that belong to the profile.
-  static const keys = ['me', 'photo', 'names', 'photos', 'colors', 'count'];
-
   static Future<File?> _file() async {
     if (!enabled) return null;
-    try {
-      final dir = await getApplicationSupportDirectory();
-      if (!dir.existsSync()) dir.createSync(recursive: true);
-      return File('${dir.path}/hexlands_profile.json');
-    } catch (_) {
-      return null;
-    }
+    final dir = await getApplicationSupportDirectory();
+    if (!dir.existsSync()) dir.createSync(recursive: true);
+    return File('${dir.path}/hexlands_profile.json');
   }
 
-  static Future<Map<String, Object?>> read() async {
+  /// The saved profile, or null if there is none (or it can't be read).
+  static Future<Map<String, Object?>?> load() async {
     try {
       final f = await _file();
-      if (f == null || !f.existsSync()) return {};
-      return Map<String, Object?>.from(jsonDecode(await f.readAsString()) as Map);
-    } catch (_) {
-      return {};
-    }
-  }
-
-  /// Saves the profile parts of [choices]. Written to a spare file first and
-  /// then swapped in, so a crash halfway never leaves a broken file.
-  static Future<void> write(Map<String, Object?> choices) async {
-    try {
-      final f = await _file();
-      if (f == null) return;
-      final profile = {for (final k in keys) if (choices.containsKey(k)) k: choices[k]};
-      final tmp = File('${f.path}.tmp');
-      await tmp.writeAsString(jsonEncode(profile), flush: true);
-      await tmp.rename(f.path);
+      if (f == null) return null;
+      for (final candidate in [f, File('${f.path}.tmp')]) {
+        if (!candidate.existsSync()) continue;
+        try {
+          return Map<String, Object?>.from(jsonDecode(await candidate.readAsString()) as Map);
+        } catch (_) {}
+      }
     } catch (_) {}
+    return null;
+  }
+
+  /// Saves [profile]. Returns null when it is safely on the phone, or what
+  /// went wrong.
+  static Future<String?> save(Map<String, Object?> profile) async {
+    try {
+      final f = await _file();
+      if (f == null) return null;
+      final text = jsonEncode(profile);
+      // Written to a spare file first and swapped in, so a crash halfway
+      // never leaves a broken file.
+      final tmp = File('${f.path}.tmp');
+      await tmp.writeAsString(text, flush: true);
+      await tmp.rename(f.path);
+      final back = await f.readAsString();
+      return back == text ? null : 'the saved file did not match';
+    } catch (e) {
+      return '$e';
+    }
   }
 }

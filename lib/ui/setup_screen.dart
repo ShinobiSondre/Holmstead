@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -8,6 +9,7 @@ import '../engine/game.dart';
 import '../engine/settings.dart';
 import '../engine/types.dart';
 import '../net/ble_transport.dart';
+import '../net/profile_file.dart';
 import '../net/protocol.dart';
 import '../net/saved_games.dart';
 import '../net/session.dart';
@@ -70,6 +72,73 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
     if (!_loaded || _myName.text == _savedMyName) return;
     _savedMyName = _myName.text;
     SavedGames.remember({'me': _myName.text});
+    _saveProfile();
+  }
+
+  // --- The profile file ------------------------------------------------------
+
+  /// The name, picture and pass and play players, as saved in their own file.
+  Map<String, Object?> get _profile => {
+        'me': _myName.text,
+        'photo': _myPhoto,
+        'names': [for (final n in _names) n.text],
+        'photos': _photos,
+        'colors': _colors,
+        'count': _count,
+      };
+
+  Timer? _profileTimer, _savedTimer;
+
+  /// Shown under the name: "Saved" for a moment, or what went wrong.
+  String? _profileError;
+  bool _justSaved = false;
+
+  /// Saves the profile file shortly after the last change.
+  void _saveProfile({bool now = false}) {
+    if (!_loaded) return;
+    _profileTimer?.cancel();
+    if (now) {
+      ProfileFile.save(_profile);
+      return;
+    }
+    _profileTimer = Timer(const Duration(milliseconds: 300), () async {
+      final error = await ProfileFile.save(_profile);
+      if (!mounted) return;
+      setState(() {
+        _profileError = error;
+        _justSaved = error == null && ProfileFile.enabled;
+      });
+      _savedTimer?.cancel();
+      _savedTimer = Timer(const Duration(seconds: 2), () {
+        if (mounted) setState(() => _justSaved = false);
+      });
+    });
+  }
+
+  void _applyProfile(Map<String, Object?> p) {
+    final me = p['me'];
+    if (me is String) _myName.text = me;
+    if (p.containsKey('photo')) _myPhoto = p['photo'] is String ? p['photo'] as String : null;
+    final count = p['count'];
+    if (count is int && count >= 2 && count <= Rules.maxPlayers) _count = count;
+    final names = p['names'];
+    if (names is List) {
+      for (var i = 0; i < names.length && i < _names.length; i++) {
+        if (names[i] is String) _names[i].text = names[i] as String;
+      }
+    }
+    final photos = p['photos'];
+    if (photos is List) {
+      for (var i = 0; i < photos.length && i < _photos.length; i++) {
+        _photos[i] = photos[i] is String ? photos[i] as String : null;
+      }
+    }
+    final colors = p['colors'];
+    if (colors is List && colors.length == _colors.length && colors.every((x) => x is int) && colors.toSet().length == colors.length) {
+      for (var i = 0; i < _colors.length; i++) {
+        _colors[i] = (colors[i] as int).clamp(0, Palette.playerChoices.length - 1);
+      }
+    }
   }
 
   List<String>? _savedNames;
@@ -116,9 +185,19 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
     try {
       setState(() => _fillIn(c));
     } catch (_) {}
+    // The profile file is the copy that counts for name, picture and players.
+    final profile = await ProfileFile.load();
+    if (!mounted) return;
+    if (profile != null) {
+      try {
+        setState(() => _applyProfile(profile));
+      } catch (_) {}
+    }
     _savedMyName = _myName.text;
     _savedNames = [for (final n in _names) n.text];
     _loaded = true;
+    // First start with the file: write it from what was saved before.
+    if (profile == null) _saveProfile();
   }
 
   void _fillIn(Map<String, Object?> c) {
@@ -166,7 +245,12 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
     }
   }
 
-  void _rememberPassAndPlay() => SavedGames.remember({
+  void _rememberPassAndPlay() {
+    _saveProfile();
+    _rememberPassAndPlayChoices();
+  }
+
+  void _rememberPassAndPlayChoices() => SavedGames.remember({
         'count': _count,
         'names': [for (final n in _names) n.text],
         'colors': _colors,
@@ -190,6 +274,9 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
 
   @override
   void dispose() {
+    if (_profileTimer?.isActive ?? false) _saveProfile(now: true);
+    _profileTimer?.cancel();
+    _savedTimer?.cancel();
     updaterRouteObserver.unsubscribe(this);
     Updater.instance.setHomeVisible(false);
     for (final n in _names) {
@@ -500,7 +587,10 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
             ],
             showSelectedIcon: false,
             selected: {_count},
-            onSelectionChanged: (s) => setState(() => _count = s.first),
+            onSelectionChanged: (s) {
+              setState(() => _count = s.first);
+              _saveProfile();
+            },
           ),
         ),
         if (_count > 4)
@@ -543,7 +633,12 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
     final takenByOther = [for (var i = 0; i < _count; i++) if (i != player) _colors[i]].contains(color);
     final c = Palette.playerChoices[color];
     return GestureDetector(
-      onTap: takenByOther ? null : () => setState(() => _colors[player] = color),
+      onTap: takenByOther
+          ? null
+          : () {
+              setState(() => _colors[player] = color);
+              _saveProfile();
+            },
       child: Container(
         width: 24,
         height: 24,
@@ -596,6 +691,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
             onChanged: (p) {
               setState(() => _myPhoto = p);
               SavedGames.remember({'photo': p});
+              _saveProfile();
             },
           ),
           const SizedBox(width: 10),
@@ -613,6 +709,26 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
             ),
           ),
         ]),
+        if (_profileError != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(tr("Couldn't save on this phone: $_profileError", 'Klarte ikke å lagre på telefonen: $_profileError'),
+                style: const TextStyle(color: Palette.tokenRed, fontSize: 12)),
+          )
+        else
+          AnimatedOpacity(
+            duration: const Duration(milliseconds: 300),
+            opacity: _justSaved ? 1 : 0,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 4, left: 74),
+              child: Row(children: [
+                const Icon(Icons.check_circle, size: 14, color: Palette.accent),
+                const SizedBox(width: 4),
+                Text(tr('Saved on this phone', 'Lagret på telefonen'),
+                    style: const TextStyle(color: Palette.accent, fontSize: 12, fontWeight: FontWeight.w700)),
+              ]),
+            ),
+          ),
         const SizedBox(height: 10),
         Row(children: [
           Expanded(

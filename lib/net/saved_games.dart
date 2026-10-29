@@ -6,7 +6,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../engine/actions.dart';
 import '../engine/game.dart';
 import '../engine/settings.dart';
-import 'profile_file.dart';
 import 'protocol.dart';
 
 /// Where saves are kept. The app uses the phone's preferences; tests use memory.
@@ -234,12 +233,6 @@ class SavedGames {
         }
       } catch (_) {}
     }
-    // The profile file wins for the name, picture and players: it is the
-    // copy kept apart from everything else.
-    final file = await ProfileFile.read();
-    for (final k in ProfileFile.keys) {
-      if (file[k] != null) parsed[k] = file[k];
-    }
     _choicesStore = store;
     return _choices = parsed;
   }
@@ -260,7 +253,6 @@ class SavedGames {
         if (values.containsKey('me') || values.containsKey('photo')) {
           await _write(_profileKey, jsonEncode({'me': all['me'], 'photo': all['photo']}));
         }
-        if (values.keys.any(ProfileFile.keys.contains)) await ProfileFile.write(all);
       });
 
   /// The name of the hosted game this phone last played in, to offer a rejoin.
