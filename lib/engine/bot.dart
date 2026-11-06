@@ -73,12 +73,44 @@ int? _bestRoad(Game g, int p, List<int> roads) {
   return _best(roads, value);
 }
 
-/// What [p] is saving up for next, and what it costs.
+/// What [p] is saving up for next, and what it costs: whichever worthwhile
+/// build is closest, cities and settlements first. Roads only when they
+/// lead to a new settlement spot; development cards when nothing else is left.
 ResourceSet _goal(Game g, int p) {
-  if (g.legalCitySpots(p).isNotEmpty && g.players[p].citiesLeft > 0) return Costs.city;
-  if (g.legalSettlementSpots(p).isNotEmpty && g.players[p].settlementsLeft > 0) return Costs.settlement;
-  if (g.players[p].roadsLeft > 0 && g.legalRoadSpots(p).isNotEmpty) return Costs.road;
-  return Costs.devCard;
+  final hand = g.players[p].hand;
+  final pl = g.players[p];
+  final options = <(ResourceSet, double)>[];
+  if (g.legalCitySpots(p).isNotEmpty && pl.citiesLeft > 0) options.add((Costs.city, 1.2));
+  final canSettle = g.legalSettlementSpots(p).isNotEmpty && pl.settlementsLeft > 0;
+  if (canSettle) options.add((Costs.settlement, 1.0));
+  if (!canSettle && pl.settlementsLeft > 0 && pl.roadsLeft > 0 && g.legalRoadSpots(p).isNotEmpty) {
+    options.add((Costs.road, 0.6));
+  }
+  if (options.isEmpty) return Costs.devCard;
+  (ResourceSet, double)? best;
+  var top = -1e9;
+  for (final o in options) {
+    // Fewer missing cards is better; a bigger build is worth waiting a bit for.
+    final v = o.$2 * 3 - _missing(hand, o.$1).total;
+    if (v > top) {
+      top = v;
+      best = o;
+    }
+  }
+  return best!.$1;
+}
+
+/// Whether buying a development card now is a good use of the cards: it
+/// mustn't eat into what the next build needs, unless the hand is so big
+/// that a 7 would cost half of it anyway. At most one a turn.
+bool _shouldBuyDev(Game g, int p) {
+  if (!g.canBuyDevCard(p)) return false;
+  if (g.players[p].newDevCards.isNotEmpty) return false;
+  final hand = g.players[p].hand;
+  final goal = _goal(g, p);
+  return identical(goal, Costs.devCard) ||
+      hand.total > Rules.maxHandBeforeDiscard ||
+      _missing(hand - Costs.devCard, goal).total == _missing(hand, goal).total;
 }
 
 /// What [p] still lacks for [goal].
@@ -256,8 +288,10 @@ List<GameAction> _builds(Game g, int p, Random rng) {
     final v = _best(g.legalSettlementSpots(p), (v) => _spotScore(g, p, v));
     if (v != null) out.add(PlaceSettlement(v));
   }
-  // Roads only when there is nowhere left to settle, so cards aren't wasted.
-  if (g.canBuild(p, PieceKind.road) && g.legalSettlementSpots(p).isEmpty) {
+  // Roads only when there is nowhere left to settle (or the hand is too big
+  // to risk a 7), so cards aren't wasted.
+  if (g.canBuild(p, PieceKind.road) &&
+      (g.legalSettlementSpots(p).isEmpty || g.players[p].hand.total > Rules.maxHandBeforeDiscard + 1)) {
     final e = _bestRoad(g, p, g.legalRoadSpots(p));
     if (e != null) out.add(PlaceRoad(e));
   }
@@ -282,7 +316,7 @@ List<GameAction> _builds(Game g, int p, Random rng) {
   }
   // Explorers & Pirates: attack a lair beside our ships.
   if (g.lairBlockedReason(p) == null) out.add(AttackLair(g.attackableLairs(p).first));
-  if (g.canBuyDevCard(p) && !g.canBuild(p, PieceKind.city) && !g.canBuild(p, PieceKind.settlement)) {
+  if (!g.canBuild(p, PieceKind.city) && !g.canBuild(p, PieceKind.settlement) && _shouldBuyDev(g, p)) {
     out.add(const BuyDevCard());
   }
   return out;
@@ -346,11 +380,20 @@ List<GameAction> _main(Game g, int p, Random rng, Duration offerAge) {
       final want = [for (final x in Resource.basics) if (need[x] > 0 && x != r && g.bank[x] > 0) x].firstOrNull;
       if (want != null) out.add(BankTrade(ResourceSet.single(r, ratios[r]!), ResourceSet.single(want)));
     }
-    // Once a turn, ask the others for one card.
+    // Ask the others only when one card short of the build, at most once a
+    // turn, and give away the card we have most spare of.
     final key = '${g.turn}-$p';
-    final spareCard = [for (final r in Resource.basics) if (hand[r] - goal[r] > 0) r].firstOrNull;
+    Resource? spareCard;
+    var most = 0;
+    for (final r in Resource.basics) {
+      final spare = hand[r] - goal[r];
+      if (spare > most) {
+        most = spare;
+        spareCard = r;
+      }
+    }
     final wantCard = [for (final r in Resource.basics) if (need[r] > 0) r].firstOrNull;
-    if (spareCard != null && wantCard != null && !_asked.contains(key) && rng.nextInt(2) == 0) {
+    if (need.total == 1 && spareCard != null && wantCard != null && !_asked.contains(key)) {
       _asked.add(key);
       out.add(ProposeTrade(ResourceSet.single(spareCard), ResourceSet.single(wantCard)));
     }
