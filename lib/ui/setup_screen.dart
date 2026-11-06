@@ -605,6 +605,13 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
                   const HexlandsLogo(),
                   Text(tr('Settle, trade and build. Offline.', 'Bosett, bytt og bygg. Uten internett.'), style: TextStyle(color: Colors.white70)),
                   const SizedBox(height: 20),
+                  // Games being hosted nearby come first: one tap to join.
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 250),
+                    child: _nearby.isEmpty
+                        ? const SizedBox(width: double.infinity)
+                        : Padding(padding: const EdgeInsets.only(bottom: 14), child: _quickJoin()),
+                  ),
                   if (_localSave != null || _hostedSave != null || _joinedGame != null) ...[
                     _card(_continueSection()),
                     const SizedBox(height: 14),
@@ -785,6 +792,63 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
         ),
       ]);
 
+  /// Quick join: every game hosted nearby, big enough to hit at a glance.
+  Widget _quickJoin() => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: Palette.accent, width: 2.5),
+          boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 10, offset: Offset(0, 3))],
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const _RadarDot(),
+            const SizedBox(width: 10),
+            Text(tr('Quick join', 'Bli med nå'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 20)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(tr('Games nearby', 'Spill i nærheten'),
+                  overflow: TextOverflow.ellipsis, style: const TextStyle(color: Palette.inkSoft, fontWeight: FontWeight.w700)),
+            ),
+          ]),
+          const SizedBox(height: 10),
+          for (final g in _nearby)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Material(
+                color: const Color(0xFFE7F1FB),
+                borderRadius: BorderRadius.circular(14),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () => _join(rejoin: g.name),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+                    child: Row(children: [
+                      const Icon(Icons.hexagon, color: Palette.oceanBottom, size: 32),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(g.name,
+                            overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
+                      ),
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: Palette.accent,
+                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                        ),
+                        onPressed: () => _join(rejoin: g.name),
+                        icon: const Icon(Icons.login, size: 22),
+                        label: Text(tr('Join', 'Bli med'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
+                      ),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+        ]),
+      );
+
   Widget _nearbySection() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Icon(Icons.bluetooth, color: Palette.oceanBottom),
@@ -901,44 +965,6 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
         ),
         const SizedBox(height: 6),
         Text(tr('One phone taps Host, the other taps Join.', 'Én telefon trykker Vert, de andre trykker Bli med.'), style: TextStyle(color: Palette.inkSoft, fontSize: 12.5)),
-        if (_nearby.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          Row(children: [
-            const _RadarDot(),
-            const SizedBox(width: 8),
-            Text(tr('Games nearby', 'Spill i nærheten'), style: const TextStyle(fontWeight: FontWeight.w800)),
-          ]),
-          const SizedBox(height: 6),
-          for (final g in _nearby)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Material(
-                color: const Color(0xFFE7F1FB),
-                borderRadius: BorderRadius.circular(12),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () => _join(rejoin: g.name),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-                    child: Row(children: [
-                      const Icon(Icons.hexagon, color: Palette.oceanBottom),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(g.name,
-                            overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-                      ),
-                      FilledButton.icon(
-                        style: FilledButton.styleFrom(backgroundColor: Palette.accent, visualDensity: VisualDensity.compact),
-                        onPressed: () => _join(rejoin: g.name),
-                        icon: const Icon(Icons.login, size: 18),
-                        label: Text(tr('Join', 'Bli med'), style: const TextStyle(fontWeight: FontWeight.w800)),
-                      ),
-                    ]),
-                  ),
-                ),
-              ),
-            ),
-        ],
       ]);
 }
 
