@@ -5,10 +5,10 @@ import '../engine/types.dart';
 import '../net/saved_games.dart';
 
 /// Placement help: while placing a house or city, the best spots for that
-/// player are marked with stars (see placementScore). Great for new players; anyone can switch it off.
+/// player are marked with stars (see placementScore). Off unless switched on (good for new players).
 /// Each phone keeps its own choice.
 class PlacementHelp extends ValueNotifier<bool> {
-  PlacementHelp() : super(true);
+  PlacementHelp() : super(false);
   static final instance = PlacementHelp();
 
   Future<void> load() async {

@@ -102,6 +102,9 @@ void main() {
 
     // The starting roll comes first, then "pass the device" to whoever won it.
     expect(find.text('Who goes first?'), findsOneWidget);
+    // With tied rolls the list grows; the button may need scrolling to.
+    await tester.ensureVisible(find.text("Let's go"));
+    await settle(tester);
     await tester.tap(find.text("Let's go"));
     await settle(tester);
     expect(find.textContaining('Pass the device to Player '), findsOneWidget);
