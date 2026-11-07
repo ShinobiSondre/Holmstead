@@ -9,10 +9,14 @@ import 'package:hexlands/ui/themes.dart';
 void main() {
   testWidgets('the Plus page shows what Plus unlocks, and locked themes ask for Plus', (tester) async {
     Plus.instance.ownedForTests = false;
+    tester.view.physicalSize = const Size(420 * 3, 1400 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(const MaterialApp(home: PlusScreen()));
     expect(find.text('Board themes'), findsOneWidget);
     expect(find.text('Map maker'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Winter'), 200);
+    await tester.ensureVisible(find.text('Winter'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Winter'));
     await tester.pumpAndSettle();
     expect(find.textContaining('part of Hexlands Plus'), findsOneWidget);
@@ -39,10 +43,18 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: MapEditor()));
     expect(find.textContaining('at least 7 land tiles'), findsOneWidget);
     final canvas = tester.getRect(find.byKey(const ValueKey('map-canvas')));
-    await tester.dragFrom(canvas.center - const Offset(120, 0), const Offset(240, 0));
-    await tester.pump();
-    await tester.dragFrom(canvas.center - const Offset(120, 40), const Offset(240, 0));
-    await tester.pump();
+    Future<void> stroke(double dy) async {
+      final g = await tester.startGesture(canvas.center + Offset(-120, dy));
+      for (var i = 0; i < 24; i++) {
+        await g.moveBy(const Offset(10, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await g.up();
+      await tester.pump();
+    }
+
+    await stroke(0);
+    await stroke(30);
     expect(find.textContaining('at least 7 land tiles'), findsNothing);
     Plus.instance.ownedForTests = false;
   });
