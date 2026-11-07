@@ -330,7 +330,8 @@ class Board {
         ..sort((e1, e2) => board._edgeAngle(e1, cx, cy).compareTo(board._edgeAngle(e2, cx, cy)));
       board._spreadPorts(rng, coastal, max(3, min(11, (home.length / 2.1).round())));
       // The pirate (Island Hopping) starts at sea, far from home.
-      final sea = board.hexes.where((h) => h.isSea && h.neighbors.length == 6).toList();
+      var sea = board.hexes.where((h) => h.isSea && h.neighbors.length == 6).toList();
+      if (sea.isEmpty) sea = board.hexes.where((h) => h.isSea).toList();
       if (settings.mode == GameMode.seafarers && sea.isNotEmpty) {
         board.pirateStart = sea.reduce((a, b) => _sq(a.x - cx, a.y - cy) >= _sq(b.x - cx, b.y - cy) ? a : b).id;
       }
