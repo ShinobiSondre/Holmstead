@@ -81,7 +81,17 @@ class PlusScreen extends StatelessWidget {
                   style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
             ),
             TextButton(onPressed: plus.busy ? null : plus.restore, child: Text(tr('Already bought it? Restore', 'Allerede kjøpt? Gjenopprett'))),
+            if (Plus.testerCodesAllowed)
+              TextButton(
+                onPressed: () => _enterTesterCode(context),
+                child: Text(tr('I have a tester code', 'Jeg har en testerkode'), style: const TextStyle(color: Palette.inkSoft)),
+              ),
           ],
+          if (plus.tester)
+            TextButton(
+              onPressed: plus.dropTesterUnlock,
+              child: Text(tr('Unlocked with a tester code. Lock again', 'Låst opp med testerkode. Lås igjen'), style: const TextStyle(color: Palette.inkSoft)),
+            ),
           if (plus.error != null)
             Padding(
               padding: const EdgeInsets.only(top: 6),
@@ -103,6 +113,31 @@ class PlusScreen extends StatelessWidget {
         ]),
       ),
     );
+  }
+
+  Future<void> _enterTesterCode(BuildContext context) async {
+    final code = TextEditingController();
+    final entered = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(tr('Tester code', 'Testerkode')),
+        content: TextField(
+          controller: code,
+          autofocus: true,
+          textCapitalization: TextCapitalization.characters,
+          decoration: const InputDecoration(hintText: 'HEX-XXXX-XXXX', border: OutlineInputBorder()),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Cancel', 'Avbryt'))),
+          FilledButton(onPressed: () => Navigator.pop(c, code.text), child: Text(tr('Unlock', 'Lås opp'))),
+        ],
+      ),
+    );
+    if (entered == null || !context.mounted) return;
+    final ok = await Plus.instance.redeemTesterCode(entered);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(ok ? tr('Plus is unlocked for testing.', 'Plus er låst opp for testing.') : tr("That code didn't work.", 'Den koden virket ikke.'))));
   }
 
   Widget _perk(IconData icon, String title, String text) => ListTile(

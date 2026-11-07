@@ -291,7 +291,7 @@ List<GameAction> _builds(Game g, int p, Random rng) {
   // Roads only when there is nowhere left to settle (or the hand is too big
   // to risk a 7), so cards aren't wasted.
   if (g.canBuild(p, PieceKind.road) &&
-      (g.legalSettlementSpots(p).isEmpty || g.players[p].hand.total > Rules.maxHandBeforeDiscard + 1)) {
+      (g.legalSettlementSpots(p).isEmpty || g.players[p].hand.total > Rules.maxHandBeforeDiscard)) {
     final e = _bestRoad(g, p, g.legalRoadSpots(p));
     if (e != null) out.add(PlaceRoad(e));
   }
@@ -398,7 +398,32 @@ List<GameAction> _main(Game g, int p, Random rng, Duration offerAge) {
       out.add(ProposeTrade(ResourceSet.single(spareCard), ResourceSet.single(wantCard)));
     }
   }
+  // Too many cards to sit on: a 7 would take half. Turn the biggest pile
+  // into something useful rather than lose it.
+  if (hand.total > Rules.maxHandBeforeDiscard) out.addAll(_spendDown(g, p));
   out.add(const EndTurn());
+  return out;
+}
+
+/// Bank trades that shrink a hand of more than 7 cards: from the biggest pile
+/// into what the next build lacks, or else whatever we have least of.
+List<GameAction> _spendDown(Game g, int p) {
+  final hand = g.players[p].hand;
+  final goal = _goal(g, p);
+  final need = _missing(hand, goal);
+  final ratios = g.tradeRatios(p);
+  final piles = [for (final r in Resource.basics) if (hand[r] >= ratios[r]!) r]
+    ..sort((a, b) => (hand[b] - goal[b]).compareTo(hand[a] - goal[a]));
+  final out = <GameAction>[];
+  for (final r in piles) {
+    final wanted = [for (final x in Resource.basics) if (x != r && g.bank[x] > 0) x]
+      ..sort((a, b) {
+        final byNeed = need[b].compareTo(need[a]);
+        return byNeed != 0 ? byNeed : hand[a].compareTo(hand[b]);
+      });
+    if (wanted.isEmpty) continue;
+    out.add(BankTrade(ResourceSet.single(r, ratios[r]!), ResourceSet.single(wanted.first)));
+  }
   return out;
 }
 

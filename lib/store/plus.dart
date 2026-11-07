@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+
+import 'package:crypto/crypto.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
@@ -28,7 +31,35 @@ class Plus extends ChangeNotifier {
     notifyListeners();
   }
 
-  bool get owned => _owned;
+  bool get owned => _owned || _tester;
+
+  /// Unlocked with a tester code instead of a purchase (direct builds only,
+  /// never the Play Store one). Can't share maps: that needs a real purchase.
+  bool _tester = false;
+  bool get tester => _tester;
+
+  /// Builds from the Play Store unlock Plus only by buying it.
+  static bool get testerCodesAllowed => const String.fromEnvironment('STORE') != 'play';
+
+  static const _testerHash = 'e6fd7c7bf4dd9eaf9716b248277deb6acfd8e8f0ad91d983141f1415e4b834cb';
+
+  /// Tries a tester code. True if it unlocked Plus on this phone.
+  Future<bool> redeemTesterCode(String code) async {
+    if (!testerCodesAllowed) return false;
+    final hash = sha256.convert(utf8.encode(code.trim().toUpperCase())).toString();
+    if (hash != _testerHash) return false;
+    _tester = true;
+    await _file.update({'tester': true});
+    notifyListeners();
+    return true;
+  }
+
+  /// Turns a tester unlock off again (to see the app as a new player would).
+  Future<void> dropTesterUnlock() async {
+    _tester = false;
+    await _file.update({'tester': false});
+    notifyListeners();
+  }
 
   /// The store's proof of purchase, used when uploading maps.
   String? purchaseToken;
@@ -52,6 +83,7 @@ class Plus extends ChangeNotifier {
     final saved = await _file.load();
     if (saved != null) {
       _owned = saved['owned'] == true;
+      _tester = testerCodesAllowed && saved['tester'] == true;
       purchaseToken = saved['token'] as String?;
       notifyListeners();
     }
@@ -121,7 +153,7 @@ class Plus extends ChangeNotifier {
         case PurchaseStatus.restored:
           _owned = true;
           purchaseToken = p.verificationData.serverVerificationData;
-          await _file.save({'owned': true, 'token': purchaseToken});
+          await _file.update({'owned': true, 'token': purchaseToken});
           busy = false;
         case PurchaseStatus.error:
           error = p.error?.message ?? 'The purchase did not go through.';

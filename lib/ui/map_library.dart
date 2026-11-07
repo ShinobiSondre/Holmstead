@@ -67,6 +67,7 @@ class MapLibrary {
   static Future<void> upload(CustomMap m) async {
     if (api.isEmpty) throw 'Sharing maps is not switched on in this version yet.';
     final token = Plus.instance.purchaseToken;
+    if (token == null && Plus.instance.tester) throw 'Sharing maps needs a real Plus purchase (tester codes can\'t share).';
     if (token == null) throw 'Restore your Plus purchase first (on the Plus page).';
     await _postJson('/upload', {
       'map': m.toJson(),
