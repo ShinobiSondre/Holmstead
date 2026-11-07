@@ -73,20 +73,31 @@ jobs:
           restore-keys: flutter-build-${{ runner.os }}-
 
       # Android only installs an update over the old app when both are signed
-      # with the same key. This puts the Mac's key in place, so the cloud
-      # builds update the app the Mac built instead of clashing with it.
-      - name: Use the same signing key as the Mac
+      # with the same key. The upload key (once its secrets are set) signs
+      # everything; until then the Mac's debug key keeps updates working.
+      - name: Put the signing key in place
         env:
+          UPLOAD_KEYSTORE: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+          UPLOAD_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
           KEYSTORE: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
-          if [ -z "$KEYSTORE" ]; then
-            echo "::error::The DEBUG_KEYSTORE_BASE64 secret is missing. Without it every build gets a new key and won't install over the last one."
+          if [ -n "$UPLOAD_KEYSTORE" ]; then
+            echo "$UPLOAD_KEYSTORE" | base64 --decode > "$RUNNER_TEMP/upload.jks"
+            echo "HEXLANDS_UPLOAD_KEYSTORE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+            echo "HEXLANDS_UPLOAD_PASSWORD=$UPLOAD_PASSWORD" >> "$GITHUB_ENV"
+            echo "::add-mask::$UPLOAD_PASSWORD"
+            keytool -list -v -keystore "$RUNNER_TEMP/upload.jks" -storepass "$UPLOAD_PASSWORD" -alias upload \
+              | grep 'SHA256:' | head -1 | awk '{print $2}' > "$RUNNER_TEMP/key.sha256"
+            echo "HAS_UPLOAD_KEY=true" >> "$GITHUB_ENV"
+          elif [ -n "$KEYSTORE" ]; then
+            echo "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/hexlands.keystore"
+            echo "HEXLANDS_KEYSTORE=$RUNNER_TEMP/hexlands.keystore" >> "$GITHUB_ENV"
+            keytool -list -v -keystore "$RUNNER_TEMP/hexlands.keystore" -storepass android -alias androiddebugkey \
+              | grep 'SHA256:' | head -1 | awk '{print $2}' > "$RUNNER_TEMP/key.sha256"
+          else
+            echo "::error::No signing key secrets are set."
             exit 1
           fi
-          echo "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/hexlands.keystore"
-          echo "HEXLANDS_KEYSTORE=$RUNNER_TEMP/hexlands.keystore" >> "$GITHUB_ENV"
-          keytool -list -v -keystore "$RUNNER_TEMP/hexlands.keystore" -storepass android -alias androiddebugkey \
-            | grep 'SHA256:' | head -1 | awk '{print $2}' > "$RUNNER_TEMP/key.sha256"
           echo "Signing with key $(cat $RUNNER_TEMP/key.sha256)"
 
       - name: Check the Android Bluetooth code is in the repo
@@ -140,14 +151,30 @@ jobs:
       # makes the download a third of the size.
       - run: flutter build apk --release --build-number=${{ github.run_number }} --target-platform android-arm64
 
-      - name: Check the APK is signed with the Mac's key
+      # The Play Store bundle: Play's own updates, no self-updater. Only made
+      # once the upload key is set, since Play won't take a debug-signed one.
+      - name: Build the Play Store bundle
+        if: env.HAS_UPLOAD_KEY == 'true'
+        run: |
+          HEXLANDS_STORE=play flutter build appbundle --release --build-number=${{ github.run_number }} --dart-define=STORE=play
+          cp build/app/outputs/bundle/release/app-release.aab hexlands-play-${{ github.run_number }}.aab
+
+      - name: Keep the Play Store bundle
+        if: env.HAS_UPLOAD_KEY == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: hexlands-play-${{ github.run_number }}
+          path: hexlands-play-${{ github.run_number }}.aab
+          retention-days: 30
+
+      - name: Check the APK is signed with the right key
         run: |
           signer=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)apksigner
           got=$("$signer" verify --print-certs build/app/outputs/flutter-apk/app-release.apk \
             | grep 'SHA-256 digest' | head -1 | awk '{print $NF}' | tr 'a-f' 'A-F')
           want=$(tr -d ':' < "$RUNNER_TEMP/key.sha256")
           echo "APK key: $got"
-          echo "Mac key: $want"
+          echo "Expected: $want"
           [ "$got" = "$want" ] || { echo "::error::The APK was signed with the wrong key."; exit 1; }
 
       - name: Name the APK after the build

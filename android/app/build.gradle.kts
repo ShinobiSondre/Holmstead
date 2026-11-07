@@ -4,9 +4,17 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// Cloud builds sign with the Mac's debug key (passed in by the workflow), so
-// every build can update the last one. On the Mac the usual debug key is used.
+// Signing. The release (upload) key, when the workflow provides it, signs both
+// the Play Store bundle and the APK for direct installs. Until then the
+// Mac's debug key (also from the workflow) is used, and on the Mac the usual
+// debug key.
+val uploadKeystore = System.getenv("HEXLANDS_UPLOAD_KEYSTORE")?.let { file(it) }?.takeIf { it.exists() }
+val uploadPassword = System.getenv("HEXLANDS_UPLOAD_PASSWORD") ?: ""
 val sharedKeystore = System.getenv("HEXLANDS_KEYSTORE")?.let { file(it) }?.takeIf { it.exists() }
+
+// The Play Store build leaves out the self-updater's install permission:
+// Play updates the app itself.
+val playStore = System.getenv("HEXLANDS_STORE") == "play"
 
 android {
     namespace = "com.hexlands.hexlands"
@@ -19,8 +27,8 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.hexlands.hexlands"
+        // The Play Store ID. Permanent once the app is published.
+        applicationId = "no.sondre.hexlands"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         // The Bluetooth plugin needs Android 7 (API 24) or newer.
@@ -35,6 +43,14 @@ android {
     }
 
     signingConfigs {
+        if (uploadKeystore != null) {
+            create("upload") {
+                storeFile = uploadKeystore
+                storePassword = uploadPassword
+                keyAlias = "upload"
+                keyPassword = uploadPassword
+            }
+        }
         if (sharedKeystore != null) {
             create("shared") {
                 storeFile = sharedKeystore
@@ -47,8 +63,18 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName(if (sharedKeystore != null) "shared" else "debug")
+            signingConfig = signingConfigs.getByName(
+                when {
+                    uploadKeystore != null -> "upload"
+                    sharedKeystore != null -> "shared"
+                    else -> "debug"
+                },
+            )
         }
+    }
+
+    if (playStore) {
+        sourceSets.getByName("release").manifest.srcFile("src/playstore/AndroidManifest.xml")
     }
 }
 

@@ -57,7 +57,11 @@ class Updater extends ChangeNotifier with WidgetsBindingObserver {
   int _skipped = 0;
   DateTime? _lastCheck;
 
-  static bool get supported => !kIsWeb && Platform.isAndroid;
+  /// Which store this build is for: 'play' builds are updated by Google
+  /// Play, so they never update themselves.
+  static const store = String.fromEnvironment('STORE');
+
+  static bool get supported => !kIsWeb && Platform.isAndroid && store != 'play';
 
   void _set(UpdateStage s) {
     stage = s;
