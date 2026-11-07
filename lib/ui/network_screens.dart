@@ -1,8 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../net/profile_file.dart';
 import '../net/saved_games.dart';
 import '../net/session.dart';
+import '../net/online_transport.dart';
 import '../net/transport.dart';
 import 'game_screen.dart';
 import '../engine/settings.dart';
@@ -162,9 +165,13 @@ class _HostLobbyScreenState extends State<HostLobbyScreen> {
   Widget build(BuildContext context) {
     final seats = _session.seats;
     final ready = seats.length >= 2 && _session.error == null;
+    final online = _session.link is OnlineHostLink ? _session.link as OnlineHostLink : null;
     return _LobbyScaffold(
-      title: tr('Host a game', 'Vær vert for et spill'),
+      title: online != null ? tr('Host an online game', 'Vær vert for et spill på nett') : tr('Host a game', 'Vær vert for et spill'),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (online != null)
+          _OnlineCode(online.code, error: _session.error, onRetry: _retry)
+        else
         Row(children: [
           const Icon(Icons.bluetooth_audio, color: Palette.oceanBottom, size: 30),
           const SizedBox(width: 10),
@@ -175,9 +182,13 @@ class _HostLobbyScreenState extends State<HostLobbyScreen> {
             ),
           ),
         ]),
-        if (_session.error != null) _problem(_session.error!, onRetry: _retry),
+        if (_session.error != null && online == null) _problem(_session.error!, onRetry: _retry),
         const SizedBox(height: 6),
-        Text(tr('On the other phone, open Holmstead and tap Join.', 'Åpne Holmstead på den andre telefonen og trykk Bli med.'), style: TextStyle(color: Palette.inkSoft)),
+        Text(
+            online != null
+                ? tr('The others open Holmstead, tap Join with code and type this code. They can be anywhere.', 'De andre åpner Holmstead, trykker Bli med med kode og skriver inn denne koden. De kan være hvor som helst.')
+                : tr('On the other phone, open Holmstead and tap Join.', 'Åpne Holmstead på den andre telefonen og trykk Bli med.'),
+            style: TextStyle(color: Palette.inkSoft)),
         const Divider(height: 26),
         Text(tr('Players (${seats.length}/$maxPlayers)', 'Spillere (${seats.length}/$maxPlayers)'), style: const TextStyle(fontWeight: FontWeight.w800)),
         const SizedBox(height: 4),
@@ -246,10 +257,56 @@ class _HostLobbyScreenState extends State<HostLobbyScreen> {
           ),
         ),
         const SizedBox(height: 12),
-        Text(_bluetoothHint, style: TextStyle(color: Palette.inkSoft, fontSize: 12.5)),
+        Text(online != null ? _onlineHint : _bluetoothHint, style: TextStyle(color: Palette.inkSoft, fontSize: 12.5)),
       ]),
     );
   }
+}
+
+String get _onlineHint => tr('Keep Holmstead open on your phone while you play: your phone runs the game for everyone.', 'Hold Holmstead åpen på telefonen mens dere spiller: telefonen din kjører spillet for alle.');
+
+/// The online room code, big, with a copy button.
+class _OnlineCode extends StatelessWidget {
+  final ValueListenable<String?> code;
+  final String? error;
+  final VoidCallback onRetry;
+  const _OnlineCode(this.code, {this.error, required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<String?>(
+        valueListenable: code,
+        builder: (context, c, _) {
+          if (error != null && c == null) {
+            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(tr("Couldn't open the online game", 'Klarte ikke å åpne spillet på nett'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+              const SizedBox(height: 6),
+              Text(error!, style: const TextStyle(color: Palette.tokenRed)),
+              TextButton(onPressed: onRetry, child: Text(tr('Try again', 'Prøv igjen'))),
+            ]);
+          }
+          return Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: Palette.accent, width: 2)),
+            child: Column(children: [
+              Text(tr('Game code', 'Spillkode'), style: const TextStyle(fontWeight: FontWeight.w800, color: Palette.inkSoft)),
+              const SizedBox(height: 4),
+              c == null
+                  ? const Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator())
+                  : Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      SelectableText(c, style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w900, letterSpacing: 8)),
+                      IconButton(
+                        tooltip: tr('Copy', 'Kopier'),
+                        onPressed: () {
+                          Clipboard.setData(ClipboardData(text: c));
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Code copied. Send it to your friends!', 'Koden er kopiert. Send den til vennene dine!'))));
+                        },
+                        icon: const Icon(Icons.copy),
+                      ),
+                    ]),
+            ]),
+          );
+        },
+      );
 }
 
 // --- Join ---------------------------------------------------------------------
@@ -263,7 +320,13 @@ class JoinScreen extends StatefulWidget {
 
   /// This player's picture, if they picked one.
   final String? photo;
-  const JoinScreen({super.key, required this.name, required this.createLink, this.autoJoin, this.photo});
+  /// Online: the room code being joined (shown while looking it up).
+  final String? onlineCode;
+
+  /// [autoJoin] value that joins the first game found (online codes).
+  static const joinFirst = '\u0000first';
+
+  const JoinScreen({super.key, required this.name, required this.createLink, this.autoJoin, this.photo, this.onlineCode});
 
   @override
   State<JoinScreen> createState() => _JoinScreenState();
@@ -313,7 +376,7 @@ class _JoinScreenState extends State<JoinScreen> {
     if (!mounted) return;
     final want = widget.autoJoin;
     if (want != null && !_autoJoined && _session.stage == ClientStage.scanning) {
-      final game = _session.found.where((g) => g.name == want).firstOrNull;
+      final game = want == JoinScreen.joinFirst ? _session.found.firstOrNull : _session.found.where((g) => g.name == want).firstOrNull;
       if (game != null) {
         _autoJoined = true;
         _session.join(game);
@@ -375,7 +438,14 @@ class _JoinScreenState extends State<JoinScreen> {
         ]),
       );
 
-  Widget _scanning(ClientSession s) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+  Widget _scanning(ClientSession s) => widget.onlineCode != null
+      ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          _busy(tr('Looking for game ${widget.onlineCode}...', 'Ser etter spill ${widget.onlineCode}...')),
+          Text(tr('Check the code with the host. The game shows up as soon as the host is online.', 'Sjekk koden med verten. Spillet dukker opp så snart verten er på nett.'),
+              textAlign: TextAlign.center, style: TextStyle(color: Palette.inkSoft)),
+          if (s.message != null) _problem(s.message!, onRetry: s.scan),
+        ])
+      : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
           SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5)),
           SizedBox(width: 12),

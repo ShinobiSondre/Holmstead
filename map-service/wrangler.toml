@@ -1,4 +1,4 @@
-name = "holmstead-maps"
+name = "holmstead"
 main = "worker.js"
 compatibility_date = "2026-10-01"
 
@@ -10,3 +10,12 @@ PRODUCT_ID = "holmstead_plus"
 # Secrets (set with `npx wrangler secret put NAME`):
 #   GITHUB_TOKEN
 #   GOOGLE_SERVICE_ACCOUNT
+
+# Online play: one Durable Object per room (free plan: SQLite-backed).
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]

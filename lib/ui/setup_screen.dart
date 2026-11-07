@@ -11,6 +11,7 @@ import '../engine/game.dart';
 import '../engine/settings.dart';
 import '../engine/types.dart';
 import '../net/ble_transport.dart';
+import '../net/online_transport.dart';
 import '../net/profile_file.dart';
 import '../net/protocol.dart';
 import '../net/saved_games.dart';
@@ -392,6 +393,78 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
             photo: _myPhoto,
           ),
         ))
+        .then((_) => _reloadAfterGame());
+  }
+
+  bool _onlineReady() {
+    if (Online.available) return true;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(tr('Online play is not switched on in this version yet.', 'Spill på nett er ikke slått på i denne versjonen ennå.'))));
+    return false;
+  }
+
+  Future<void> _hostOnline() async {
+    if (!_onlineReady()) return;
+    SavedGames.remember({'me': _myName.text});
+    await _stopNearby();
+    if (!mounted) return;
+    Navigator.of(context)
+        .push(MaterialPageRoute(
+          builder: (_) => HostLobbyScreen(
+            name: _nameForNearby,
+            tracker: false,
+            createLink: OnlineHostLink.new,
+            settings: _hostSettings ?? _settings,
+            photo: _myPhoto,
+          ),
+        ))
+        .then((_) => _reloadAfterGame());
+  }
+
+  Future<void> _joinOnline() async {
+    if (!_onlineReady()) return;
+    final field = TextEditingController();
+    final code = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(tr('Join an online game', 'Bli med i et spill på nett')),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(tr('Type the code shown on the host\'s phone.', 'Skriv koden som vises på vertens telefon.')),
+          const SizedBox(height: 12),
+          TextField(
+            controller: field,
+            autofocus: true,
+            textCapitalization: TextCapitalization.characters,
+            textAlign: TextAlign.center,
+            maxLength: 5,
+            style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900, letterSpacing: 6),
+            decoration: const InputDecoration(hintText: 'ABCDE', counterText: '', border: OutlineInputBorder()),
+            onSubmitted: (v) => Navigator.pop(c, v),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Cancel', 'Avbryt'))),
+          FilledButton(onPressed: () => Navigator.pop(c, field.text), child: Text(tr('Join', 'Bli med'))),
+        ],
+      ),
+    );
+    final clean = code == null ? null : Online.cleanCode(code);
+    if (code == null || !mounted) return;
+    if (clean == null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('A code is 5 letters or digits.', 'En kode er 5 bokstaver eller tall.'))));
+      return;
+    }
+    SavedGames.remember({'me': _myName.text});
+    await _stopNearby();
+    if (!mounted) return;
+    Navigator.of(context)
+        .push(MaterialPageRoute(
+            builder: (_) => JoinScreen(
+                name: _nameForNearby,
+                createLink: () => OnlineClientLink(clean),
+                autoJoin: JoinScreen.joinFirst,
+                photo: _myPhoto,
+                onlineCode: clean)))
         .then((_) => _reloadAfterGame());
   }
 
@@ -889,7 +962,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
           Text(tr('Play on two phones', 'Spill på flere telefoner'), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
         ]),
         const SizedBox(height: 4),
-        Text(tr('Over Bluetooth, no internet needed. Works between iPhone and Android.', 'Over Bluetooth, uten internett. Virker mellom iPhone og Android.'),
+        Text(tr('Over Bluetooth with no internet, or online from anywhere with a code. Works between iPhone and Android.', 'Over Bluetooth uten internett, eller på nett fra hvor som helst med en kode. Virker mellom iPhone og Android.'),
             style: TextStyle(color: Palette.inkSoft)),
         const SizedBox(height: 10),
         Row(children: [
@@ -956,6 +1029,27 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
               onPressed: _join,
               icon: const Icon(Icons.bluetooth_searching),
               label: Text(tr('Join', 'Bli med'), style: TextStyle(fontWeight: FontWeight.w800)),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 8),
+        // Online: the same game through the Holmstead server, with a code.
+        Row(children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+              onPressed: _hostOnline,
+              icon: const Icon(Icons.public),
+              label: Text(tr('Host online', 'Vert på nett'), style: const TextStyle(fontWeight: FontWeight.w800)),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+              onPressed: _joinOnline,
+              icon: const Icon(Icons.vpn_key),
+              label: Text(tr('Join with code', 'Bli med med kode'), style: const TextStyle(fontWeight: FontWeight.w800)),
             ),
           ),
         ]),

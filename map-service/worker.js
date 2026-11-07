@@ -1,4 +1,5 @@
-// Holmstead map library service (Cloudflare Worker).
+// Holmstead service (Cloudflare Worker): the map library, and online play
+// (see rooms.js).
 //
 // POST /upload  {map, token, platform}  Checks the Holmstead Plus purchase with
 //               Google Play, checks the map, and saves it to the public maps
@@ -18,11 +19,17 @@
 const MAX_TILES = 120;
 const MAX_MAPS_PER_BUYER = 25;
 
+import { roomsFetch, Room } from './rooms.js';
+
+export { Room };
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     try {
-      if (request.method === 'GET' && url.pathname === '/') return json({ ok: true, service: 'holmstead-maps' });
+      if (request.method === 'GET' && url.pathname === '/') return json({ ok: true, service: 'holmstead' });
+      const online = await roomsFetch(request, env);
+      if (online) return online;
       if (request.method !== 'POST') return json({ error: 'Not found' }, 404);
       const body = await request.json().catch(() => null);
       if (!body || typeof body !== 'object') return json({ error: 'Bad request' }, 400);

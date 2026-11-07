@@ -58,7 +58,18 @@ Texts are ready in [STORE_LISTING.md](STORE_LISTING.md). You'll also need:
 
 Then promote internal testing → **Closed testing**. New personal accounts must run a closed test with **at least 12 testers for 14 days** before they can publish to Production. Ask friends; after 14 days, apply for production access.
 
-## 6. The map library (shared maps)
+## 6. The Holmstead server (online play + map library)
+
+One free Cloudflare Worker does both. **Online play only needs 6c steps 1–3** (no GitHub token or Google account): do that first to play over the internet. Steps 6a, 6b and the two secrets are for the map library.
+
+### Online play in short
+```bash
+cd Holmstead/map-service     # in the code repo on the Mac
+npx wrangler login           # free Cloudflare account
+npx wrangler deploy          # prints https://holmstead.<you>.workers.dev
+```
+Then GitHub → Holmstead repo → Settings → Secrets and variables → Actions → **Variables** → `MAP_API` = that address. The next build has **Host online / Join with code** working. (The free plan covers about 100,000 requests a day; a game uses a few hundred.)
+
 
 ### 6a. The public maps repo
 1. Create a **public** repo `ShinobiSondre/holmstead-maps` on GitHub.
