@@ -178,16 +178,16 @@ class _SeaPainter extends CustomPainter {
   bool shouldRepaint(_SeaPainter old) => false;
 }
 
-/// The Hexlands logo: seven hex tiles drop in one after another to form an
+/// The Holmstead logo: seven hex tiles drop in one after another to form an
 /// island, which then floats gently, with a shine sweeping over the name.
-class HexlandsLogo extends StatefulWidget {
-  const HexlandsLogo({super.key});
+class HolmsteadLogo extends StatefulWidget {
+  const HolmsteadLogo({super.key});
 
   @override
-  State<HexlandsLogo> createState() => _HexlandsLogoState();
+  State<HolmsteadLogo> createState() => _HolmsteadLogoState();
 }
 
-class _HexlandsLogoState extends State<HexlandsLogo> with SingleTickerProviderStateMixin<HexlandsLogo>, _Clock<HexlandsLogo> {
+class _HolmsteadLogoState extends State<HolmsteadLogo> with SingleTickerProviderStateMixin<HolmsteadLogo>, _Clock<HolmsteadLogo> {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<double>(
         valueListenable: seconds,
@@ -208,7 +208,7 @@ class _HexlandsLogoState extends State<HexlandsLogo> with SingleTickerProviderSt
                 colors: showing ? [clear, clear, Palette.gold.withValues(alpha: 0.95), clear, clear] : [clear, clear],
                 stops: showing ? [0, at(shine - 0.18), at(shine), at(shine + 0.18), 1] : [0, 1],
               ).createShader(rect),
-              child: const Text('Hexlands',
+              child: const Text('Holmstead',
                   style: TextStyle(
                     fontSize: 38,
                     fontWeight: FontWeight.w900,

@@ -177,7 +177,7 @@ class _HostLobbyScreenState extends State<HostLobbyScreen> {
         ]),
         if (_session.error != null) _problem(_session.error!, onRetry: _retry),
         const SizedBox(height: 6),
-        Text(tr('On the other phone, open Hexlands and tap Join.', 'Åpne Hexlands på den andre telefonen og trykk Bli med.'), style: TextStyle(color: Palette.inkSoft)),
+        Text(tr('On the other phone, open Holmstead and tap Join.', 'Åpne Holmstead på den andre telefonen og trykk Bli med.'), style: TextStyle(color: Palette.inkSoft)),
         const Divider(height: 26),
         Text(tr('Players (${seats.length}/$maxPlayers)', 'Spillere (${seats.length}/$maxPlayers)'), style: const TextStyle(fontWeight: FontWeight.w800)),
         const SizedBox(height: 4),

@@ -251,7 +251,7 @@ class HostSession extends ChangeNotifier {
     switch (m) {
       case Hello(:final name, :final token, :final version, :final photo):
         if (version != protocolVersion) {
-          _send(peer, const Refused('The other phone has a different version of Hexlands. Install the same version on both.'));
+          _send(peer, const Refused('The other phone has a different version of Holmstead. Install the same version on both.'));
           return;
         }
         var known = seats.indexWhere((s) => s.token == token);

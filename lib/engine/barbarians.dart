@@ -1,6 +1,6 @@
 part of 'game.dart';
 
-/// Coastal Raids (Traders & Barbarians), Hexlands version: barbarians
+/// Coastal Raids (Traders & Barbarians), Holmstead version: barbarians
 /// land on the coast and stop it producing; knights on your roads drive them
 /// off and take them prisoner. Every 2 prisoners score a point. Normal
 /// development cards are used.

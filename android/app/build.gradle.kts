@@ -28,7 +28,7 @@ android {
 
     defaultConfig {
         // The Play Store ID. Permanent once the app is published.
-        applicationId = "no.sondre.hexlands"
+        applicationId = "no.sondre.holmstead"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         // The Bluetooth plugin needs Android 7 (API 24) or newer.

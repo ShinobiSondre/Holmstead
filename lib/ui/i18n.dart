@@ -219,8 +219,8 @@ const _ruleMessages = <String, String>{
   // From the host
   'That game has already started.': 'Det spillet har allerede startet.',
   'That game is full.': 'Det spillet er fullt.',
-  'The other phone has a different version of Hexlands. Install the same version on both.':
-      'Den andre telefonen har en annen versjon av Hexlands. Installer samme versjon på begge.',
+  'The other phone has a different version of Holmstead. Install the same version on both.':
+      'Den andre telefonen har en annen versjon av Holmstead. Installer samme versjon på begge.',
   "That move can't be taken back.": 'Det trekket kan ikke angres.',
   'Not connected to the host.': 'Ikke koblet til verten.',
   'Wait for your turn.': 'Vent på din tur.',

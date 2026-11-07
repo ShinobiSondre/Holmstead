@@ -2,7 +2,7 @@
 
 ## English
 
-**App name** (30 chars max): Hexlands: Islands & Trade
+**App name** (30 chars max): Holmstead: Island Trade
 
 **Short description** (80 chars max):
 Settle islands, trade and build with friends: one phone or over Bluetooth.
@@ -27,7 +27,7 @@ Made for the table:
 • Friendly animations, island music and a day-and-night sea
 • English and Norwegian
 
-Hexlands Plus (one-time purchase, no subscription, no ads):
+Holmstead Plus (one-time purchase, no subscription, no ads):
 • Board themes: Autumn, Winter, Volcano, Candy and Tropics
 • 18 more player colors
 • The map maker: draw your own islands and play them with anyone
@@ -60,7 +60,7 @@ Laget for bordet:
 • Vennlige animasjoner, øymusikk og hav med dag og natt
 • Norsk og engelsk
 
-Hexlands Plus (engangskjøp, ingen abonnement, ingen reklame):
+Holmstead Plus (engangskjøp, ingen abonnement, ingen reklame):
 • Brettemaer: Høst, Vinter, Vulkan, Godteri og Tropene
 • 18 flere spillerfarger
 • Kartlageren: tegn dine egne øyer og spill dem med hvem som helst

@@ -19,7 +19,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Winter'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('part of Hexlands Plus'), findsOneWidget);
+    expect(find.textContaining('part of Holmstead Plus'), findsOneWidget);
     await tester.tap(find.text('Not now'));
     await tester.pumpAndSettle();
     expect(Themes.instance.value, 'classic');

@@ -16,7 +16,7 @@ import 'palette.dart';
 /// adding them (the app can't hold a key that writes to GitHub).
 class MapLibrary {
   /// The public repo with the maps.
-  static const repo = 'ShinobiSondre/hexlands-maps';
+  static const repo = 'ShinobiSondre/holmstead-maps';
 
   /// The upload service (a Cloudflare Worker). Set when the app is built.
   static const api = String.fromEnvironment('MAP_API');

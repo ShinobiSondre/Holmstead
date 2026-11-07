@@ -2,12 +2,12 @@
   // A ready-made Flutter setup for GitHub Codespaces (and other cloud IDEs
   // that read devcontainer files). Flutter, the Android SDK and the Dart
   // extensions are all included, so nothing has to be installed by hand.
-  "name": "Hexlands (Flutter)",
+  "name": "Holmstead (Flutter)",
   "image": "ghcr.io/cirruslabs/flutter:stable",
   "hostRequirements": { "cpus": 4, "memory": "8gb" },
   "forwardPorts": [8080],
   "portsAttributes": {
-    "8080": { "label": "Hexlands preview", "onAutoForward": "openPreview" }
+    "8080": { "label": "Holmstead preview", "onAutoForward": "openPreview" }
   },
   "postCreateCommand": "flutter config --enable-web && flutter pub get",
   "customizations": {

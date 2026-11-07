@@ -25,20 +25,20 @@ Future<void> main() async {
   try {
     await Language.instance.load(WidgetsBinding.instance.platformDispatcher.locale.languageCode);
   } catch (_) {}
-  runApp(const HexlandsApp());
-  // Hexlands Plus: what was bought, and the store's price.
+  runApp(const HolmsteadApp());
+  // Holmstead Plus: what was bought, and the store's price.
   Plus.instance.start();
   // Android only: look for a newer build and install it.
   Updater.instance.start();
 }
 
-class HexlandsApp extends StatelessWidget {
-  const HexlandsApp({super.key});
+class HolmsteadApp extends StatelessWidget {
+  const HolmsteadApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Hexlands',
+      title: 'Holmstead',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(useMaterial3: true, colorSchemeSeed: Palette.oceanBottom),
       home: const SetupScreen(),

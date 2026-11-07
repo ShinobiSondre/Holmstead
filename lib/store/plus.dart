@@ -9,7 +9,7 @@ import 'package:in_app_purchase/in_app_purchase.dart';
 
 import '../net/json_file.dart';
 
-/// Hexlands Plus: one purchase that unlocks themes, your own colors, the
+/// Holmstead Plus: one purchase that unlocks themes, your own colors, the
 /// map maker and the shared map library. Sold through Google Play (and the
 /// App Store), remembered on the phone, and restored from the store.
 class Plus extends ChangeNotifier {
@@ -18,7 +18,7 @@ class Plus extends ChangeNotifier {
 
   /// The product's ID. Create a one-time product with exactly this ID in Play
   /// Console (and App Store Connect).
-  static const productId = 'hexlands_plus';
+  static const productId = 'holmstead_plus';
 
   static const _file = JsonFile('hexlands_plus.json');
 

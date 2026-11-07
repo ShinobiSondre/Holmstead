@@ -1,6 +1,6 @@
 part of 'game.dart';
 
-/// Into the Fog, Hexlands version: beyond the home island the sea
+/// Into the Fog, Holmstead version: beyond the home island the sea
 /// lies in fog. Ships and roads reveal the tiles they touch, and whoever
 /// discovers land takes one of its resources. Pirate lairs hide in the fog:
 /// a ship beside one can attack it with a crew (1 wool, 1 ore), once a turn,

@@ -32,7 +32,7 @@ Future<void> _requestPermission() async {
   final granted = await _permissions.invokeMethod<bool>('requestBluetooth') ?? false;
   if (!granted) {
     throw const LinkException(
-        'Hexlands needs the "Nearby devices" permission. Allow it in Settings > Apps > Hexlands > Permissions.');
+        'Holmstead needs the "Nearby devices" permission. Allow it in Settings > Apps > Holmstead > Permissions.');
   }
 }
 
@@ -54,10 +54,10 @@ Future<void> _waitUntilOn(BluetoothLowEnergyManager m) async {
       throw const LinkException('Bluetooth is off. Turn it on and try again.');
     case BluetoothLowEnergyState.unauthorized:
       throw LinkException(_isIOS
-          ? 'Hexlands is not allowed to use Bluetooth. Turn it on in Settings > Hexlands > Bluetooth.'
+          ? 'Holmstead is not allowed to use Bluetooth. Turn it on in Settings > Holmstead > Bluetooth.'
           : defaultTargetPlatform == TargetPlatform.macOS
-          ? 'Hexlands is not allowed to use Bluetooth. Turn it on in System Settings > Privacy & Security > Bluetooth.'
-          : 'Hexlands needs the "Nearby devices" permission. Allow it in Settings > Apps > Hexlands > Permissions.');
+          ? 'Holmstead is not allowed to use Bluetooth. Turn it on in System Settings > Privacy & Security > Bluetooth.'
+          : 'Holmstead needs the "Nearby devices" permission. Allow it in Settings > Apps > Holmstead > Permissions.');
     case BluetoothLowEnergyState.unsupported:
       throw const LinkException("This phone doesn't support Bluetooth Low Energy.");
     case BluetoothLowEnergyState.unknown:
@@ -285,7 +285,7 @@ class BleClientLink implements ClientLink {
       final name = e.advertisement.name;
       final known = _seen[id];
       // Keep a name we saw earlier; scan responses don't always carry it.
-      final shown = (name != null && name.isNotEmpty) ? name : (known?.name ?? 'Hexlands game');
+      final shown = (name != null && name.isNotEmpty) ? name : (known?.name ?? 'Holmstead game');
       if (known != null && known.name == shown) return;
       _seen[id] = FoundGame(id, shown, e.peripheral);
       _found.add(_seen.values.toList());

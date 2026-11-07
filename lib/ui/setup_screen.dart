@@ -614,7 +614,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
                     ),
                     const AudioToggles(),
                   ])),
-                  const HexlandsLogo(),
+                  const HolmsteadLogo(),
                   Text(tr('Settle, trade and build. Offline.', 'Bosett, bytt og bygg. Uten internett.'), style: TextStyle(color: Colors.white70)),
                   const SizedBox(height: 20),
                   // Games being hosted nearby come first: one tap to join.

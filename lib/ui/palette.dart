@@ -20,7 +20,7 @@ class Palette {
   static const accent = Color(0xFF2E7D32);
 
   /// Player colors: the first [freeColors] for everyone, the rest with
-  /// Hexlands Plus. Games send colors as positions in this list.
+  /// Holmstead Plus. Games send colors as positions in this list.
   static const playerChoices = <Color>[
     Color(0xFFE0443E), // red
     Color(0xFF2F6FDE), // blue
@@ -28,7 +28,7 @@ class Palette {
     Color(0xFFF4F4F4), // white
     Color(0xFF3BA55C), // green
     Color(0xFF8E4EC6), // purple
-    // Hexlands Plus.
+    // Holmstead Plus.
     Color(0xFFEC5FA5), // pink
     Color(0xFF16B6B0), // teal
     Color(0xFFF2C230), // gold

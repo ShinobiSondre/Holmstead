@@ -123,7 +123,7 @@ class Updater extends ChangeNotifier with WidgetsBindingObserver {
           .timeout(const Duration(seconds: 5));
       req.headers
         ..set(HttpHeaders.acceptHeader, 'application/vnd.github+json')
-        ..set(HttpHeaders.userAgentHeader, 'Hexlands');
+        ..set(HttpHeaders.userAgentHeader, 'Holmstead');
       final res = await req.close().timeout(const Duration(seconds: 6));
       if (res.statusCode != 200) return null;
       final body = await res.transform(utf8.decoder).join().timeout(const Duration(seconds: 6));
@@ -166,7 +166,7 @@ class Updater extends ChangeNotifier with WidgetsBindingObserver {
     final sink = part.openWrite();
     try {
       final req = await client.getUrl(Uri.parse(url));
-      req.headers.set(HttpHeaders.userAgentHeader, 'Hexlands');
+      req.headers.set(HttpHeaders.userAgentHeader, 'Holmstead');
       final res = await req.close().timeout(const Duration(seconds: 15));
       if (res.statusCode != 200) throw HttpException('HTTP ${res.statusCode}');
       final total = res.contentLength > 0 ? res.contentLength : size;
@@ -223,7 +223,7 @@ class Updater extends ChangeNotifier with WidgetsBindingObserver {
     _set(UpdateStage.failed);
   }
 
-  /// Opens Android's "install unknown apps" switch for Hexlands.
+  /// Opens Android's "install unknown apps" switch for Holmstead.
   Future<void> allowInstalls() => _channel.invokeMethod('openInstallSettings');
 
   /// Tries the installer again (after the switch, or after "Cancel" in it).
@@ -289,14 +289,14 @@ class _UpdateCard extends StatelessWidget {
     final (IconData icon, String title, String body) = switch (u.stage) {
       UpdateStage.downloading => (
           Icons.downloading,
-          tr('A new Hexlands is here!', 'En ny Hexlands er her!'),
+          tr('A new Holmstead is here!', 'En ny Holmstead er her!'),
           tr('Downloading build ${u.newBuild}…', 'Laster ned versjon ${u.newBuild}…'),
         ),
       UpdateStage.needsPermission => (
           Icons.lock_open,
           tr('One quick switch', 'Én liten bryter'),
-          tr('Android needs to let Hexlands update itself. Tap Allow, turn the switch on, then come back.',
-              'Android må la Hexlands oppdatere seg selv. Trykk Tillat, slå på bryteren og kom tilbake.'),
+          tr('Android needs to let Holmstead update itself. Tap Allow, turn the switch on, then come back.',
+              'Android må la Holmstead oppdatere seg selv. Trykk Tillat, slå på bryteren og kom tilbake.'),
         ),
       UpdateStage.installing => (
           Icons.system_update,

@@ -14,7 +14,7 @@ class BoardTheme {
   final Color waterTint;
   final double tint;
 
-  /// Free for everyone, or part of Hexlands Plus.
+  /// Free for everyone, or part of Holmstead Plus.
   final bool free;
   const BoardTheme({
     required this.id,

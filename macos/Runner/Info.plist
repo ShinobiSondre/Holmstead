@@ -29,6 +29,6 @@
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Hexlands uses Bluetooth to play with phones next to you, even in airplane mode.</string>
+	<string>Holmstead uses Bluetooth to play with phones next to you, even in airplane mode.</string>
 </dict>
 </plist>

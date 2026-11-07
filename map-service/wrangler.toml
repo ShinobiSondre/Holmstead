@@ -1,11 +1,11 @@
-name = "hexlands-maps"
+name = "holmstead-maps"
 main = "worker.js"
 compatibility_date = "2026-10-01"
 
 [vars]
-MAPS_REPO = "ShinobiSondre/hexlands-maps"
-PACKAGE_NAME = "no.sondre.hexlands"
-PRODUCT_ID = "hexlands_plus"
+MAPS_REPO = "ShinobiSondre/holmstead-maps"
+PACKAGE_NAME = "no.sondre.holmstead"
+PRODUCT_ID = "holmstead_plus"
 
 # Secrets (set with `npx wrangler secret put NAME`):
 #   GITHUB_TOKEN

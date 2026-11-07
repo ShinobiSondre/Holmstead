@@ -7,7 +7,7 @@ import 'map_maker.dart';
 import 'palette.dart';
 import 'themes.dart';
 
-/// Opens the Hexlands Plus page: what it unlocks, buy and restore, and the
+/// Opens the Holmstead Plus page: what it unlocks, buy and restore, and the
 /// board themes.
 Future<void> showPlusScreen(BuildContext context) =>
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PlusScreen()));
@@ -20,7 +20,7 @@ Future<bool> requirePlus(BuildContext context, String feature) async {
     context: context,
     builder: (context) => AlertDialog(
       icon: const Icon(Icons.workspace_premium, color: Palette.gold, size: 40),
-      title: Text(tr('$feature is part of Hexlands Plus', '$feature er en del av Hexlands Plus')),
+      title: Text(tr('$feature is part of Holmstead Plus', '$feature er en del av Holmstead Plus')),
       content: Text(tr('One purchase unlocks board themes, 18 more player colors, the map maker and the shared map library. For good.',
           'Ett kjøp låser opp brettemaer, 18 flere spillerfarger, kartlageren og det delte kartbiblioteket. For alltid.')),
       actions: [
@@ -41,7 +41,7 @@ class PlusScreen extends StatelessWidget {
     final plus = Plus.instance;
     return Scaffold(
       backgroundColor: Palette.panel,
-      appBar: AppBar(title: const Text('Hexlands Plus'), backgroundColor: Palette.panel),
+      appBar: AppBar(title: const Text('Holmstead Plus'), backgroundColor: Palette.panel),
       body: AnimatedBuilder(
         animation: Listenable.merge([plus, Themes.instance]),
         builder: (context, _) => ListView(padding: const EdgeInsets.all(16), children: [
@@ -53,7 +53,7 @@ class PlusScreen extends StatelessWidget {
             ),
             child: Column(children: [
               const Icon(Icons.workspace_premium, color: Palette.gold, size: 54),
-              Text(plus.owned ? tr('You have Plus. Thank you!', 'Du har Plus. Tusen takk!') : tr('Make Hexlands yours', 'Gjør Hexlands til ditt'),
+              Text(plus.owned ? tr('You have Plus. Thank you!', 'Du har Plus. Tusen takk!') : tr('Make Holmstead yours', 'Gjør Holmstead til ditt'),
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900)),
               const SizedBox(height: 6),

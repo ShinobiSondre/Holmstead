@@ -1,15 +1,15 @@
-// Hexlands map library service (Cloudflare Worker).
+// Holmstead map library service (Cloudflare Worker).
 //
-// POST /upload  {map, token, platform}  Checks the Hexlands Plus purchase with
+// POST /upload  {map, token, platform}  Checks the Holmstead Plus purchase with
 //               Google Play, checks the map, and saves it to the public maps
 //               repo on GitHub (maps/<id>.json plus an entry in index.json).
 // POST /report  {id, reason}            Opens a GitHub issue so the map can be
 //               looked at (and removed by deleting it from the repo).
 //
 // Settings (wrangler.toml [vars] and secrets):
-//   MAPS_REPO        e.g. "ShinobiSondre/hexlands-maps"
-//   PACKAGE_NAME     "no.sondre.hexlands"
-//   PRODUCT_ID       "hexlands_plus"
+//   MAPS_REPO        e.g. "ShinobiSondre/holmstead-maps"
+//   PACKAGE_NAME     "no.sondre.holmstead"
+//   PRODUCT_ID       "holmstead_plus"
 //   GITHUB_TOKEN     secret: fine-grained token, maps repo only,
 //                    Contents: read and write, Issues: read and write
 //   GOOGLE_SERVICE_ACCOUNT  secret: the service account's JSON key, with
@@ -22,7 +22,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     try {
-      if (request.method === 'GET' && url.pathname === '/') return json({ ok: true, service: 'hexlands-maps' });
+      if (request.method === 'GET' && url.pathname === '/') return json({ ok: true, service: 'holmstead-maps' });
       if (request.method !== 'POST') return json({ error: 'Not found' }, 404);
       const body = await request.json().catch(() => null);
       if (!body || typeof body !== 'object') return json({ error: 'Bad request' }, 400);
@@ -119,9 +119,9 @@ async function checkPurchase(token, platform, env) {
     encodeURIComponent(env.PACKAGE_NAME) + '/purchases/products/' + encodeURIComponent(env.PRODUCT_ID) +
     '/tokens/' + encodeURIComponent(token);
   const res = await fetch(u, { headers: { authorization: 'Bearer ' + access } });
-  if (res.status !== 200) throw new Error('Hexlands Plus purchase not found');
+  if (res.status !== 200) throw new Error('Holmstead Plus purchase not found');
   const p = await res.json();
-  if (p.purchaseState !== 0) throw new Error('Hexlands Plus is not paid for');
+  if (p.purchaseState !== 0) throw new Error('Holmstead Plus is not paid for');
 }
 
 async function sha256Hex(s) {
@@ -137,7 +137,7 @@ async function gh(env, path, init = {}) {
     headers: {
       authorization: 'Bearer ' + env.GITHUB_TOKEN,
       accept: 'application/vnd.github+json',
-      'user-agent': 'hexlands-map-service',
+      'user-agent': 'holmstead-map-service',
       ...(init.headers || {}),
     },
   });
