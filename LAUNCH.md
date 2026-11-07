@@ -105,3 +105,18 @@ The next build can share maps. Downloads already work as soon as the repo exists
 - **A quick IP check.** All Catan names and terms are gone from the app. A short consultation with an IP lawyer before launch is still worth it.
 - **Sole proprietorship.** Earnings go on your Norwegian tax return; register an enkeltpersonforetak in Brønnøysundregistrene if it grows.
 - **iOS**: Plus and the code are ready for the App Store too, but it needs an Apple developer account (yearly fee), App Store Connect product `holmstead_plus`, and a Mac build. Map sharing from iPhone needs one more piece in the map service (App Store receipts).
+
+
+## 7. Friends and invite notifications
+
+Friends and invites work as soon as the latest server is deployed (`npx wrangler deploy` in `map-service`). Invites then show up while the app is open. For **notifications when the app is closed**, set up Firebase Cloud Messaging (free):
+
+1. <https://console.firebase.google.com> → **Add project** (you can pick your existing Google Cloud project). Analytics: off.
+2. **Add app → Android**. Package name: `no.sondre.holmstead`. Register, then **download `google-services.json`** and send it to Claude (it's not secret; it only says which Firebase project the app uses). Claude adds it to the app.
+3. Project settings → **Service accounts** → **Generate new private key** (a JSON file). Keep this one secret. On the Mac:
+   ```bash
+   cd ~/Downloads/Holmstead-main/map-service     # or wherever the code is
+   npx wrangler secret put FCM_SERVICE_ACCOUNT < ~/Downloads/<the-key-file>.json
+   npx wrangler deploy
+   ```
+4. The next build asks for permission to show notifications; invites then arrive even when Holmstead is closed.
