@@ -11,7 +11,11 @@ import 'transport.dart';
 /// service). The host gets a five-letter code; the others type it to join.
 class Online {
   /// The Holmstead service (a Cloudflare Worker). Set when the app is built.
-  static const api = String.fromEnvironment('MAP_API');
+  static const _built = String.fromEnvironment('MAP_API');
+
+  /// The build can point elsewhere (the MAP_API variable); otherwise the
+  /// Holmstead server on Cloudflare.
+  static const api = _built == '' ? 'https://holmstead.shinobisondre.workers.dev' : _built;
 
   static bool get available => api.isNotEmpty;
 

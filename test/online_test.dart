@@ -8,5 +8,6 @@ void main() {
     expect(Online.cleanCode('K7P2'), isNull);
     expect(Online.cleanCode('K7P2QX'), isNull);
     expect(Online.cleanCode('O0I1L'), isNull, reason: 'look-alike characters are never in codes');
+    expect(Online.available, isTrue);
   });
 }

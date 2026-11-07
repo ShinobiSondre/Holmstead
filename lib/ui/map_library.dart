@@ -19,7 +19,11 @@ class MapLibrary {
   static const repo = 'ShinobiSondre/holmstead-maps';
 
   /// The upload service (a Cloudflare Worker). Set when the app is built.
-  static const api = String.fromEnvironment('MAP_API');
+  static const _built = String.fromEnvironment('MAP_API');
+
+  /// The build can point elsewhere (the MAP_API variable); otherwise the
+  /// Holmstead server on Cloudflare.
+  static const api = _built == '' ? 'https://holmstead.shinobisondre.workers.dev' : _built;
 
   static String _raw(String path) => 'https://raw.githubusercontent.com/$repo/main/$path';
 
