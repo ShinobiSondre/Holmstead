@@ -431,7 +431,7 @@ class _MapEditorState extends State<MapEditor> {
                 onPanStart: (d) => _paint(d.localPosition, size, tap: false),
                 onPanUpdate: (d) => _paint(d.localPosition, size, tap: false),
                 onPanEnd: (_) => _lastPainted = null,
-                child: CustomPaint(size: size, painter: _MapPainter(_tiles.values.toList(), _grid, const {})),
+                child: CustomPaint(key: const ValueKey('map-canvas'), size: size, painter: _MapPainter(_tiles.values.toList(), _grid, const {})),
               );
             }),
           ),

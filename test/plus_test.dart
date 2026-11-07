@@ -38,7 +38,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(const MaterialApp(home: MapEditor()));
     expect(find.textContaining('at least 7 land tiles'), findsOneWidget);
-    final canvas = tester.getRect(find.byType(CustomPaint).last);
+    final canvas = tester.getRect(find.byKey(const ValueKey('map-canvas')));
     await tester.dragFrom(canvas.center - const Offset(120, 0), const Offset(240, 0));
     await tester.pump();
     await tester.dragFrom(canvas.center - const Offset(120, 40), const Offset(240, 0));
