@@ -63,20 +63,20 @@ void main() {
     playBots(const GameSettings(mode: GameMode.seafarers), 3, 5);
     playBots(const GameSettings(knights: true, pointsToWin: 13), 4, 6);
   });
-  test('bots finish a Catan for two game', () {
+  test('bots finish a Duel game', () {
     for (var seed = 1; seed <= 3; seed++) {
       playBots(const GameSettings(twoPlayer: true), 2, seed);
     }
   });
-  test('bots finish a Rivers of Catan game', () {
+  test('bots finish a Gold Rivers game', () {
     playBots(const GameSettings(scenario: Scenario.rivers), 4, 8);
   });
-  test('bots finish a game of The Caravans', () {
+  test('bots finish a game of Camel Trails', () {
     for (var seed = 1; seed <= 3; seed++) {
       playBots(const GameSettings(scenario: Scenario.caravans, pointsToWin: 12), 3 + seed % 2, seed);
     }
   });
-  test('bots finish Barbarian Attack and Explorers & Pirates games', () {
+  test('bots finish Coastal Raids and Into the Fog games', () {
     playBots(const GameSettings(scenario: Scenario.barbarians), 4, 2);
     playBots(const GameSettings(scenario: Scenario.explorers, mode: GameMode.seafarers, pointsToWin: 13), 3, 4);
   });

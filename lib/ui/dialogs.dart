@@ -79,7 +79,7 @@ class ResourceSetEditor extends StatelessWidget {
   /// Cards added per tap on each resource card (see [ResourceStepper.lot]).
   final Map<Resource, int>? lots;
 
-  /// Which kinds of cards to show: commodities only in Knights & Barbarians.
+  /// Which kinds of cards to show: commodities only in Strongholds.
   final List<Resource> types;
   final ValueChanged<ResourceSet> onChanged;
   const ResourceSetEditor(
@@ -486,7 +486,7 @@ class _DiscardOverlayState extends State<DiscardOverlay> {
   }
 }
 
-/// Seafarers: a gold field paid out; choose which resources to take.
+/// Island Hopping: a gold field paid out; choose which resources to take.
 class GoldOverlay extends StatefulWidget {
   final GameController c;
   const GoldOverlay(this.c, {super.key});
@@ -535,7 +535,7 @@ class _GoldOverlayState extends State<GoldOverlay> {
   }
 }
 
-/// The Caravans: bid wool and grain on who places the next camel.
+/// Camel Trails: bid wool and grain on who places the next camel.
 class CamelVoteOverlay extends StatefulWidget {
   final GameController c;
   const CamelVoteOverlay(this.c, {super.key});

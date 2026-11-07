@@ -1,6 +1,6 @@
 part of 'game.dart';
 
-/// Catan for Two: two neutral players that grow alongside you, two dice
+/// Duel: two neutral players that grow alongside you, two dice
 /// rolls a turn, and trade tokens for a forced trade or sending the robber
 /// home.
 extension DuoRules on Game {
@@ -131,7 +131,7 @@ extension DuoRules on Game {
   int forcedTradeSize(int p) => min(2, min(players[p].hand.total, players[opponentOf(p)].hand.total));
 
   String? tokenBlockedReason(int p) {
-    if (!isDuo) return 'Trade tokens are only in Catan for Two.';
+    if (!isDuo) return 'Trade tokens are only in Duel.';
     if (p != currentPlayer) return "It's not your turn.";
     if (phase != Phase.main) return phase == Phase.roll ? 'Roll the dice first.' : "You can't do that right now.";
     if (tokenActionUsed) return 'One token action a turn.';
@@ -179,16 +179,16 @@ extension DuoRules on Game {
   }
 
   String? _replenishTokens(int p) {
-    if (!isDuo) return 'Trade tokens are only in Catan for Two.';
+    if (!isDuo) return 'Trade tokens are only in Duel.';
     final err = _requireTurn(p, {Phase.main});
     if (err != null) return err;
     if (tokensReplenished) return 'Once a turn.';
-    if (players[p].knightsPlayed == 0) return 'You have no played knight to turn in.';
+    if (players[p].knightsPlayed == 0) return 'You have no played soldier to turn in.';
     players[p].knightsPlayed--;
     tokensReplenished = true;
     tradeTokens[p] += 2;
     events.add(TradeTokensChanged(p, 2));
-    // Largest Army follows the knights still in front of you.
+    // Mightiest Army follows the knights still in front of you.
     if (largestArmyHolder == p) {
       final mine = players[p].knightsPlayed, theirs = players[opponentOf(p)].knightsPlayed;
       final next = mine >= Rules.minLargestArmy && mine >= theirs

@@ -1,7 +1,7 @@
 enum Resource {
   wood, brick, sheep, wheat, ore,
 
-  /// Knights & Barbarians: commodities, made by cities on forest, pasture
+  /// Strongholds: commodities, made by cities on forest, pasture
   /// and mountains.
   paper, cloth, coin;
 
@@ -15,16 +15,16 @@ enum Resource {
 enum Terrain {
   forest, hills, pasture, fields, mountains, desert,
 
-  /// Seafarers: open water for ships, and gold fields that pay any resource.
+  /// Island Hopping: open water for ships, and gold fields that pay any resource.
   sea, gold,
 
-  /// Fishermen: the lake that replaces the desert. It yields fish on 2, 3, 11 and 12.
+  /// Fishing Grounds: the lake that replaces the desert. It yields fish on 2, 3, 11 and 12.
   lake,
 
-  /// Rivers of Catan: swampland, which yields nothing.
+  /// Gold Rivers: swampland, which yields nothing.
   swamp,
 
-  /// The Caravans: the oasis in the middle, where the caravans set out.
+  /// Camel Trails: the oasis in the middle, where the caravans set out.
   oasis,
 }
 
@@ -39,7 +39,7 @@ extension TerrainResource on Terrain {
       };
 }
 
-/// Fishermen: what fish can be traded in for, and how many it takes.
+/// Fishing Grounds: what fish can be traded in for, and how many it takes.
 enum FishUse {
   /// Take the robber off the board until the next 7.
   chaseRobber(2),
@@ -100,7 +100,7 @@ extension ProgressCardInfo on ProgressCard {
         _ => Track.politics,
       };
 
-  /// Printer and Constitution: a victory point, shown as soon as drawn.
+  /// Library and Charter: a victory point, shown as soon as drawn.
   bool get isPoint => this == ProgressCard.printer || this == ProgressCard.constitution;
 
   /// How many of this card are in its deck.
@@ -125,7 +125,7 @@ extension TrackInfo on Track {
 enum PieceKind {
   road, settlement, city, ship,
 
-  /// Knights & Barbarians.
+  /// Strongholds.
   knight, cityWall,
 }
 
@@ -221,7 +221,7 @@ class Costs {
   static final devCard = ResourceSet.of(sheep: 1, wheat: 1, ore: 1);
   static final ship = ResourceSet.of(wood: 1, sheep: 1);
 
-  /// Knights & Barbarians.
+  /// Strongholds.
   static final knight = ResourceSet.of(sheep: 1, ore: 1);
   static final activateKnight = ResourceSet.of(wheat: 1);
   static final promoteKnight = ResourceSet.of(sheep: 1, ore: 1);
@@ -231,7 +231,7 @@ class Costs {
   static final cheapCity = ResourceSet.of(wheat: 1, ore: 2);
   static final bridge = ResourceSet.of(wood: 1, brick: 2);
 
-  /// Barbarian Attack: a knight. Explorers & Pirates: a crew for a lair.
+  /// Coastal Raids: a knight. Into the Fog: a crew for a lair.
   static final guard = ResourceSet.of(sheep: 1, wheat: 1, ore: 1);
   static final crew = ResourceSet.of(sheep: 1, ore: 1);
 
@@ -248,22 +248,22 @@ class Costs {
 class Rules {
   static const victoryPointsToWin = 10;
 
-  /// Catan for Two.
+  /// Duel.
   static const startingTradeTokens = 5;
 
-  /// The Caravans.
+  /// Camel Trails.
   static const camels = 22;
   static const caravans = 3;
 
-  /// Barbarian Attack.
+  /// Coastal Raids.
   static const barbarianKnights = 6;
   static const barbariansToConquer = 3;
 
-  /// Explorers & Pirates.
+  /// Into the Fog.
   static const lairStrength = 3;
   static const pointsPerLair = 2;
 
-  /// Rivers of Catan.
+  /// Gold Rivers.
   static const bridgesPerPlayer = 3;
   static const coinsPerBridge = 3;
   static const coinsPerResource = 2;
@@ -284,10 +284,10 @@ class Rules {
   static const minLargestArmy = 3;
   static const maxHandBeforeDiscard = 7;
 
-  /// Seafarers: points for the first settlement on each new island.
+  /// Island Hopping: points for the first settlement on each new island.
   static const islandBonus = 2;
 
-  /// Knights & Barbarians.
+  /// Strongholds.
   static const knightsPointsToWin = 13;
   static const commoditiesPerType = 12;
   static const knightsPerLevel = 2;
@@ -311,7 +311,7 @@ class Rules {
   /// Harbormaster: harbor points needed for the card.
   static const minHarborPoints = 3;
 
-  /// Fishermen: the numbers the lake yields fish on.
+  /// Fishing Grounds: the numbers the lake yields fish on.
   static const lakeNumbers = [2, 3, 11, 12];
   static const fishingGroundNumbers = [4, 5, 6, 8, 9, 10];
 }

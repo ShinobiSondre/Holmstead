@@ -83,7 +83,7 @@ const _ruleMessages = <String, String>{
   'You have no roads left.': 'Du har ingen veier igjen.',
   "You can't build a road there.": 'Du kan ikke bygge en vei der.',
   "You can't afford a road.": 'Du har ikke råd til en vei.',
-  'Ships are only in Seafarers.': 'Skip finnes bare i Sjøfarere.',
+  'Ships are only in Island Hopping.': 'Skip finnes bare i Øyhopping.',
   'The ship must touch the settlement you just placed.': 'Skipet må stå inntil huset du nettopp satte ut.',
   'You have no ships left.': 'Du har ingen skip igjen.',
   "You can't put a ship there.": 'Du kan ikke sette et skip der.',
@@ -117,12 +117,12 @@ const _ruleMessages = <String, String>{
   'The bank is out of cards.': 'Banken er tom for kort.',
   'Pick resources, not commodities.': 'Velg råvarer, ikke handelsvarer.',
   'Pick a resource, not a commodity.': 'Velg en råvare, ikke en handelsvare.',
-  'Knights & Barbarians has progress cards instead of development cards.':
-      'Riddere og barbarer har fremskrittskort i stedet for utviklingskort.',
-  'That is only in Knights & Barbarians.': 'Det finnes bare i Riddere og barbarer.',
+  'Strongholds has progress cards instead of development cards.':
+      'Festninger har fremskrittskort i stedet for utviklingskort.',
+  'That is only in Strongholds.': 'Det finnes bare i Festninger.',
   'During the bonus build you can only build and buy development cards. Play cards on your own turn.':
       'I den ekstra byggerunden kan du bare bygge og kjøpe utviklingskort. Spill kort på din egen tur.',
-  // Knights & Barbarians
+  // Strongholds
   'Both your basic knights are on the board.': 'Begge de vanlige ridderne dine er på brettet.',
   "You can't afford a knight.": 'Du har ikke råd til en ridder.',
   'A knight goes on an empty corner along your roads.': 'En ridder står på et tomt hjørne langs veiene dine.',
@@ -148,8 +148,8 @@ const _ruleMessages = <String, String>{
   'A wall goes around one of your cities.': 'En mur står rundt en av byene dine.',
   'This improvement is already at the top.': 'Denne forbedringen er allerede på toppen.',
   'City improvements need at least one city.': 'Byforbedringer trenger minst én by.',
-  'The Alchemist is played before you roll.': 'Alkymisten spilles før du kaster.',
-  'Roll the dice first. Only the Alchemist comes before the roll.': 'Kast terningene først. Bare Alkymisten kommer før kastet.',
+  'The Fortune Teller is played before you roll.': 'Spåkoneen spilles før du kaster.',
+  'Roll the dice first. Only the Fortune Teller comes before the roll.': 'Kast terningene først. Bare Spåkoneen kommer før kastet.',
   "You can't play cards right now.": 'Du kan ikke spille kort akkurat nå.',
   'Finish the trade offer first.': 'Gjør ferdig byttetilbudet først.',
   'You need a city without a wall (and at most 3 walls).': 'Du trenger en by uten mur (og høyst 3 murer).',
@@ -201,7 +201,7 @@ const _ruleMessages = <String, String>{
   'Wait for your turn to pick.': 'Vent på din tur til å velge.',
   'You may keep your cards.': 'Du kan beholde kortene dine.',
   "You don't need to put a card back.": 'Du trenger ikke legge tilbake et kort.',
-  // Merchants & Raiders
+  // Scenarios
   'There are no fish in this game.': 'Det er ikke fisk i dette spillet.',
   'Roll the dice first.': 'Kast terningene først.',
   'The robber is already off the board.': 'Røveren er allerede borte fra brettet.',

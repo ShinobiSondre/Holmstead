@@ -129,7 +129,7 @@ class _EffectsPainter extends CustomPainter {
     _BoardPainter.robberFigure(canvas, p - Offset(0, lift), u, squash: 1 + 0.15 * sin(k * pi));
   }
 
-  /// The roads of whoever takes Longest Road glow gold, with light running
+  /// The roads of whoever takes Great Road glow gold, with light running
   /// along them.
   void _roadGlow(Canvas canvas, int player, double t) {
     final fade = t < 0.15 ? t / 0.15 : (t > 0.8 ? (1 - t) / 0.2 : 1.0);

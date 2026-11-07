@@ -388,7 +388,7 @@ class _BoardPainter extends CustomPainter {
   final BoardTargets targets;
   final Animation<double> pulse;
 
-  /// Knights & Barbarians: the knight picked to act, ringed.
+  /// Strongholds: the knight picked to act, ringed.
   final int? selectedKnight;
 
   /// The dice still rolling: the numbers they hit aren't marked until they land.
@@ -690,7 +690,7 @@ class _BoardPainter extends CustomPainter {
     }
   }
 
-  /// Rivers of Catan: blue water winding from the coast through each river
+  /// Gold Rivers: blue water winding from the coast through each river
   /// hex, gently flowing, and a mark on every crossing still free for a bridge.
   void _drawRivers(Canvas canvas) {
     final board = game.board;
@@ -753,7 +753,7 @@ class _BoardPainter extends CustomPainter {
     }
   }
 
-  /// Explorers & Pirates: unexplored tiles under drifting cloud, and the
+  /// Into the Fog: unexplored tiles under drifting cloud, and the
   /// pirate lairs that have been found.
   void _drawFog(Canvas canvas) {
     final board = game.board;
@@ -783,7 +783,7 @@ class _BoardPainter extends CustomPainter {
     }
   }
 
-  /// Barbarian Attack: barbarians on the coast, knights on the roads.
+  /// Coastal Raids: barbarians on the coast, knights on the roads.
   void _drawBarbarians(Canvas canvas) {
     for (final MapEntry(key: h, value: n) in game.barbarians.entries) {
       final c = geo.hexCenter(h) + Offset(u * 0.4, -u * 0.05);
@@ -807,7 +807,7 @@ class _BoardPainter extends CustomPainter {
 
   static const _caravanColors = [Color(0xFFD4A04C), Color(0xFFB5651D), Color(0xFF8E6F4E)];
 
-  /// The Caravans: the oasis arrows, then each camel on its path.
+  /// Camel Trails: the oasis arrows, then each camel on its path.
   void _drawCaravans(Canvas canvas) {
     final board = game.board;
     final oasis = board.oasisHex;
@@ -879,7 +879,7 @@ class _BoardPainter extends CustomPainter {
     canvas.restore();
   }
 
-  /// Fishermen: a fishing ground off the coast, with its number.
+  /// Fishing Grounds: a fishing ground off the coast, with its number.
   void _drawFishingGround(Canvas canvas, FishingGround f) {
     final b = game.board;
     final e = b.edges[f.edge];

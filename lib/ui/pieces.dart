@@ -29,7 +29,7 @@ class PiecePainter {
     _fillAndOutline(canvas, path, color, s);
   }
 
-  /// Knights & Barbarians: a round shield with one ring per level. Active
+  /// Strongholds: a round shield with one ring per level. Active
   /// knights shine gold around the edge; inactive ones are greyed.
   static void knight(Canvas canvas, Offset c, double s, Color color, {int level = 1, bool active = false}) {
     final shield = Path()..addOval(Rect.fromCircle(center: c, radius: s));
@@ -259,7 +259,7 @@ class DieFace extends StatelessWidget {
   final int value;
   final double size;
 
-  /// Knights & Barbarians: the red and yellow dice.
+  /// Strongholds: the red and yellow dice.
   final Color color, pips;
   const DieFace(this.value, {super.key, this.size = 30, this.color = Colors.white, this.pips = Palette.ink});
 

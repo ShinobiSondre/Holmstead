@@ -697,7 +697,7 @@ class _FxLayerState extends State<FxLayer> with SingleTickerProviderStateMixin<F
 class DiceRollShow extends StatefulWidget {
   final GameController controller;
 
-  /// Knights & Barbarians: the event die, shown once the dice have landed.
+  /// Strongholds: the event die, shown once the dice have landed.
   final Widget? eventDie;
   const DiceRollShow({super.key, required this.controller, this.eventDie});
 

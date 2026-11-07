@@ -51,7 +51,7 @@ class Built extends GameEvent {
   final int player;
   final PieceKind kind;
 
-  /// Empty when the piece was free (setup or Road Building).
+  /// Empty when the piece was free (setup or Road Crew).
   final ResourceSet cost;
   const Built(this.player, this.kind, this.cost);
 }
@@ -101,12 +101,12 @@ class Discarded extends GameEvent {
 class RobberMoved extends GameEvent {
   final int player, hex;
 
-  /// Seafarers: the pirate moved on the sea instead of the robber on land.
+  /// Island Hopping: the pirate moved on the sea instead of the robber on land.
   final bool pirate;
   const RobberMoved(this.player, this.hex, {this.pirate = false});
 }
 
-/// Seafarers: a player chose the cards a gold field paid them.
+/// Island Hopping: a player chose the cards a gold field paid them.
 class GoldTaken extends GameEvent {
   final int player;
   final ResourceSet cards;
@@ -118,7 +118,7 @@ class ShipMoved extends GameEvent {
   const ShipMoved(this.player, this.from, this.to);
 }
 
-/// Seafarers: a player's first settlement on a new island.
+/// Island Hopping: a player's first settlement on a new island.
 class IslandSettled extends GameEvent {
   final int player, island;
   const IslandSettled(this.player, this.island);
@@ -159,7 +159,7 @@ class GameWon extends GameEvent {
   const GameWon(this.player, this.points);
 }
 
-// --- Knights & Barbarians -----------------------------------------------------
+// --- Strongholds -----------------------------------------------------
 
 /// The event die: the barbarian ship (null) or a city gate of one track.
 class EventDieRolled extends GameEvent {
@@ -293,15 +293,15 @@ class ProgressTaken extends GameEvent {
   bool visibleTo(int viewer) => viewer == thief || viewer == victim;
 }
 
-// --- Merchants & Raiders --------------------------------------------------------
+// --- Scenarios --------------------------------------------------------
 
-/// Fishermen: [player] caught [tokens] fish tokens (how many fish is secret).
+/// Fishing Grounds: [player] caught [tokens] fish tokens (how many fish is secret).
 class FishCaught extends GameEvent {
   final int player, tokens;
   const FishCaught(this.player, this.tokens);
 }
 
-/// Fishermen: [player] fished up the old boot.
+/// Fishing Grounds: [player] fished up the old boot.
 class BootCaught extends GameEvent {
   final int player;
   const BootCaught(this.player);
@@ -318,7 +318,7 @@ class FishSpent extends GameEvent {
   const FishSpent(this.player, this.use);
 }
 
-// --- Rivers of Catan ------------------------------------------------------------
+// --- Gold Rivers ------------------------------------------------------------
 
 class CoinsEarned extends GameEvent {
   final int player, coins;
@@ -337,7 +337,7 @@ class WealthChanged extends GameEvent {
   const WealthChanged(this.player);
 }
 
-// --- Catan for Two ----------------------------------------------------------------
+// --- Duel ----------------------------------------------------------------
 
 /// A neutral player (owner id [neutral]) got a free piece.
 class NeutralBuilt extends GameEvent {
@@ -351,7 +351,7 @@ class TradeTokensChanged extends GameEvent {
   const TradeTokensChanged(this.player, this.change);
 }
 
-// --- The Caravans ------------------------------------------------------------------
+// --- Camel Trails ------------------------------------------------------------------
 
 class CamelVoteStarted extends GameEvent {
   final int finisher;
@@ -374,7 +374,7 @@ class CamelPlaced extends GameEvent {
   const CamelPlaced(this.player, this.edge, this.caravan);
 }
 
-// --- Barbarian Attack --------------------------------------------------------------
+// --- Coastal Raids --------------------------------------------------------------
 
 class GuardHired extends GameEvent {
   final int player, edge;
@@ -394,7 +394,7 @@ class BarbariansDefeated extends GameEvent {
   const BarbariansDefeated(this.hex, this.prisoners);
 }
 
-// --- Explorers & Pirates -----------------------------------------------------------
+// --- Into the Fog -----------------------------------------------------------
 
 /// [player] revealed [hex] and took one [resource] from it, if any.
 class HexDiscovered extends GameEvent {

@@ -24,7 +24,7 @@ class GiveRequest {
   const GiveRequest(this.to, this.count, {this.commoditiesOnly = false});
 }
 
-/// Everything the Knights & Barbarians rules add to a game.
+/// Everything the Strongholds rules add to a game.
 class KnightsState {
   /// City improvement level per player and track, 0 to 5.
   final List<List<int>> levels;
@@ -32,7 +32,7 @@ class KnightsState {
   /// Progress cards in each player's hand (never the point cards).
   final List<List<ProgressCard>> hands;
 
-  /// Printer and Constitution points, and Defender points.
+  /// Library and Charter points, and Defender points.
   final List<int> progressPoints, defenderPoints;
 
   final Map<Track, List<ProgressCard>> decks;
@@ -49,7 +49,7 @@ class KnightsState {
 
   int? merchantHex, merchantOwner;
 
-  /// This turn only: Crane discount, Merchant Fleet card type.
+  /// This turn only: Crane discount, Cargo Fleet card type.
   bool crane = false;
   Resource? fleet;
 
@@ -66,14 +66,14 @@ class KnightsState {
   /// Players holding too many progress cards.
   final List<int> pendingProgressDiscard = [];
 
-  /// Wedding and Commercial Harbor.
+  /// Feast and Harbor Deal.
   final Map<int, GiveRequest> pendingGives = {};
 
   /// A chased-off knight waiting for its owner to say where it goes.
   int? retreatFrom;
   KnightPiece? retreating;
 
-  /// Deserter: the victim picks a knight, then the player places theirs.
+  /// Turncoat: the victim picks a knight, then the player places theirs.
   int? deserterVictim;
   KnightPiece? deserterPiece;
 
@@ -276,9 +276,9 @@ extension KnightsRules on Game {
     if (p != currentPlayer) return "It's not your turn.";
     if (!_k.hands[p].contains(card)) return "You don't have that card.";
     if (card == ProgressCard.alchemist) {
-      return phase == Phase.roll ? null : 'The Alchemist is played before you roll.';
+      return phase == Phase.roll ? null : 'The Fortune Teller is played before you roll.';
     }
-    if (phase == Phase.roll) return 'Roll the dice first. Only the Alchemist comes before the roll.';
+    if (phase == Phase.roll) return 'Roll the dice first. Only the Fortune Teller comes before the roll.';
     if (phase != Phase.main) return "You can't play cards right now.";
     if (tradeOffer != null) return 'Finish the trade offer first.';
     switch (card) {
@@ -996,7 +996,7 @@ extension KnightsRules on Game {
     return null;
   }
 
-  /// Deserter: the knight the victim gives up, then where the player puts theirs.
+  /// Turncoat: the knight the victim gives up, then where the player puts theirs.
   List<int> deserterSpots() {
     final victim = _k.deserterVictim;
     if (victim != null) {

@@ -119,8 +119,8 @@ class _SplashLayerState extends State<SplashLayer> {
     final you = c.isNetworked && s.player == c.localSeat;
     final name = c.nameOf(s.player);
     final (icon, title, label) = switch (s.award) {
-      Award.longestRoad => (GameIcons.road, tr('LONGEST ROAD!', 'LENGSTE VEI!'), tr('Longest Road', 'Lengste vei')),
-      Award.largestArmy => (GameIcons.knight, tr('LARGEST ARMY!', 'STØRSTE HÆR!'), tr('Largest Army', 'Største hær')),
+      Award.longestRoad => (GameIcons.road, tr('GREAT ROAD!', 'STORVEIEN!'), tr('Great Road', 'Storveien')),
+      Award.largestArmy => (GameIcons.knight, tr('MIGHTIEST ARMY!', 'MEKTIGSTE HÆR!'), tr('Mightiest Army', 'Mektigste hær')),
       Award.harbormaster => (Icons.anchor, tr('HARBORMASTER!', 'HAVNESJEF!'), tr('the Harbormaster', 'Havnesjefen')),
     };
     return _card(color: Palette.gold, children: [
@@ -177,7 +177,7 @@ class _SplashLayerState extends State<SplashLayer> {
     return _card(color: won ? const Color(0xFFFFD9D6) : const Color(0xFFDDF0D8), children: [
       const Icon(GameIcons.barbarianShip, size: 60, color: Palette.barbarian),
       const SizedBox(height: 6),
-      _big(won ? tr('THE BARBARIANS WIN!', 'BARBARENE VINNER!') : tr('CATAN HOLDS!', 'ØYA HOLDER STAND!'), size: 28),
+      _big(won ? tr('THE BARBARIANS WIN!', 'BARBARENE VINNER!') : tr('THE ISLAND HOLDS!', 'ØYA HOLDER STAND!'), size: 28),
       const SizedBox(height: 8),
       Row(mainAxisSize: MainAxisSize.min, children: [
         const Icon(Icons.location_city, color: Palette.barbarian),
@@ -191,7 +191,7 @@ class _SplashLayerState extends State<SplashLayer> {
         won
             ? (a.players.isEmpty ? tr('Nobody had a city to lose.', 'Ingen hadde en by å miste.') : tr("${names(a.players)} lose${a.players.length == 1 ? 's' : ''} a city.", '${names(a.players)} mister en by.'))
             : s.defender != null
-                ? tr('${c.nameOf(s.defender!)} is the Defender of Catan: +1 point!', '${c.nameOf(s.defender!)} er øyas forsvarer: +1 poeng!')
+                ? tr('${c.nameOf(s.defender!)} is the Defender of the Island: +1 point!', '${c.nameOf(s.defender!)} er øyas forsvarer: +1 poeng!')
                 : (a.players.isEmpty ? tr('The barbarians sail home.', 'Barbarene seiler hjem.') : tr('${names(a.players)} each draw a progress card.', '${names(a.players)} trekker hvert sitt fremskrittskort.')),
         textAlign: TextAlign.center,
         style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),

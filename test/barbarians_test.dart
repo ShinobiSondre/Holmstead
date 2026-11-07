@@ -42,7 +42,7 @@ void playRandom(GameSettings s, int seed, int players, void Function(Game g) che
 }
 
 void main() {
-  group('Barbarian Attack', () {
+  group('Coastal Raids', () {
     test('barbarians land on the coast with the rolled number and block it', () {
       var landed = 0;
       for (var seed = 1; seed <= 6; seed++) {
@@ -102,7 +102,7 @@ void main() {
     }, timeout: const Timeout(Duration(minutes: 3)));
   });
 
-  group('Explorers & Pirates', () {
+  group('Into the Fog', () {
     test('only the home island and its sea start uncovered, with lairs in the fog', () {
       for (var seed = 1; seed <= 6; seed++) {
         final g = Game.create(playerNames: ['A', 'B', 'C'], seed: seed, settings: explore);

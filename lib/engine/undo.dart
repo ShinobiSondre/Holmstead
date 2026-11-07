@@ -7,7 +7,7 @@ import 'game.dart';
 /// gold picks and trades with other players stay done.
 bool isUndoable(GameAction a) => switch (a) {
       PlaceRoad() || PlaceSettlement() || PlaceCity() || PlaceShip() || MoveShip() || BankTrade() => true,
-      // Knights & Barbarians: building and improving, but no knight moves.
+      // Strongholds: building and improving, but no knight moves.
       BuildKnight() || ActivateKnight() || PromoteKnight() || BuildCityWall() || ImproveCity() => true,
       _ => false,
     };

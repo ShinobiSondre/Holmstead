@@ -390,7 +390,7 @@ class _GameScreenState extends State<GameScreen> {
   }
 }
 
-/// Knights & Barbarians: the event die shows the barbarian ship or a city
+/// Strongholds: the event die shows the barbarian ship or a city
 /// gate in a track's color.
 class _EventDie extends StatelessWidget {
   final Track? gate;

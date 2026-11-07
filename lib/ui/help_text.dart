@@ -31,7 +31,7 @@ const _english = <HelpChapter>[
     HelpTopic(Icons.emoji_events, 'How do I win?', [
       'Be the first to get the number of points shown by the trophy (usually 10).',
       'A settlement is 1 point. A city is 2 points.',
-      'Longest Road and Largest Army are 2 points each. Some development cards are 1 point.',
+      'Great Road and Mightiest Army are 2 points each. Some development cards are 1 point.',
     ]),
     HelpTopic(Icons.flag, 'Starting the game', [
       'Everyone rolls the dice. The highest roll starts.',
@@ -72,17 +72,17 @@ const _english = <HelpChapter>[
       'A harbor makes the bank cheaper: 3:1 harbors take any 3 of the same, and 2:1 harbors take 2 of their own card.',
     ]),
     HelpTopic(Icons.auto_awesome, 'Development cards', [
-      'Knight: move the robber and steal a card. Play 3 knights to get Largest Army.',
-      'Road Building: build 2 roads for free.',
-      'Year of Plenty: take any 2 cards from the bank.',
-      'Monopoly: name a resource, and everyone gives you all of theirs.',
-      'Victory Point: a secret point. It counts by itself.',
+      'Soldier: move the robber and steal a card. Play 3 soldiers to get Mightiest Army.',
+      'Road Crew: build 2 roads for free.',
+      'Bountiful Harvest: take any 2 cards from the bank.',
+      'Hoard: name a resource, and everyone gives you all of theirs.',
+      'Monument: a secret point. It counts by itself.',
       'You can play only one development card per turn, and not on the turn you bought it.',
     ]),
-    HelpTopic(Icons.route, 'Longest Road and Largest Army', [
-      'Longest Road: the first to have a road of 5 or more pieces in a row gets 2 points. If someone builds a longer one, they take it.',
+    HelpTopic(Icons.route, 'Great Road and Mightiest Army', [
+      'Great Road: the first to have a road of 5 or more pieces in a row gets 2 points. If someone builds a longer one, they take it.',
       "Another player's town on your road breaks it in two.",
-      'Largest Army: the first to play 3 knights gets 2 points. If someone plays more, they take it.',
+      'Mightiest Army: the first to play 3 soldiers gets 2 points. If someone plays more, they take it.',
     ]),
   ]),
   HelpChapter('large', Icons.groups, '5 and 6 players', 'With 5 or 6 players the island is bigger and there is a bonus build.', [
@@ -97,12 +97,12 @@ const _english = <HelpChapter>[
       'Tap Done when you are finished.',
     ]),
   ]),
-  HelpChapter('seafarers', Icons.sailing, 'Seafarers', 'Sail ships across the sea to find new islands.', [
+  HelpChapter('seafarers', Icons.sailing, 'Island Hopping', 'Sail ships across the sea to find new islands.', [
     HelpTopic(Icons.directions_boat, 'Ships', [
       'A ship costs 1 Lumber + 1 Wool.',
       'Ships go on edges next to the sea. They start from your settlement or from the end of your other ships.',
       'Ships and roads only connect at your own settlement or city.',
-      'Ships count for Longest Road too.',
+      'Ships count for Great Road too.',
     ]),
     HelpTopic(Icons.open_with, 'Moving a ship', [
       'Once per turn you may move one ship: the one at the open end of a line.',
@@ -120,7 +120,7 @@ const _english = <HelpChapter>[
       'The pirate steals from ships next to it. Nobody can build or move ships next to the pirate.',
     ]),
   ]),
-  HelpChapter('knights', Icons.shield, 'Knights & Barbarians', 'Grow your cities, train knights and protect the island from the barbarians.', [
+  HelpChapter('knights', Icons.shield, 'Strongholds', 'Grow your cities, train knights and protect the island from the barbarians.', [
     HelpTopic(Icons.emoji_events, 'What is different', [
       'You play to 13 points.',
       'Your second starting piece is a city instead of a settlement.',
@@ -163,8 +163,8 @@ const _english = <HelpChapter>[
     ]),
     HelpTopic(Icons.auto_awesome, 'Progress cards', [
       'Green cards (Science), yellow cards (Trade) and blue cards (Politics).',
-      'Play them on your turn after rolling. The Alchemist is played before rolling.',
-      'You may hold 4 at most. Printer and Constitution are points and count straight away.',
+      'Play them on your turn after rolling. The Fortune Teller is played before rolling.',
+      'You may hold 4 at most. Library and Charter are points and count straight away.',
       'Hold your finger on a card to read what it does.',
     ]),
     HelpTopic(Icons.fort, 'City walls', [
@@ -172,7 +172,7 @@ const _english = <HelpChapter>[
       'Each wall lets you keep 2 more cards when a 7 is rolled.',
     ]),
   ]),
-  HelpChapter('fishermen', Icons.phishing, 'Fishermen', 'Catch fish from the lake and the sea and trade them for favors.', [
+  HelpChapter('fishermen', Icons.phishing, 'Fishing Grounds', 'Catch fish from the lake and the sea and trade them for favors.', [
     HelpTopic(Icons.water, 'The lake and fishing grounds', [
       'The lake is where the desert used to be. It gives fish on 2, 3, 11 and 12.',
       'Fishing grounds lie around the coast. Each has a number.',
@@ -192,7 +192,7 @@ const _english = <HelpChapter>[
       'You can give the boot to a player who has as many points as you, or more.',
     ]),
   ]),
-  HelpChapter('rivers', Icons.water, 'Rivers of Catan', 'Build by the rivers to earn gold. The richest gets a point, the poorest lose two.', [
+  HelpChapter('rivers', Icons.water, 'Gold Rivers', 'Build by the rivers to earn gold. The richest gets a point, the poorest lose two.', [
     HelpTopic(Icons.water, 'The rivers', [
       'Two rivers run in from the sea. Swamps give nothing; the robber starts in one.',
       'The 12 also pays when a 2 is rolled.',
@@ -212,7 +212,7 @@ const _english = <HelpChapter>[
       'Everyone tied for the fewest coins is a poor settler: 2 points less. Even at the start!',
     ]),
   ]),
-  HelpChapter('barbarians', Icons.shield, 'Barbarian Attack', 'Knights on your roads drive the barbarians off the coast.', [
+  HelpChapter('barbarians', Icons.shield, 'Coastal Raids', 'Knights on your roads drive the barbarians off the coast.', [
     HelpTopic(Icons.sailing, 'The barbarians land', [
       'After every roll (not a 7), a barbarian lands on each coastal tile with that number.',
       'A tile with any barbarians produces nothing. A tile holds 3 at most.',
@@ -227,7 +227,7 @@ const _english = <HelpChapter>[
       'This version uses the normal development cards.',
     ]),
   ]),
-  HelpChapter('explorers', Icons.explore, 'Explorers & Pirates', 'Sail into the fog, discover land and capture pirate lairs.', [
+  HelpChapter('explorers', Icons.explore, 'Into the Fog', 'Sail into the fog, discover land and capture pirate lairs.', [
     HelpTopic(Icons.cloud, 'The fog', [
       'Only the home island and the sea around it can be seen at the start.',
       'A ship or road reveals every tile around both ends of its path.',
@@ -239,7 +239,7 @@ const _english = <HelpChapter>[
       'The attack that brings it to 0 captures it: 2 victory points.',
     ]),
   ]),
-  HelpChapter('caravans', Icons.route, 'The Caravans', 'Vote with wool and grain on where the camels walk.', [
+  HelpChapter('caravans', Icons.route, 'Camel Trails', 'Vote with wool and grain on where the camels walk.', [
     HelpTopic(Icons.water_drop, 'The oasis', [
       'The oasis sits in the middle of the island and gives nothing. The robber never goes there.',
       'The robber waits beside the board until the first 7.',
@@ -252,16 +252,16 @@ const _english = <HelpChapter>[
       'The camel goes on a path at the front of any caravan. A caravan stops when it meets another.',
     ]),
     HelpTopic(Icons.emoji_events, 'What camels are worth', [
-      'Your road beside a camel counts as 2 roads for Longest Road.',
+      'Your road beside a camel counts as 2 roads for Great Road.',
       'Your house or city with camels on two of its paths is worth 1 extra point.',
       'There are 22 camels. Play to 12 points.',
     ]),
   ]),
-  HelpChapter('duo', Icons.people, 'Catan for two', 'Rules that make a 2-player game feel full.', [
+  HelpChapter('duo', Icons.people, 'Duel', 'Rules that make a 2-player game feel full.', [
     HelpTopic(Icons.person_outline, 'Two neutral players', [
       'Two grey neutral players start with one house each. They never get cards.',
       'Every time you build a road, a neutral player gets a free road. A house gets them a house (or a road if they have no room).',
-      'A neutral player can take Longest Road!',
+      'A neutral player can take Great Road!',
     ]),
     HelpTopic(Icons.casino, 'Roll twice', [
       'You roll two times each turn. The two totals are always different.',
@@ -271,7 +271,7 @@ const _english = <HelpChapter>[
       'You start with 5. A new house by the desert gives 2, on the coast 1, both 3.',
       'Once a turn, spend tokens on a forced trade (take 2 random cards from the other player, give 2 back) or send the robber to the desert.',
       'It costs 1 token while you are not ahead, 2 when you are.',
-      'Turn in a played knight for 2 tokens, once a turn.',
+      'Turn in a played soldier for 2 tokens, once a turn.',
     ]),
   ]),
   HelpChapter('variants', Icons.extension, 'Extra rules', 'Small rules you can turn on in the settings.', [
@@ -317,7 +317,7 @@ const _norwegian = <HelpChapter>[
     HelpTopic(Icons.emoji_events, 'Hvordan vinner jeg?', [
       'Bli først til å få like mange poeng som pokalen viser (vanligvis 10).',
       'Et hus er 1 poeng. En by er 2 poeng.',
-      'Lengste vei og Største hær gir 2 poeng hver. Noen utviklingskort er 1 poeng.',
+      'Storveien og Mektigste hær gir 2 poeng hver. Noen utviklingskort er 1 poeng.',
     ]),
     HelpTopic(Icons.flag, 'Starten av spillet', [
       'Alle kaster terningene. Den som får høyest, starter.',
@@ -358,17 +358,17 @@ const _norwegian = <HelpChapter>[
       'En havn gjør banken billigere: 3:1-havner tar 3 like kort, og 2:1-havner tar 2 av sitt eget kort.',
     ]),
     HelpTopic(Icons.auto_awesome, 'Utviklingskort', [
-      'Ridder: flytt røveren og stjel et kort. Spill 3 riddere for å få Største hær.',
-      'Veibygging: bygg 2 veier gratis.',
-      'Overflod: ta hvilke som helst 2 kort fra banken.',
-      'Monopol: si et kort, og alle gir deg alle de har av det.',
-      'Seierspoeng: et hemmelig poeng. Det teller av seg selv.',
+      'Soldat: flytt røveren og stjel et kort. Spill 3 soldater for å få Mektigste hær.',
+      'Veilag: bygg 2 veier gratis.',
+      'Rik høst: ta hvilke som helst 2 kort fra banken.',
+      'Hamstring: si et kort, og alle gir deg alle de har av det.',
+      'Monument: et hemmelig poeng. Det teller av seg selv.',
       'Du kan bare spille ett utviklingskort per tur, og ikke samme tur som du kjøpte det.',
     ]),
-    HelpTopic(Icons.route, 'Lengste vei og Største hær', [
-      'Lengste vei: den første med en vei på 5 eller flere biter på rad får 2 poeng. Bygger noen en lengre vei, tar de den.',
+    HelpTopic(Icons.route, 'Storveien og Mektigste hær', [
+      'Storveien: den første med en vei på 5 eller flere biter på rad får 2 poeng. Bygger noen en lengre vei, tar de den.',
       'Et hus til en annen spiller på veien din deler den i to.',
-      'Største hær: den første som spiller 3 riddere får 2 poeng. Spiller noen flere, tar de den.',
+      'Mektigste hær: den første som spiller 3 soldater får 2 poeng. Spiller noen flere, tar de den.',
     ]),
   ]),
   HelpChapter('large', Icons.groups, '5 og 6 spillere', 'Med 5 eller 6 spillere er øya større, og alle får en ekstra byggerunde.', [
@@ -383,12 +383,12 @@ const _norwegian = <HelpChapter>[
       'Trykk Ferdig når du er ferdig.',
     ]),
   ]),
-  HelpChapter('seafarers', Icons.sailing, 'Sjøfarere', 'Seil skip over havet for å finne nye øyer.', [
+  HelpChapter('seafarers', Icons.sailing, 'Øyhopping', 'Seil skip over havet for å finne nye øyer.', [
     HelpTopic(Icons.directions_boat, 'Skip', [
       'Et skip koster 1 Skog + 1 Sau.',
       'Skip står på kanter ved havet. De starter fra huset ditt eller fra enden av de andre skipene dine.',
       'Skip og veier henger bare sammen ved ditt eget hus eller by.',
-      'Skip teller også med på Lengste vei.',
+      'Skip teller også med på Storveien.',
     ]),
     HelpTopic(Icons.open_with, 'Flytte et skip', [
       'Én gang per tur kan du flytte ett skip: det som står ytterst på en rekke.',
@@ -406,7 +406,7 @@ const _norwegian = <HelpChapter>[
       'Piraten stjeler fra skip ved siden av seg. Ingen kan bygge eller flytte skip ved piraten.',
     ]),
   ]),
-  HelpChapter('knights', Icons.shield, 'Riddere og barbarer', 'Gjør byene dine større, tren riddere og beskytt øya mot barbarene.', [
+  HelpChapter('knights', Icons.shield, 'Festninger', 'Gjør byene dine større, tren riddere og beskytt øya mot barbarene.', [
     HelpTopic(Icons.emoji_events, 'Hva er annerledes', [
       'Dere spiller til 13 poeng.',
       'Den andre startbrikken din er en by i stedet for et hus.',
@@ -449,8 +449,8 @@ const _norwegian = <HelpChapter>[
     ]),
     HelpTopic(Icons.auto_awesome, 'Fremskrittskort', [
       'Grønne kort (Vitenskap), gule kort (Handel) og blå kort (Politikk).',
-      'Spill dem på din tur etter at du har kastet. Alkymisten spilles før du kaster.',
-      'Du kan ha 4 på hånden. Trykkeri og Grunnlov er poeng og teller med en gang.',
+      'Spill dem på din tur etter at du har kastet. Spåkoneen spilles før du kaster.',
+      'Du kan ha 4 på hånden. Bibliotek og Charter er poeng og teller med en gang.',
       'Hold fingeren på et kort for å lese hva det gjør.',
     ]),
     HelpTopic(Icons.fort, 'Bymurer', [
@@ -458,7 +458,7 @@ const _norwegian = <HelpChapter>[
       'Hver mur lar deg beholde 2 kort til når noen kaster 7.',
     ]),
   ]),
-  HelpChapter('fishermen', Icons.phishing, 'Fiskerne', 'Fang fisk fra innsjøen og havet, og bytt dem mot hjelp.', [
+  HelpChapter('fishermen', Icons.phishing, 'Fiskeplassene', 'Fang fisk fra innsjøen og havet, og bytt dem mot hjelp.', [
     HelpTopic(Icons.water, 'Innsjøen og fiskeplassene', [
       'Innsjøen ligger der ørkenen var. Den gir fisk på 2, 3, 11 og 12.',
       'Fiskeplassene ligger rundt kysten. Hver har et tall.',
@@ -478,8 +478,8 @@ const _norwegian = <HelpChapter>[
       'Du kan gi støvelen til en spiller som har like mange poeng som deg, eller flere.',
     ]),
   ]),
-  HelpChapter('rivers', Icons.water, 'Elvene', 'Bygg ved elvene for å tjene gull. Den rikeste får et poeng, de fattigste mister to.', [
-    HelpTopic(Icons.water, 'Elvene', [
+  HelpChapter('rivers', Icons.water, 'Gullelvene', 'Bygg ved elvene for å tjene gull. Den rikeste får et poeng, de fattigste mister to.', [
+    HelpTopic(Icons.water, 'Gullelvene', [
       'To elver renner inn fra havet. Sump gir ingenting; røveren starter i en sump.',
       '12 betaler også når det kastes 2.',
     ]),
@@ -498,7 +498,7 @@ const _norwegian = <HelpChapter>[
       'Alle som har færrest mynter er fattige: 2 poeng mindre. Også i starten!',
     ]),
   ]),
-  HelpChapter('barbarians', Icons.shield, 'Barbarangrep', 'Riddere på veiene dine jager barbarene bort fra kysten.', [
+  HelpChapter('barbarians', Icons.shield, 'Kystangrep', 'Riddere på veiene dine jager barbarene bort fra kysten.', [
     HelpTopic(Icons.sailing, 'Barbarene går i land', [
       'Etter hvert kast (ikke 7) går en barbar i land på hver kystrute med det tallet.',
       'En rute med barbarer gir ingenting. Det er plass til høyst 3 på en rute.',
@@ -513,7 +513,7 @@ const _norwegian = <HelpChapter>[
       'Denne versjonen bruker de vanlige utviklingskortene.',
     ]),
   ]),
-  HelpChapter('explorers', Icons.explore, 'Oppdagere og pirater', 'Seil inn i tåken, oppdag land og ta piratreder.', [
+  HelpChapter('explorers', Icons.explore, 'Inn i tåken', 'Seil inn i tåken, oppdag land og ta piratreder.', [
     HelpTopic(Icons.cloud, 'Tåken', [
       'Bare hjemøya og havet rundt den synes i starten.',
       'Et skip eller en vei avslører alle rutene rundt begge ender av stien.',
@@ -525,7 +525,7 @@ const _norwegian = <HelpChapter>[
       'Angrepet som bringer det til 0 tar redet: 2 seierspoeng.',
     ]),
   ]),
-  HelpChapter('caravans', Icons.route, 'Karavanene', 'Stem med ull og korn på hvor kamelene går.', [
+  HelpChapter('caravans', Icons.route, 'Kamelstiene', 'Stem med ull og korn på hvor kamelene går.', [
     HelpTopic(Icons.water_drop, 'Oasen', [
       'Oasen ligger midt på øya og gir ingenting. Røveren går aldri dit.',
       'Røveren venter ved siden av brettet til den første 7-eren.',
@@ -538,16 +538,16 @@ const _norwegian = <HelpChapter>[
       'Kamelen går på en sti foran en av karavanene. En karavane stopper når den møter en annen.',
     ]),
     HelpTopic(Icons.emoji_events, 'Hva kameler er verdt', [
-      'Veien din ved en kamel teller som 2 veier for Lengste vei.',
+      'Veien din ved en kamel teller som 2 veier for Storveien.',
       'Huset eller byen din med kameler på to av stiene er verdt 1 ekstra poeng.',
       'Det finnes 22 kameler. Spill til 12 poeng.',
     ]),
   ]),
-  HelpChapter('duo', Icons.people, 'Catan for to', 'Regler som gjør et spill for to fullt og spennende.', [
+  HelpChapter('duo', Icons.people, 'Duell', 'Regler som gjør et spill for to fullt og spennende.', [
     HelpTopic(Icons.person_outline, 'To nøytrale spillere', [
       'To grå nøytrale spillere starter med ett hus hver. De får aldri kort.',
       'Hver gang du bygger en vei, får en nøytral spiller en gratis vei. Et hus gir dem et hus (eller en vei hvis de ikke har plass).',
-      'En nøytral spiller kan ta Lengste vei!',
+      'En nøytral spiller kan ta Storveien!',
     ]),
     HelpTopic(Icons.casino, 'Kast to ganger', [
       'Du kaster to ganger hver tur. De to summene er alltid forskjellige.',
@@ -557,7 +557,7 @@ const _norwegian = <HelpChapter>[
       'Du starter med 5. Et nytt hus ved ørkenen gir 2, ved kysten 1, begge 3.',
       'Én gang per tur kan du bruke merker på et tvunget bytte (ta 2 tilfeldige kort fra den andre, gi 2 tilbake) eller sende røveren til ørkenen.',
       'Det koster 1 merke når du ikke leder, 2 når du leder.',
-      'Lever inn en spilt ridder for 2 merker, én gang per tur.',
+      'Lever inn en spilt soldat for 2 merker, én gang per tur.',
     ]),
   ]),
   HelpChapter('variants', Icons.extension, 'Ekstra regler', 'Små regler du kan slå på i innstillingene.', [

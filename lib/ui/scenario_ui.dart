@@ -9,7 +9,7 @@ import 'knights_ui.dart';
 import 'palette.dart';
 import 'i18n.dart';
 
-// Screens for the Merchants & Raiders scenarios.
+// Screens for the Scenarios scenarios.
 
 String fishUseName(FishUse u) => switch (u) {
       FishUse.chaseRobber => tr('Chase the robber off the island', 'Jag røveren bort fra øya'),
@@ -19,7 +19,7 @@ String fishUseName(FishUse u) => switch (u) {
       FishUse.devCard => tr('Draw a development card', 'Trekk et utviklingskort'),
     };
 
-/// Fishermen: trade in fish, or pass on the old boot.
+/// Fishing Grounds: trade in fish, or pass on the old boot.
 Future<void> showFishDialog(BuildContext context, GameController c) => showDialog(
       context: context,
       builder: (_) => AnimatedBuilder(animation: c, builder: (context, _) => _FishDialog(c)),

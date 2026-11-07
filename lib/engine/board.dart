@@ -55,7 +55,7 @@ class Edge {
   int other(int v) => v == a ? b : a;
 }
 
-/// Fishermen: a fishing ground off the coast, on the sea side of [edge]. The
+/// Fishing Grounds: a fishing ground off the coast, on the sea side of [edge]. The
 /// towns on the edge's two corners catch fish when [number] is rolled.
 class FishingGround {
   final int edge, number;
@@ -181,10 +181,10 @@ class Board {
   /// Where the pirate starts, on the sea. Null without sea.
   int? pirateStart;
 
-  /// Fishermen only.
+  /// Fishing Grounds only.
   final List<FishingGround> fishingGrounds = [];
 
-  /// Rivers of Catan: each river as a chain of hexes from the sea inland,
+  /// Gold Rivers: each river as a chain of hexes from the sea inland,
   /// the hexes they flow through, and the paths that cross them (where
   /// bridges go, roads can't).
   final List<List<int>> rivers = [];
@@ -194,7 +194,7 @@ class Board {
   /// Where each river reaches the sea: one coastal path per river.
   final List<int> riverMouths = [];
 
-  /// The Caravans: the oasis, and the three paths its arrows point to,
+  /// Camel Trails: the oasis, and the three paths its arrows point to,
   /// where the three caravans start.
   int? oasisHex;
   final List<int> oasisArrows = [];
@@ -360,7 +360,7 @@ class Board {
     }
   }
 
-  // --- Seafarers: a home island and small islands across the sea ------------
+  // --- Island Hopping: a home island and small islands across the sea ------------
 
   bool _randomizeSea(Random rng, _Layout layout, {required bool lastTry}) {
     for (final h in hexes) {
@@ -540,11 +540,11 @@ class Board {
     return atan2(my - cy, mx - cx);
   }
 
-  /// Where the robber starts: the desert, or the lake in Fishermen.
+  /// Where the robber starts: the desert, or the lake in Fishing Grounds.
   Hex get desert => hexes.firstWhere(
       (h) => h.terrain == Terrain.desert || h.terrain == Terrain.lake || h.terrain == Terrain.swamp || h.terrain == Terrain.oasis);
 
-  /// Fishermen: the first desert becomes the lake, and fishing grounds go
+  /// Fishing Grounds: the first desert becomes the lake, and fishing grounds go
   /// round the home coast, away from the harbors.
   void _addFishing(Random rng) {
     hexes.firstWhere((h) => h.terrain == Terrain.desert).terrain = Terrain.lake;
@@ -579,7 +579,7 @@ class Board {
     }
   }
 
-  /// Rivers of Catan: the desert and the hex with the 2 become swampland
+  /// Gold Rivers: the desert and the hex with the 2 become swampland
   /// (the 12 then also pays on a 2), and two rivers, of 4 and 3 hexes, run
   /// in from the coast without touching each other.
   void _addRivers(Random rng) {
@@ -654,7 +654,7 @@ class Board {
     }
   }
 
-  /// The Caravans: the oasis takes the desert's place and moves to the
+  /// Camel Trails: the oasis takes the desert's place and moves to the
   /// middle of the island (swapping with the hex that was there). Its three
   /// arrows point at every other corner.
   void _addOasis() {

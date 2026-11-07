@@ -536,7 +536,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             leading: Icon(hosted ? Icons.wifi_tethering : Icons.people, color: Palette.accent),
             title: Text(kind, style: const TextStyle(fontWeight: FontWeight.w800)),
-            subtitle: Text(tr("${g.seats.map((s) => s.name).join(', ')} - ${g.settings.mode == GameMode.seafarers ? 'Seafarers' : 'Original'}${g.settings.knights ? ' + Knights' : ''}, turn ${g.turnsPlayed + 1}", "${g.seats.map((s) => s.name).join(', ')} - ${g.settings.mode == GameMode.seafarers ? 'Sjøfarere' : 'Original'}${g.settings.knights ? ' + Riddere' : ''}, tur ${g.turnsPlayed + 1}")),
+            subtitle: Text(tr("${g.seats.map((s) => s.name).join(', ')} - ${g.settings.mode == GameMode.seafarers ? 'Island Hopping' : 'Original'}${g.settings.knights ? ' + Knights' : ''}, turn ${g.turnsPlayed + 1}", "${g.seats.map((s) => s.name).join(', ')} - ${g.settings.mode == GameMode.seafarers ? 'Øyhopping' : 'Original'}${g.settings.knights ? ' + Riddere' : ''}, tur ${g.turnsPlayed + 1}")),
             onTap: onTap,
             trailing: IconButton(
               tooltip: tr('Delete this saved game', 'Slett dette lagrede spillet'),

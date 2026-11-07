@@ -19,16 +19,16 @@ import 'sounds.dart';
 enum BuildMode {
   none, road, settlement, city, ship, moveShip,
 
-  /// Knights & Barbarians.
+  /// Strongholds.
   knight, activateKnight, promoteKnight, knightAction, wall,
 
   /// Picking spots on the board for a progress card.
   progress,
 
-  /// Rivers of Catan.
+  /// Gold Rivers.
   bridge,
 
-  /// Barbarian Attack: a knight on a road. Explorers & Pirates: a lair.
+  /// Coastal Raids: a knight on a road. Into the Fog: a lair.
   guard, lair,
 }
 
@@ -38,7 +38,7 @@ class PlayerSetup {
   const PlayerSetup(this.name, this.color);
 }
 
-/// Catan for Two: the neutral players' pieces, in grey and stone.
+/// Duel: the neutral players' pieces, in grey and stone.
 const _neutralColors = [Color(0xFF9E9E9E), Color(0xFF8D7B68)];
 
 /// What the board should highlight and accept taps on.
@@ -53,7 +53,7 @@ sealed class Splash {
   const Splash();
 }
 
-/// Someone took Longest Road or Largest Army.
+/// Someone took Great Road or Mightiest Army.
 class AwardSplash extends Splash {
   final Award award;
   final int player;
@@ -68,7 +68,7 @@ class StealSplash extends Splash {
   const StealSplash(this.thief, this.victim, this.resource);
 }
 
-/// Seafarers: someone's first settlement on a new island.
+/// Island Hopping: someone's first settlement on a new island.
 class IslandSplash extends Splash {
   final int player;
   const IslandSplash(this.player);
@@ -83,7 +83,7 @@ class BlockedSplash extends Splash {
   const BlockedSplash(this.title, this.reason, {this.missing});
 }
 
-/// Knights & Barbarians: the barbarians landed.
+/// Strongholds: the barbarians landed.
 class BarbarianSplash extends Splash {
   final BarbarianAttack attack;
 
@@ -92,7 +92,7 @@ class BarbarianSplash extends Splash {
   const BarbarianSplash(this.attack, this.defender);
 }
 
-/// Knights & Barbarians: a metropolis was raised.
+/// Strongholds: a metropolis was raised.
 class MetropolisSplash extends Splash {
   final Track track;
   final int player;
@@ -924,7 +924,7 @@ class GameController extends ChangeNotifier {
 
   int? _lastHuman;
 
-  /// Knights & Barbarians: who has to choose something right now, when that
+  /// Strongholds: who has to choose something right now, when that
   /// isn't simply the player whose turn it is.
   int? get chooser {
     if (game.phase == Phase.camelVote) return game.camelVoters.firstOrNull;
@@ -966,7 +966,7 @@ class GameController extends ChangeNotifier {
 
   Color colorOf(int p) => pieceColors[p];
 
-  /// Everyone's colors, then the neutral players' (Catan for Two).
+  /// Everyone's colors, then the neutral players' (Duel).
   List<Color> get pieceColors => [...colors, ..._neutralColors];
   String nameOf(int p) => p < game.playerCount ? game.players[p].name : tr('Neutral', 'Nøytral');
 
@@ -1064,7 +1064,7 @@ class GameController extends ChangeNotifier {
       Phase.pickProgress => tr('Wait until the defenders have picked their cards.', 'Vent til forsvarerne har valgt kortene sine.'),
       Phase.progressDiscard => tr('Wait until extra progress cards are put back.', 'Vent til ekstra fremskrittskort er lagt tilbake.'),
       Phase.retreat => tr('Wait until the chased-off knight has moved.', 'Vent til den bortjagede ridderen har flyttet seg.'),
-      Phase.deserter => tr('Finish the Deserter first.', 'Gjør ferdig Desertøren først.'),
+      Phase.deserter => tr('Finish the Turncoat first.', 'Gjør ferdig Overløperen først.'),
       Phase.giveCards => tr('Wait until the cards have been handed over.', 'Vent til kortene er gitt.'),
       Phase.camelVote || Phase.camelPlace => tr('Wait until the camel has been placed.', 'Vent til kamelen er satt ut.'),
       _ => null,
@@ -1116,7 +1116,7 @@ class GameController extends ChangeNotifier {
     });
   }
 
-  /// Knights & Barbarians buttons that work on knights already standing.
+  /// Strongholds buttons that work on knights already standing.
   void explainKnight(BuildMode m) {
     final title = switch (m) {
       BuildMode.activateKnight => tr("Can't activate a knight", "Kan ikke aktivere en ridder"),
@@ -1245,11 +1245,11 @@ class GameController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Seafarers: the ship picked up in [BuildMode.moveShip], waiting for where to go.
+  /// Island Hopping: the ship picked up in [BuildMode.moveShip], waiting for where to go.
   int? _movingShip;
   int? get movingShip => _movingShip;
 
-  /// Knights & Barbarians: the knight picked in [BuildMode.knightAction].
+  /// Strongholds: the knight picked in [BuildMode.knightAction].
   int? _actingKnight;
   int? get actingKnight => _actingKnight;
 
@@ -1302,7 +1302,7 @@ class GameController extends ChangeNotifier {
     act(game.currentPlayer, PlayProgress(pick.card, targets: List.of(pick.picked)));
   }
 
-  /// Edges where only a ship fits (not a road), for setup and Road Building.
+  /// Edges where only a ship fits (not a road), for setup and Road Crew.
   Set<int> _shipOnlySpots(int p) {
     if (game.players[p].shipsLeft == 0) return {};
     final roads = game.legalRoadSpots(p).toSet();
@@ -1320,7 +1320,7 @@ class GameController extends ChangeNotifier {
 
   BoardTargets get targets {
     final p = game.currentPlayer;
-    // Knights & Barbarians choices made by whoever is asked, on the board.
+    // Strongholds choices made by whoever is asked, on the board.
     switch (game.phase) {
       case Phase.pillage:
         return _chooserHere ? BoardTargets(vertices: game.pillageable(chooser!).toSet()) : BoardTargets.none;
@@ -1511,8 +1511,8 @@ class GameController extends ChangeNotifier {
         final left = game.roadBuildingLeft;
         final piece = game.isSeafarers ? tr('road or ship', 'vei eller skip') : tr('road', 'vei');
         return mine
-            ? to(p, tr("place $left free $piece${left == 1 ? '' : 's'}", "sett ut $left gratis ${left == 1 ? piece : (game.isSeafarers ? 'veier eller skip' : 'veier')}"))
-            : waiting(tr('place free ${piece}s', "sette ut gratis ${game.isSeafarers ? 'veier eller skip' : 'veier'}"));
+            ? to(p, tr("place $left free $piece${left == 1 ? '' : 's'}", "sett ut $left gratis ${left == 1 ? piece : (game.isIsland Hopping ? 'veier eller skip' : 'veier')}"))
+            : waiting(tr('place free ${piece}s', "sette ut gratis ${game.isIsland Hopping ? 'veier eller skip' : 'veier'}"));
       case Phase.goldPick:
         final n = game.goldOwed(viewer);
         if (n > 0 && controls(viewer)) return to(viewer, tr("pick $n card${n == 1 ? '' : 's'} from the gold field", 'velg $n kort fra gullfeltet'));
@@ -1555,7 +1555,7 @@ class GameController extends ChangeNotifier {
         return _chooserHere ? to(who, tr('your knight was chased off. Tap where it retreats', 'ridderen din ble jaget bort. Trykk der den skal trekke seg tilbake')) : tr('Waiting for ${nameOf(who)} to move their knight', 'Venter på at ${nameOf(who)} skal flytte ridderen sin');
       case Phase.deserter:
         final who = chooser!;
-        if (!_chooserHere) return tr('Waiting for ${nameOf(who)} (Deserter)', 'Venter på ${nameOf(who)} (Desertør)');
+        if (!_chooserHere) return tr('Waiting for ${nameOf(who)} (Turncoat)', 'Venter på ${nameOf(who)} (Overløper)');
         return game.ck!.deserterVictim != null
             ? to(who, tr('a knight deserts you. Tap which one leaves', 'en ridder deserterer. Trykk på hvilken som drar'))
             : to(who, tr('tap where your new knight stands', 'trykk der den nye ridderen din skal stå'));

@@ -52,7 +52,7 @@ class Palette {
         Resource.coin => const Color(0xFF5B7DB1),
       };
 
-  /// Knights & Barbarians: the color of each improvement track.
+  /// Strongholds: the color of each improvement track.
   static Color track(Track t) => switch (t) {
         Track.trade => const Color(0xFFE2B714),
         Track.politics => const Color(0xFF3567C4),
@@ -162,20 +162,20 @@ String resourceName(Resource r) => switch (r) {
 
 String scenarioName(Scenario s) => switch (s) {
       Scenario.none => tr('No scenario', 'Ingen scenario'),
-      Scenario.fishermen => tr('Fishermen', 'Fiskerne'),
-      Scenario.rivers => tr('Rivers of Catan', 'Elvene'),
-      Scenario.caravans => tr('The Caravans', 'Karavanene'),
-      Scenario.barbarians => tr('Barbarian Attack', 'Barbarangrep'),
-      Scenario.explorers => tr('Explorers & Pirates', 'Oppdagere og pirater'),
+      Scenario.fishermen => tr('Fishing Grounds', 'Fiskeplassene'),
+      Scenario.rivers => tr('Gold Rivers', 'Gullelvene'),
+      Scenario.caravans => tr('Camel Trails', 'Kamelstiene'),
+      Scenario.barbarians => tr('Coastal Raids', 'Kystangrep'),
+      Scenario.explorers => tr('Into the Fog', 'Inn i tåken'),
     };
 
 String scenarioHelp(Scenario s) => switch (s) {
       Scenario.none => tr('Play the island as it is.', 'Spill på øya slik den er.'),
       Scenario.fishermen => tr('A lake replaces the desert and fishing grounds ring the coast. Towns next to them catch fish, which buy favours: 2 chase the robber away, 3 steal a card, 4 take a resource, 5 build a road, 7 draw a development card. Whoever fishes up the old boot needs a point more to win.', 'En innsjø erstatter ørkenen, og fiskeplasser ligger rundt kysten. Hus ved dem fanger fisk, som kan byttes mot hjelp: 2 jager røveren bort, 3 stjeler et kort, 4 gir en råvare, 5 bygger en vei, 7 gir et utviklingskort. Den som fisker opp den gamle støvelen, trenger ett poeng ekstra for å vinne.'),
       Scenario.rivers => tr('Two rivers cross the island. A house or road beside a river earns 1 gold coin, a bridge across one (2 brick, 1 wood) earns 3. Spend 2 coins for any resource, twice a turn. The richest player gets 1 point; everyone tied for the fewest coins loses 2.', 'To elver renner over øya. Et hus eller en vei ved en elv gir 1 gullmynt, en bro over (2 murstein, 1 skog) gir 3. Bruk 2 mynter på en valgfri råvare, to ganger per tur. Den rikeste får 1 poeng; alle som har færrest mynter mister 2.'),
-      Scenario.caravans => tr('Three camel caravans leave the oasis in the middle. After every turn with a new house or city, everyone bids wool and grain on where the next camel goes. A road beside a camel counts double for Longest Road, and a house or city between two camels is worth 1 point. Play to 12.', 'Tre kamelkaravaner drar ut fra oasen i midten. Etter hver tur med et nytt hus eller en ny by byr alle ull og korn på hvor neste kamel skal. En vei ved en kamel teller dobbelt for Lengste vei, og et hus eller en by mellom to kameler er verdt 1 poeng. Spill til 12.'),
+      Scenario.caravans => tr('Three camel caravans leave the oasis in the middle. After every turn with a new house or city, everyone bids wool and grain on where the next camel goes. A road beside a camel counts double for Great Road, and a house or city between two camels is worth 1 point. Play to 12.', 'Tre kamelkaravaner drar ut fra oasen i midten. Etter hver tur med et nytt hus eller en ny by byr alle ull og korn på hvor neste kamel skal. En vei ved en kamel teller dobbelt for Storveien, og et hus eller en by mellom to kameler er verdt 1 poeng. Spill til 12.'),
       Scenario.barbarians => tr('After every roll, a barbarian lands on each coastal tile with that number, and a tile with barbarians produces nothing (3 at most). Hire knights (1 wool, 1 grain, 1 ore) onto your roads: when the knights around a tile outnumber its barbarians, they are taken prisoner. Every 2 prisoners score 1 point.', 'Etter hvert kast går en barbar i land på hver kystrute med det tallet, og en rute med barbarer gir ingenting (høyst 3). Lei riddere (1 ull, 1 korn, 1 malm) til veiene dine: når ridderne rundt en rute er flere enn barbarene, blir de tatt til fange. Hver 2. fange gir 1 poeng.'),
-      Scenario.explorers => tr('Played on the Seafarers board. Beyond the home island the sea lies in fog. Ships and roads reveal the tiles around them, and discovering land gives you one of its resources. Pirate lairs hide in the fog: a ship beside one can attack it with a crew (1 wool, 1 ore), once a turn. The attack that breaks it (strength 3) captures it for 2 points.', 'Spilles på Sjøfarer-brettet. Utenfor hjemøya ligger havet i tåke. Skip og veier avslører rutene rundt seg, og når du oppdager land får du en av råvarene der. Piratreder skjuler seg i tåken: et skip ved siden av kan angripe med et mannskap (1 ull, 1 malm), én gang per tur. Angrepet som knekker redet (styrke 3) tar det, og gir 2 poeng.'),
+      Scenario.explorers => tr('Played on the Island Hopping board. Beyond the home island the sea lies in fog. Ships and roads reveal the tiles around them, and discovering land gives you one of its resources. Pirate lairs hide in the fog: a ship beside one can attack it with a crew (1 wool, 1 ore), once a turn. The attack that breaks it (strength 3) captures it for 2 points.', 'Spilles på Øyhopping-brettet. Utenfor hjemøya ligger havet i tåke. Skip og veier avslører rutene rundt seg, og når du oppdager land får du en av råvarene der. Piratreder skjuler seg i tåken: et skip ved siden av kan angripe med et mannskap (1 ull, 1 malm), én gang per tur. Angrepet som knekker redet (styrke 3) tar det, og gir 2 poeng.'),
     };
 
 String trackName(Track t) => switch (t) {
@@ -198,31 +198,31 @@ String trackPerk(Track t) => switch (t) {
     };
 
 String progressName(ProgressCard c) => switch (c) {
-      ProgressCard.alchemist => tr('Alchemist', 'Alkymist'),
+      ProgressCard.alchemist => tr('Fortune Teller', 'Spåkone'),
       ProgressCard.crane => tr('Crane', 'Kran'),
       ProgressCard.engineer => tr('Engineer', 'Ingeniør'),
       ProgressCard.inventor => tr('Inventor', 'Oppfinner'),
       ProgressCard.irrigation => tr('Irrigation', 'Vanning'),
       ProgressCard.medicine => tr('Medicine', 'Medisin'),
       ProgressCard.mining => tr('Mining', 'Gruvedrift'),
-      ProgressCard.printer => tr('Printer', 'Trykkeri'),
-      ProgressCard.roadBuilding => tr('Road Building', 'Veibygging'),
+      ProgressCard.printer => tr('Library', 'Bibliotek'),
+      ProgressCard.roadBuilding => tr('Road Crew', 'Veilag'),
       ProgressCard.smith => tr('Smith', 'Smed'),
-      ProgressCard.commercialHarbor => tr('Commercial Harbor', 'Handelshavn'),
-      ProgressCard.masterMerchant => tr('Master Merchant', 'Mesterkjøpmann'),
+      ProgressCard.commercialHarbor => tr('Harbor Deal', 'Havneavtale'),
+      ProgressCard.masterMerchant => tr('Trade Baron', 'Handelsbaron'),
       ProgressCard.merchant => tr('Merchant', 'Kjøpmann'),
-      ProgressCard.merchantFleet => tr('Merchant Fleet', 'Handelsflåte'),
-      ProgressCard.resourceMonopoly => tr('Resource Monopoly', 'Råvaremonopol'),
-      ProgressCard.tradeMonopoly => tr('Trade Monopoly', 'Handelsmonopol'),
-      ProgressCard.bishop => tr('Bishop', 'Biskop'),
-      ProgressCard.constitution => tr('Constitution', 'Grunnlov'),
-      ProgressCard.deserter => tr('Deserter', 'Desertør'),
+      ProgressCard.merchantFleet => tr('Cargo Fleet', 'Lasteflåte'),
+      ProgressCard.resourceMonopoly => tr('Requisition', 'Rekvirering'),
+      ProgressCard.tradeMonopoly => tr('Market Squeeze', 'Markedspress'),
+      ProgressCard.bishop => tr('Tax Collector', 'Skatteoppkrever'),
+      ProgressCard.constitution => tr('Charter', 'Charter'),
+      ProgressCard.deserter => tr('Turncoat', 'Overløper'),
       ProgressCard.diplomat => tr('Diplomat', 'Diplomat'),
       ProgressCard.intrigue => tr('Intrigue', 'Intrige'),
       ProgressCard.saboteur => tr('Saboteur', 'Sabotør'),
       ProgressCard.spy => tr('Spy', 'Spion'),
-      ProgressCard.warlord => tr('Warlord', 'Krigsherre'),
-      ProgressCard.wedding => tr('Wedding', 'Bryllup'),
+      ProgressCard.warlord => tr('Rally', 'Mobilisering'),
+      ProgressCard.wedding => tr('Feast', 'Festmåltid'),
     };
 
 String progressHelp(ProgressCard c) => switch (c) {
@@ -254,11 +254,11 @@ String progressHelp(ProgressCard c) => switch (c) {
     };
 
 String devCardName(DevCard c) => switch (c) {
-      DevCard.knight => tr('Knight', 'Ridder'),
-      DevCard.victoryPoint => tr('Victory Point', 'Seierspoeng'),
-      DevCard.roadBuilding => tr('Road Building', 'Veibygging'),
-      DevCard.yearOfPlenty => tr('Year of Plenty', 'Overflod'),
-      DevCard.monopoly => tr('Monopoly', 'Monopol'),
+      DevCard.knight => tr('Soldier', 'Soldat'),
+      DevCard.victoryPoint => tr('Monument', 'Monument'),
+      DevCard.roadBuilding => tr('Road Crew', 'Veilag'),
+      DevCard.yearOfPlenty => tr('Bountiful Harvest', 'Rik høst'),
+      DevCard.monopoly => tr('Hoard', 'Hamstring'),
     };
 
 String devCardHelp(DevCard c) => switch (c) {

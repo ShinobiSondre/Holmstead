@@ -13,9 +13,9 @@ import 'panels.dart';
 import 'pieces.dart';
 import 'i18n.dart';
 
-// Screens and pickers for Knights & Barbarians.
+// Screens and pickers for Strongholds.
 
-/// Alchemist: choose the red and the yellow die.
+/// Fortune Teller: choose the red and the yellow die.
 Future<(int, int)?> pickDice(BuildContext context) => showDialog<(int, int)>(
       context: context,
       builder: (_) => const _DicePicker(),
@@ -55,7 +55,7 @@ class _DicePickerState extends State<_DicePicker> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: Text(tr('Alchemist', 'Alkymist')),
+        title: Text(tr('Fortune Teller', 'Spåkone')),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(tr('Pick what the dice show. The event die is still rolled.', 'Velg hva terningene viser. Hendelsesterningen blir fortsatt kastet.')),
           const SizedBox(height: 8),
@@ -99,7 +99,7 @@ Future<int?> pickPlayer(BuildContext context, GameController c,
       ),
     );
 
-/// Commercial Harbor: which resource to hand each player.
+/// Harbor Deal: which resource to hand each player.
 Future<Map<int, Resource>?> pickHarborOffers(BuildContext context, GameController c) =>
     showDialog<Map<int, Resource>>(context: context, builder: (_) => _HarborPicker(c));
 
@@ -125,7 +125,7 @@ class _HarborPickerState extends State<_HarborPicker> {
       used[r]++;
     }
     return AlertDialog(
-      title: Text(tr('Commercial Harbor', 'Handelshavn')),
+      title: Text(tr('Harbor Deal', 'Havneavtale')),
       content: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(tr('Give each player a resource. They must give you a commodity of their choice back.', 'Gi hver spiller en råvare. De må gi deg en handelsvare de velger selv tilbake.')),
@@ -175,13 +175,13 @@ class _HarborPickerState extends State<_HarborPicker> {
   }
 }
 
-/// Master Merchant: a richer player, and 2 cards from their hand.
+/// Trade Baron: a richer player, and 2 cards from their hand.
 Future<(int, List<Resource>)?> pickMasterMerchant(BuildContext context, GameController c) async {
   final g = c.game;
   final me = g.currentPlayer;
   final rich = [for (final o in g.richerPlayers(me)) if (g.players[o].hand.isNotEmpty) o];
   final victim = await pickPlayer(context, c,
-      title: tr('Master Merchant', 'Mesterkjøpmann'),
+      title: tr('Trade Baron', 'Handelsbaron'),
       subtitle: tr('Look at the hand of a player with more points', 'Se på hånden til en spiller med flere poeng'),
       players: rich,
       detail: (p) => tr('${g.victoryPoints(p)} points, ${g.players[p].hand.total} cards', '${g.victoryPoints(p)} poeng, ${g.players[p].hand.total} kort'));
@@ -444,7 +444,7 @@ class ProgressDiscardOverlay extends StatelessWidget {
   }
 }
 
-/// Wedding or Commercial Harbor: hand over cards.
+/// Feast or Harbor Deal: hand over cards.
 class GiveCardsOverlay extends StatefulWidget {
   final GameController c;
   const GiveCardsOverlay(this.c, {super.key});
@@ -473,7 +473,7 @@ class _GiveCardsOverlayState extends State<GiveCardsOverlay> {
         Text(tr("${c.nameOf(p)}, give ${c.nameOf(req.to)} $need ${req.commoditiesOnly ? 'commodit${need == 1 ? 'y' : 'ies'}' : 'card${need == 1 ? '' : 's'}'}", "${c.nameOf(p)}, gi ${c.nameOf(req.to)} $need ${req.commoditiesOnly ? (need == 1 ? 'handelsvare' : 'handelsvarer') : 'kort'}"),
             textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
         const SizedBox(height: 4),
-        Text(req.commoditiesOnly ? tr('Commercial Harbor: you got a resource, give a commodity back.', 'Handelshavn: du fikk en råvare, gi en handelsvare tilbake.') : tr('A Wedding: a gift for the bride and groom.', 'Et bryllup: en gave til brudeparet.'),
+        Text(req.commoditiesOnly ? tr('Harbor Deal: you got a resource, give a commodity back.', 'Havneavtale: du fikk en råvare, gi en handelsvare tilbake.') : tr('A Feast: a gift for the bride and groom.', 'Et bryllup: en gave til brudeparet.'),
             style: const TextStyle(color: Palette.inkSoft)),
         const SizedBox(height: 14),
         ResourceSetEditor(

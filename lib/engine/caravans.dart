@@ -1,9 +1,9 @@
 part of 'game.dart';
 
-/// The Caravans (Traders & Barbarians): three caravans of camels set out
+/// Camel Trails (Traders & Barbarians): three caravans of camels set out
 /// from the oasis. After a turn with a new settlement or city, everyone bids
 /// wool and grain on where the next camel goes. A road beside a camel counts
-/// twice for Longest Road; a settlement or city between two camels scores 1.
+/// twice for Great Road; a settlement or city between two camels scores 1.
 extension CaravanRules on Game {
   bool get isCaravans => settings.scenario == Scenario.caravans;
 

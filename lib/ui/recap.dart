@@ -202,8 +202,8 @@ class HexBadge {
 final badges = <HexBadge>[
   HexBadge('first_win', Icons.emoji_events, () => tr('First victory', 'Første seier'), () => tr('Win a game', 'Vinn et spill')),
   HexBadge('five_wins', Icons.military_tech, () => tr('Seasoned settler', 'Erfaren nybygger'), () => tr('Win 5 games', 'Vinn 5 spill')),
-  HexBadge('road', Icons.add_road, () => tr('Road builder', 'Veibygger'), () => tr('End a game with Longest Road', 'Avslutt et spill med Lengste vei')),
-  HexBadge('army', Icons.shield, () => tr('General', 'General'), () => tr('End a game with Largest Army', 'Avslutt et spill med Største hær')),
+  HexBadge('road', Icons.add_road, () => tr('Road builder', 'Veibygger'), () => tr('End a game with Great Road', 'Avslutt et spill med Storveien')),
+  HexBadge('army', Icons.shield, () => tr('General', 'General'), () => tr('End a game with Mightiest Army', 'Avslutt et spill med Mektigste hær')),
   HexBadge('cities', Icons.location_city, () => tr('City planner', 'Byplanlegger'), () => tr('Have 4 cities in one game', 'Ha 4 byer i ett spill')),
   HexBadge('trader', Icons.swap_horiz, () => tr('Merchant', 'Kjøpmann'), () => tr('Make 6 trades in one game', 'Gjør 6 bytter i ett spill')),
   HexBadge('comeback', Icons.trending_up, () => tr('Comeback', 'Comeback'), () => tr('Win after being last halfway through', 'Vinn etter å ha ligget sist halvveis')),

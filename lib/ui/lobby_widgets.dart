@@ -63,7 +63,7 @@ class SettingsEditor extends StatelessWidget {
         child: SegmentedButton<GameMode>(
           segments: [
             ButtonSegment(value: GameMode.original, icon: Icon(Icons.hexagon_outlined), label: Text(tr('Original', 'Original'))),
-            ButtonSegment(value: GameMode.seafarers, icon: Icon(Icons.sailing), label: Text(tr('Seafarers', 'Sjøfarere'))),
+            ButtonSegment(value: GameMode.seafarers, icon: Icon(Icons.sailing), label: Text(tr('Island Hopping', 'Øyhopping'))),
           ],
           selected: {value.mode},
           onSelectionChanged: edit == null ? null : (m) => edit(_withMode(m.first)),
@@ -81,7 +81,7 @@ class SettingsEditor extends StatelessWidget {
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
         secondary: const Icon(Icons.shield, color: Palette.barbarian),
-        title: Text(tr('Knights & Barbarians', 'Riddere og barbarer'), style: TextStyle(fontWeight: FontWeight.w700)),
+        title: Text(tr('Strongholds', 'Festninger'), style: TextStyle(fontWeight: FontWeight.w700)),
         subtitle: Text(tr('Commodities, city improvements, knights and progress cards. Barbarians raid the island: defend it with your knights.', 'Handelsvarer, byforbedringer, riddere og fremskrittskort. Barbarer angriper øya: forsvar den med ridderne dine.')),
         value: value.knights,
         onChanged: edit == null ? null : (v) => edit(_withKnights(v)),
@@ -99,7 +99,7 @@ class SettingsEditor extends StatelessWidget {
           tilePadding: EdgeInsets.zero,
           childrenPadding: EdgeInsets.zero,
           leading: const Icon(Icons.extension, color: Palette.oceanBottom),
-          title: Text(tr('Merchants & Raiders', 'Kjøpmenn og røvere'), style: TextStyle(fontWeight: FontWeight.w700)),
+          title: Text(tr('Scenarios', 'Scenarier'), style: TextStyle(fontWeight: FontWeight.w700)),
           subtitle: Text(_extrasSummary(), style: const TextStyle(fontSize: 12.5, color: Palette.inkSoft)),
           children: [
             DropdownButton<Scenario>(
@@ -116,7 +116,7 @@ class SettingsEditor extends StatelessWidget {
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: Text(tr('Catan for two', 'Catan for to')),
+              title: Text(tr('Duel', 'Duell')),
               subtitle: Text(tr('Only with 2 players: two neutral players grow with you, you roll twice a turn, and trade tokens buy a forced trade or send the robber home',
                   'Bare med 2 spillere: to nøytrale spillere vokser med dere, dere kaster to ganger per tur, og byttemerker gir et tvunget bytte eller sender røveren hjem')),
               value: value.twoPlayer,
@@ -171,7 +171,7 @@ class SettingsEditor extends StatelessWidget {
     ]);
   }
 
-  /// Seafarers games run longer, so its usual target is suggested when the
+  /// Island Hopping games run longer, so its usual target is suggested when the
   /// player hasn't changed the points themselves.
   GameSettings _withMode(GameMode m) {
     var vp = value.pointsToWin;
@@ -183,8 +183,8 @@ class SettingsEditor extends StatelessWidget {
 
   static const seafarersPoints = 13;
 
-  /// The Caravans is played to 12 (back to 10 when leaving it); Explorers &
-  /// Pirates needs the Seafarers board.
+  /// Camel Trails is played to 12 (back to 10 when leaving it); Explorers &
+  /// Pirates needs the Island Hopping board.
   GameSettings _withScenario(Scenario s) {
     var v = value;
     if (s == Scenario.explorers && v.mode != GameMode.seafarers) v = _withMode(GameMode.seafarers);
@@ -198,7 +198,7 @@ class SettingsEditor extends StatelessWidget {
   String _extrasSummary() {
     final on = [
       if (value.scenario != Scenario.none) scenarioName(value.scenario),
-      if (value.twoPlayer) tr('Catan for two', 'Catan for to'),
+      if (value.twoPlayer) tr('Duel', 'Duell'),
       if (value.friendlyRobber) tr('friendly robber', 'snill røver'),
       if (value.harbormaster) tr('harbormaster', 'havnesjef'),
       if (value.balancedDice) tr('balanced dice', 'rettferdige terninger'),
@@ -206,7 +206,7 @@ class SettingsEditor extends StatelessWidget {
     return on.isEmpty ? tr('Scenarios and rule variants', 'Scenarioer og regelvarianter') : on.join(', ');
   }
 
-  /// Knights & Barbarians games are usually played to 13.
+  /// Strongholds games are usually played to 13.
   GameSettings _withKnights(bool on) {
     var vp = value.pointsToWin;
     if (on && vp < Rules.knightsPointsToWin) vp = Rules.knightsPointsToWin;

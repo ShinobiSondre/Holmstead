@@ -171,7 +171,7 @@ GameAction _mainMove(Game g, Random rng, int p) {
   return pick(options);
 }
 
-/// Knights & Barbarians moves that are legal right now, with random choices.
+/// Strongholds moves that are legal right now, with random choices.
 List<GameAction> _knightsMoves(Game g, Random rng, int p) {
   T pick<T>(List<T> xs) => xs[rng.nextInt(xs.length)];
   final out = <GameAction>[];

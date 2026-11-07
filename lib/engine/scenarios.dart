@@ -1,7 +1,7 @@
 part of 'game.dart';
 
-/// Rules from Merchants & Raiders: the friendly robber, the harbormaster,
-/// the balanced dice deck and the Fishermen scenario.
+/// Rules from Scenarios: the friendly robber, the harbormaster,
+/// the balanced dice deck and the Fishing Grounds scenario.
 extension ScenarioRules on Game {
   bool get isFishermen => settings.scenario == Scenario.fishermen;
 
@@ -62,7 +62,7 @@ extension ScenarioRules on Game {
     }
   }
 
-  // --- Fishermen ----------------------------------------------------------------
+  // --- Fishing Grounds ----------------------------------------------------------------
 
   static const _bootToken = 0;
 

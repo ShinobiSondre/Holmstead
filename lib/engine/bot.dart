@@ -11,7 +11,7 @@ import 'types.dart';
 /// on whoever is ahead.
 
 /// Who has to act right now, if anyone: the player whose turn it is, or
-/// someone who has to discard, pick gold or answer a Knights & Barbarians
+/// someone who has to discard, pick gold or answer a Strongholds
 /// question. Trade answers are handled by [botTradeAnswer].
 int? actorNow(Game g) {
   final k = g.ck;
@@ -299,7 +299,7 @@ List<GameAction> _builds(Game g, int p, Random rng) {
     out.add(PlaceShip(g.legalShipSpots(p)[rng.nextInt(g.legalShipSpots(p).length)]));
   }
   if (g.canBuildBridge(p)) out.add(BuildBridge(g.legalBridgeSpots(p).first));
-  // Barbarian Attack: knights where barbarians sit, nearest our towns.
+  // Coastal Raids: knights where barbarians sit, nearest our towns.
   if (g.canHireGuard(p)) {
     double worth(int e) {
       var v = 0.0;
@@ -314,7 +314,7 @@ List<GameAction> _builds(Game g, int p, Random rng) {
     final e = _best(g.legalGuardSpots(p), worth);
     if (e != null && worth(e) > 0) out.add(HireGuard(e));
   }
-  // Explorers & Pirates: attack a lair beside our ships.
+  // Into the Fog: attack a lair beside our ships.
   if (g.lairBlockedReason(p) == null) out.add(AttackLair(g.attackableLairs(p).first));
   if (!g.canBuild(p, PieceKind.city) && !g.canBuild(p, PieceKind.settlement) && _shouldBuyDev(g, p)) {
     out.add(const BuyDevCard());
@@ -402,7 +402,7 @@ List<GameAction> _main(Game g, int p, Random rng, Duration offerAge) {
   return out;
 }
 
-/// Knights & Barbarians: knights when the barbarians are near, city
+/// Strongholds: knights when the barbarians are near, city
 /// improvements when affordable.
 List<GameAction> _knightsBuilds(Game g, int p) {
   final out = <GameAction>[];

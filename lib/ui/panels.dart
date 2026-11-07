@@ -96,12 +96,12 @@ class PlayerPanel extends StatelessWidget {
           blink: controller.shownCardCount(player) > g.discardLimit(player) && g.phase != Phase.gameOver),
       if (ck == null) ...[
         _Stat(GameIcons.dev, '${pl.devCardCount}', tooltip: tr('Development cards', 'Utviklingskort')),
-        _Stat(GameIcons.knight, '${pl.knightsPlayed}', tooltip: tr('Knights played (Largest Army)', 'Riddere spilt (Største hær)'), gold: hasArmy),
+        _Stat(GameIcons.knight, '${pl.knightsPlayed}', tooltip: tr('Soldiers played (Mightiest Army)', 'Soldater spilt (Mektigste hær)'), gold: hasArmy),
       ] else ...[
         _Stat(GameIcons.dev, '${ck.hands[player].length}', tooltip: tr('Progress cards', 'Fremskrittskort')),
         _Stat(GameIcons.knight, '${g.knightStrength(player)}', tooltip: tr('Strength of active knights', 'Styrken til aktive riddere')),
       ],
-      _Stat(GameIcons.road, '${pl.longestRoad}', tooltip: tr('Longest road (Longest Road)', 'Lengste vei'), gold: hasRoad),
+      _Stat(GameIcons.road, '${pl.longestRoad}', tooltip: tr('Longest road (Great Road)', 'Storveien'), gold: hasRoad),
       if (g.settings.harbormaster)
         _Stat(Icons.anchor, '${g.harborPoints(player)}',
             tooltip: tr('Harbor points (Harbormaster from ${Rules.minHarborPoints})', 'Havnepoeng (Havnesjef fra ${Rules.minHarborPoints})'), gold: g.harbormasterHolder == player),
@@ -415,13 +415,13 @@ List<InlineSpan> describeEvent(GameEvent e, GameController c) {
         name(victim),
       ];
     case MonopolyTaken(:final player, :final resource):
-      return [name(player), t(tr(' took ${e.total} ', ' tok ${e.total} ')), cards(ResourceSet.single(resource)), t(tr(' with Monopoly', ' med Monopol'))];
+      return [name(player), t(tr(' took ${e.total} ', ' tok ${e.total} ')), cards(ResourceSet.single(resource)), t(tr(' with Hoard', ' med Hamstring'))];
     case YearOfPlentyTaken(:final player, cards: final taken):
-      return [name(player), t(tr(' took ', ' tok ')), cards(taken), t(tr(' with Year of Plenty', ' med Overflod'))];
+      return [name(player), t(tr(' took ', ' tok ')), cards(taken), t(tr(' with Bountiful Harvest', ' med Rik høst'))];
     case AwardChanged(:final award, :final player):
       final label = switch (award) {
-        Award.longestRoad => tr('Longest Road', 'Lengste vei'),
-        Award.largestArmy => tr('Largest Army', 'Største hær'),
+        Award.longestRoad => tr('Great Road', 'Storveien'),
+        Award.largestArmy => tr('Mightiest Army', 'Mektigste hær'),
         Award.harbormaster => tr('the Harbormaster', 'Havnesjefen'),
       };
       return player == null ? [t(tr('Nobody holds $label now', 'Ingen har $label nå'))] : [name(player), t(tr(' takes $label', ' tar $label'))];
@@ -505,11 +505,11 @@ List<InlineSpan> describeEvent(GameEvent e, GameController c) {
           if (players.isNotEmpty) ...[t(tr(' and pillage ', ' og plyndrer ')), ...[for (final p in players) name(p)].expand((x) => [x, t(' ')])],
         ];
       }
-      return [t(tr('The barbarians attack! $strength against $defense. Catan holds', 'Barbarene angriper! $strength mot $defense. Øya holder stand'))];
+      return [t(tr('The barbarians attack! $strength against $defense. the island holds', 'Barbarene angriper! $strength mot $defense. Øya holder stand'))];
     case CityPillaged(:final player):
       return [name(player), t(tr(' lost a city to the barbarians', ' mistet en by til barbarene'))];
     case DefenderAwarded(:final player):
-      return [name(player), t(tr(' is the Defender of Catan: +1 point', ' er øyas forsvarer: +1 poeng'))];
+      return [name(player), t(tr(' is the Defender of the Island: +1 point', ' er øyas forsvarer: +1 poeng'))];
     case ProgressDrawn(:final player, :final track, :final point):
       return [
         name(player),

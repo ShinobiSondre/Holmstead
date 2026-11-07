@@ -330,10 +330,10 @@ Future<void> playDevCard(BuildContext context, GameController c, DevCard card) a
     case DevCard.roadBuilding:
       c.act(p, const PlayRoadBuilding());
     case DevCard.yearOfPlenty:
-      final picked = await pickResources(context, title: tr('Year of Plenty', 'Overflod'), subtitle: tr('Take 2 cards from the bank', 'Ta 2 kort fra banken'), count: 2);
+      final picked = await pickResources(context, title: tr('Bountiful Harvest', 'Rik høst'), subtitle: tr('Take 2 cards from the bank', 'Ta 2 kort fra banken'), count: 2);
       if (picked != null) c.act(p, PlayYearOfPlenty(picked[0], picked[1]));
     case DevCard.monopoly:
-      final picked = await pickResources(context, title: tr('Monopoly', 'Monopol'), subtitle: tr('Take every card of one type', 'Ta alle kort av én type'), count: 1);
+      final picked = await pickResources(context, title: tr('Hoard', 'Hamstring'), subtitle: tr('Take every card of one type', 'Ta alle kort av én type'), count: 1);
       if (picked != null) c.act(p, PlayMonopoly(picked[0]));
     case DevCard.victoryPoint:
       break;
@@ -359,14 +359,14 @@ Future<void> playProgress(BuildContext context, GameController c, ProgressCard c
       c.pickForProgress(card);
     case ProgressCard.merchantFleet:
       final r = await pickResources(context,
-          title: tr('Merchant Fleet', 'Handelsflåte'), subtitle: tr('Trade this kind of card 2:1 with the bank this turn', 'Bytt denne korttypen 2:1 med banken denne turen'), count: 1, types: Resource.values);
+          title: tr('Cargo Fleet', 'Lasteflåte'), subtitle: tr('Trade this kind of card 2:1 with the bank this turn', 'Bytt denne korttypen 2:1 med banken denne turen'), count: 1, types: Resource.values);
       if (r != null) c.act(p, PlayProgress(card, resources: r));
     case ProgressCard.resourceMonopoly:
-      final r = await pickResources(context, title: tr('Resource Monopoly', 'Råvaremonopol'), subtitle: tr('Everyone gives you 2 of this', 'Alle gir deg 2 av denne'), count: 1);
+      final r = await pickResources(context, title: tr('Requisition', 'Rekvirering'), subtitle: tr('Everyone gives you 2 of this', 'Alle gir deg 2 av denne'), count: 1);
       if (r != null) c.act(p, PlayProgress(card, resources: r));
     case ProgressCard.tradeMonopoly:
       final r = await pickResources(context,
-          title: tr('Trade Monopoly', 'Handelsmonopol'), subtitle: tr('Everyone gives you 1 of this', 'Alle gir deg 1 av denne'), count: 1, types: Resource.commodities);
+          title: tr('Market Squeeze', 'Markedspress'), subtitle: tr('Everyone gives you 1 of this', 'Alle gir deg 1 av denne'), count: 1, types: Resource.commodities);
       if (r != null) c.act(p, PlayProgress(card, resources: r));
     case ProgressCard.commercialHarbor:
       final offers = await pickHarborOffers(context, c);
@@ -381,7 +381,7 @@ Future<void> playProgress(BuildContext context, GameController c, ProgressCard c
       if (picked != null) c.act(p, PlayProgress(card, targets: [picked.$1, picked.$2.index]));
     case ProgressCard.deserter:
       final victim = await pickPlayer(context, c,
-          title: tr('Deserter', 'Desertør'),
+          title: tr('Turncoat', 'Overløper'),
           subtitle: tr('Who loses a knight to you?', 'Hvem mister en ridder til deg?'),
           players: {for (final k in g.ck!.knights.values) if (k.owner != p) k.owner}.toList()..sort());
       if (victim != null) c.act(p, PlayProgress(card, targets: [victim]));
@@ -433,7 +433,7 @@ class _Actions extends StatelessWidget {
         _ActionButton(
           tooltip: tr('Ship: ${_costText(Costs.ship)}', 'Skip: ${_costText(Costs.ship)}'),
           selected: c.mode == BuildMode.ship,
-          // Also a free choice when placing a starting piece or with Road Building.
+          // Also a free choice when placing a starting piece or with Road Crew.
           enabled: canBuildNow
               ? c.canBuild(PieceKind.ship)
               : myTurn &&
@@ -800,7 +800,7 @@ class _BigButton extends StatelessWidget {
 }
 
 
-/// Catan for Two: what trade tokens can do this turn.
+/// Duel: what trade tokens can do this turn.
 Future<void> showTokenDialog(BuildContext context, GameController c) => showDialog(
       context: context,
       builder: (context) => AnimatedBuilder(
@@ -853,7 +853,7 @@ Future<void> showTokenDialog(BuildContext context, GameController c) => showDial
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.shield, color: Palette.inkSoft),
-                title: Text(tr('Turn in a played knight: +2 tokens', 'Lever inn en spilt ridder: +2 merker')),
+                title: Text(tr('Turn in a played soldier: +2 tokens', 'Lever inn en spilt soldat: +2 merker')),
                 subtitle: Text(tr('Once a turn. You have ${g.players[p].knightsPlayed} played.', 'Én gang per tur. Du har ${g.players[p].knightsPlayed} spilt.')),
                 enabled: g.phase == Phase.main && !g.tokensReplenished && g.players[p].knightsPlayed > 0,
                 onTap: () => c.act(p, const ReplenishTokens()),

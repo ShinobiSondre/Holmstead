@@ -103,7 +103,7 @@ class CardTracker {
         } else {
           approximate = true;
         }
-      // Knights & Barbarians costs that a progress card may have waived.
+      // Strongholds costs that a progress card may have waived.
       case CityImproved() || KnightActivated() || KnightPromoted():
         approximate = true;
       default:

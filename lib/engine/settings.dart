@@ -9,7 +9,7 @@ enum GameMode {
   seafarers,
 }
 
-/// Scenarios from Merchants & Raiders. They change the board and add a
+/// Scenarios from Scenarios. They change the board and add a
 /// piece or two of their own.
 enum Scenario {
   none,
@@ -30,7 +30,7 @@ enum Scenario {
   /// roads drive them off. Every 2 prisoners score a point.
   barbarians,
 
-  /// Seafarers only: the sea lies in fog until ships explore it, and pirate
+  /// Island Hopping only: the sea lies in fog until ships explore it, and pirate
   /// lairs wait to be captured.
   explorers,
 }
@@ -44,7 +44,7 @@ class GameSettings {
   /// A larger board, also for two players.
   final bool bigMap;
 
-  /// Knights & Barbarians: city improvements, commodities, knights,
+  /// Strongholds: city improvements, commodities, knights,
   /// barbarians and progress cards instead of development cards.
   final bool knights;
 
@@ -61,7 +61,7 @@ class GameSettings {
 
   final Scenario scenario;
 
-  /// Catan for Two: two neutral players, two rolls a turn and trade tokens.
+  /// Duel: two neutral players, two rolls a turn and trade tokens.
   /// Only used with exactly 2 players.
   final bool twoPlayer;
 

@@ -1,6 +1,6 @@
 part of 'game.dart';
 
-/// Rivers of Catan (Traders & Barbarians): gold coins for building beside
+/// Gold Rivers (Traders & Barbarians): gold coins for building beside
 /// the rivers, bridges across them, and points for the richest and poorest.
 extension RiverRules on Game {
   bool get isRivers => settings.scenario == Scenario.rivers;

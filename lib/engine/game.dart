@@ -24,13 +24,13 @@ enum Phase {
   main,
   roadBuilding,
 
-  /// Seafarers: players owed gold-field cards choose them.
+  /// Island Hopping: players owed gold-field cards choose them.
   goldPick,
 
   /// 5-6 players: after each turn the others may build in turn, one by one.
   specialBuild,
 
-  /// Knights & Barbarians: players the barbarians beat pick a city to lose.
+  /// Strongholds: players the barbarians beat pick a city to lose.
   pillage,
 
   /// A shared win against the barbarians: each picks a progress deck.
@@ -42,13 +42,13 @@ enum Phase {
   /// A chased-off knight's owner picks where it goes.
   retreat,
 
-  /// Deserter: a knight changes sides.
+  /// Turncoat: a knight changes sides.
   deserter,
 
-  /// Wedding or Commercial Harbor: players hand over cards.
+  /// Feast or Harbor Deal: players hand over cards.
   giveCards,
 
-  /// The Caravans: everyone bids wool and grain on the next camel, then the
+  /// Camel Trails: everyone bids wool and grain on the next camel, then the
   /// winner places it.
   camelVote,
   camelPlace,
@@ -73,7 +73,7 @@ class PlayerState {
   int citiesLeft = Rules.citiesPerPlayer;
   int longestRoad = 0;
 
-  /// Seafarers: new islands this player has settled, each worth bonus points.
+  /// Island Hopping: new islands this player has settled, each worth bonus points.
   final Set<int> islandsSettled = {};
 
   PlayerState(this.id, this.name);
@@ -131,11 +131,11 @@ class Game {
   /// Roads, by edge.
   final List<int?> edgeOwner;
 
-  /// Seafarers: ships, by edge. An edge holds a road or a ship, never both.
+  /// Island Hopping: ships, by edge. An edge holds a road or a ship, never both.
   final List<int?> shipOwner;
   int robberHex;
 
-  /// Seafarers: the pirate's sea hex.
+  /// Island Hopping: the pirate's sea hex.
   int? pirateHex;
 
   Phase phase = Phase.setupSettlement;
@@ -151,7 +151,7 @@ class Game {
   bool devCardPlayedThisTurn = false;
   final Map<int, int> pendingDiscards = {};
 
-  /// Seafarers: gold-field cards each player still has to choose.
+  /// Island Hopping: gold-field cards each player still has to choose.
   final Map<int, int> pendingGold = {};
   int roadBuildingLeft = 0;
   List<int> stealCandidates = [];
@@ -169,14 +169,14 @@ class Game {
   /// 5 or 6 players: a bonus build between turns.
   bool get hasSpecialBuild => playerCount > 4;
 
-  /// Seafarers: one ship may be moved per turn, but not one built this turn.
+  /// Island Hopping: one ship may be moved per turn, but not one built this turn.
   bool shipMovedThisTurn = false;
   final Set<int> _shipsBuiltThisTurn = {};
 
-  /// The phase to return to after the robber, Road Building or gold is resolved.
+  /// The phase to return to after the robber, Road Crew or gold is resolved.
   Phase _resumePhase = Phase.main;
 
-  /// Knights & Barbarians state, or null in other games.
+  /// Strongholds state, or null in other games.
   final KnightsState? ck;
 
   /// Balanced dice: the cards still to draw.
@@ -185,26 +185,26 @@ class Game {
   /// Harbormaster: who holds the card.
   int? harbormasterHolder;
 
-  /// Fishermen: the bag of fish tokens (0 is the old boot), each player's
+  /// Fishing Grounds: the bag of fish tokens (0 is the old boot), each player's
   /// tokens, and who has the boot.
   final List<int> fishBag = [];
   final List<List<int>> fish;
   int? bootHolder;
 
-  /// Rivers of Catan: everyone's gold coins, the paths with bridges, who is
+  /// Gold Rivers: everyone's gold coins, the paths with bridges, who is
   /// the wealthiest settler, and how many resources were bought with coins
   /// this turn.
   final List<int> coins;
   final Set<int> bridges = {};
 
-  /// Catan for Two: trade tokens, and whether this turn's token action and
+  /// Duel: trade tokens, and whether this turn's token action and
   /// knight trade-in have been used. Neutral pieces belong to owner ids
   /// [playerCount] and [playerCount] + 1.
   final List<int> tradeTokens;
   bool tokenActionUsed = false;
   bool tokensReplenished = false;
 
-  /// The Caravans: camels by path (the value is the caravan, 0 to 2), each
+  /// Camel Trails: camels by path (the value is the caravan, 0 to 2), each
   /// caravan's front corner (null before it starts) and whether it has ended,
   /// camels still to place after this turn, and the vote in progress.
   final Map<int, int> camels = {};
@@ -217,13 +217,13 @@ class Game {
   int? camelFinisher;
   int? camelPlacer;
 
-  /// Barbarian Attack: barbarians by tile, knights by path (the owner), and
+  /// Coastal Raids: barbarians by tile, knights by path (the owner), and
   /// everyone's prisoners.
   final Map<int, int> barbarians = {};
   final Map<int, int> guards = {};
   final List<int> prisoners;
 
-  /// Explorers & Pirates: tiles still in fog, pirate lairs by tile (their
+  /// Into the Fog: tiles still in fog, pirate lairs by tile (their
   /// strength), lairs each player has captured, and this turn's attack.
   final Set<int> fog = {};
   final Map<int, int> lairs = {};
@@ -275,7 +275,7 @@ class Game {
     final game = Game._(rng, board, players, deck, settings, ck);
     if (settings.scenario == Scenario.fishermen) game.fishBag.addAll(ScenarioRules.newFishBag(rng));
     if (game.isDuo) game._placeNeutralStart();
-    // The Caravans: the robber waits beside the board until the first 7.
+    // Camel Trails: the robber waits beside the board until the first 7.
     if (settings.scenario == Scenario.caravans) game.robberHex = -1;
     if (game.isExplorers) game._setUpFog();
     if (ck != null) {
@@ -308,7 +308,7 @@ class Game {
 
   int get playerCount => players.length;
 
-  /// The kinds of cards in this game: with commodities in Knights & Barbarians.
+  /// The kinds of cards in this game: with commodities in Strongholds.
   List<Resource> get cardTypes => ck != null ? Resource.values : Resource.basics;
 
   /// True until the first regular turn starts.
@@ -356,7 +356,7 @@ class Game {
       EndTurn() => _endTurn(player),
       SpendFish(:final use, :final target, :final resource) when ck == null => _spendFish(player, use, target, resource),
       PassBoot(:final to) when ck == null => _passBoot(player, to),
-      _ when ck == null => 'That is only in Knights & Barbarians.',
+      _ when ck == null => 'That is only in Strongholds.',
       BuildKnight(:final vertex) => _buildKnight(player, vertex),
       ActivateKnight(:final vertex) => _activateKnight(player, vertex),
       PromoteKnight(:final vertex) => _promoteKnight(player, vertex),
@@ -436,11 +436,11 @@ class Game {
       final res = hex.terrain.resource;
       for (final v in hex.vertices) {
         final owner = vertexOwner[v];
-        // Neutral pieces (Catan for Two) never collect.
+        // Neutral pieces (Duel) never collect.
         if (owner == null || owner >= playerCount) continue;
         final city = vertexBuilding[v] == Building.city;
         final amount = city ? 2 : 1;
-        // Knights & Barbarians: a city on forest, pasture or mountains makes
+        // Strongholds: a city on forest, pasture or mountains makes
         // one resource and one commodity.
         final commodity = ck != null && city ? _commodityOf(hex.terrain) : null;
         if (hex.terrain == Terrain.gold) {
@@ -618,7 +618,7 @@ class Game {
       lastSetupVertex = v;
       phase = Phase.setupRoad;
       if (setupRound == 2 && ck != null) {
-        // Knights & Barbarians: the second starting piece is a city.
+        // Strongholds: the second starting piece is a city.
         vertexBuilding[v] = Building.city;
         players[p].citiesLeft--;
         players[p].settlementsLeft++;
@@ -715,7 +715,7 @@ class Game {
     _explore(p, e);
   }
 
-  /// After a free road or ship from Road Building.
+  /// After a free road or ship from Road Crew.
   void _afterFreePiece(int p) {
     roadBuildingLeft--;
     _updateLongestRoad();
@@ -730,7 +730,7 @@ class Game {
       (isSeafarers && players[p].shipsLeft > 0 && legalShipSpots(p).isNotEmpty);
 
   String? _placeShip(int p, int e) {
-    if (!isSeafarers) return 'Ships are only in Seafarers.';
+    if (!isSeafarers) return 'Ships are only in Island Hopping.';
     if (e < 0 || e >= board.edges.length) return 'Invalid spot.';
     if (phase == Phase.setupRoad) {
       final err = _requireTurn(p, {Phase.setupRoad});
@@ -770,7 +770,7 @@ class Game {
   }
 
   String? _moveShip(int p, int from, int to) {
-    if (!isSeafarers) return 'Ships are only in Seafarers.';
+    if (!isSeafarers) return 'Ships are only in Island Hopping.';
     final err = _requireTurn(p, {Phase.main});
     if (err != null) return err;
     if (from < 0 || from >= board.edges.length || to < 0 || to >= board.edges.length) return 'Invalid spot.';
@@ -821,7 +821,7 @@ class Game {
   String? _buyDevCard(int p) {
     final err = _requireTurn(p, _buildPhases);
     if (err != null) return err;
-    if (ck != null) return 'Knights & Barbarians has progress cards instead of development cards.';
+    if (ck != null) return 'Strongholds has progress cards instead of development cards.';
     if (devDeck.isEmpty) return 'No development cards left.';
     if (!players[p].hand.covers(Costs.devCard)) return "You can't afford a development card.";
     _pay(p, Costs.devCard);
@@ -1079,7 +1079,7 @@ class Game {
     for (final pl in players) {
       pl.longestRoad = computeLongestRoad(pl.id);
     }
-    // Catan for Two: a neutral player can take Longest Road too.
+    // Duel: a neutral player can take Great Road too.
     final lengths = [
       ...players.map((p) => p.longestRoad),
       if (isDuo) for (final n in neutrals) computeLongestRoad(n),
@@ -1125,7 +1125,7 @@ class Game {
       final owner = vertexOwner[next];
       used.add(e);
       final blocked = (owner != null && owner != p) || _enemyKnight(p, next);
-      // The Caravans: a road beside a camel counts twice.
+      // Camel Trails: a road beside a camel counts twice.
       final length = road && camels.containsKey(e) ? 2 : 1;
       best = max(best, length + (blocked ? 0 : _routeDfs(p, next, used, ship)));
       used.remove(e);
@@ -1193,13 +1193,13 @@ class Game {
     if (!vertex.isLand || vertexOwner[v] != null || (ck?.knights.containsKey(v) ?? false)) return false;
     if (vertex.neighbors.any((n) => vertexOwner[n] != null)) return false;
     if (setup) {
-      // Seafarers games start on the home island.
+      // Island Hopping games start on the home island.
       return !isSeafarers || vertex.hexes.any((h) => board.hexes[h].island == 0);
     }
     return vertex.edges.any((e) => edgeOwner[e] == p || shipOwner[e] == p);
   }
 
-  /// Knights & Barbarians: another player's knight blocks roads like a town.
+  /// Strongholds: another player's knight blocks roads like a town.
   bool _enemyKnight(int p, int v) {
     final k = ck?.knights[v];
     return k != null && k.owner != p;

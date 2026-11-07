@@ -25,19 +25,19 @@ class PlaceCity extends GameAction {
   const PlaceCity(this.vertex);
 }
 
-/// Seafarers: build a ship on a sea edge.
+/// Island Hopping: build a ship on a sea edge.
 class PlaceShip extends GameAction {
   final int edge;
   const PlaceShip(this.edge);
 }
 
-/// Seafarers: move the ship at the open end of a shipping line, once a turn.
+/// Island Hopping: move the ship at the open end of a shipping line, once a turn.
 class MoveShip extends GameAction {
   final int from, to;
   const MoveShip(this.from, this.to);
 }
 
-/// Seafarers: choose the resources a gold field pays out.
+/// Island Hopping: choose the resources a gold field pays out.
 class PickGold extends GameAction {
   final ResourceSet cards;
   const PickGold(this.cards);
@@ -115,54 +115,54 @@ class TakeCounter extends GameAction {
   const TakeCounter(this.partner);
 }
 
-/// Rivers of Catan: a bridge across a river.
+/// Gold Rivers: a bridge across a river.
 class BuildBridge extends GameAction {
   final int edge;
   const BuildBridge(this.edge);
 }
 
-/// Rivers of Catan: 2 coins for one resource from the bank.
+/// Gold Rivers: 2 coins for one resource from the bank.
 class BuyWithCoins extends GameAction {
   final Resource resource;
   const BuyWithCoins(this.resource);
 }
 
-/// Catan for Two: draw 2 random cards from the other player and give them
+/// Duel: draw 2 random cards from the other player and give them
 /// [give] (2 cards, or 1 if either of you has just one).
 class ForcedTrade extends GameAction {
   final ResourceSet give;
   const ForcedTrade(this.give);
 }
 
-/// Catan for Two: send the robber back to the desert.
+/// Duel: send the robber back to the desert.
 class RobberToDesert extends GameAction {
   const RobberToDesert();
 }
 
-/// Catan for Two: turn in a played knight for 2 trade tokens.
+/// Duel: turn in a played knight for 2 trade tokens.
 class ReplenishTokens extends GameAction {
   const ReplenishTokens();
 }
 
-/// The Caravans: votes for the next camel, in wool and grain (may be none).
+/// Camel Trails: votes for the next camel, in wool and grain (may be none).
 class CamelBid extends GameAction {
   final ResourceSet votes;
   const CamelBid(this.votes);
 }
 
-/// The Caravans: the vote's winner puts the camel on [edge].
+/// Camel Trails: the vote's winner puts the camel on [edge].
 class PlaceCamel extends GameAction {
   final int edge;
   const PlaceCamel(this.edge);
 }
 
-/// Barbarian Attack: a knight on one of your roads.
+/// Coastal Raids: a knight on one of your roads.
 class HireGuard extends GameAction {
   final int edge;
   const HireGuard(this.edge);
 }
 
-/// Explorers & Pirates: a crew attacks the pirate lair at [hex].
+/// Into the Fog: a crew attacks the pirate lair at [hex].
 class AttackLair extends GameAction {
   final int hex;
   const AttackLair(this.hex);
@@ -176,7 +176,7 @@ class EndTurn extends GameAction {
   const EndTurn();
 }
 
-// --- Knights & Barbarians -----------------------------------------------------
+// --- Strongholds -----------------------------------------------------
 
 /// Place a basic knight on an empty corner along your roads.
 class BuildKnight extends GameAction {
@@ -249,7 +249,7 @@ class PickProgressDeck extends GameAction {
   const PickProgressDeck(this.track);
 }
 
-/// Hands over cards someone is owed: for a Wedding or a Commercial Harbor.
+/// Hands over cards someone is owed: for a Feast or a Harbor Deal.
 class GiveCards extends GameAction {
   final ResourceSet cards;
   const GiveCards(this.cards);
@@ -261,16 +261,16 @@ class PillageCity extends GameAction {
   const PillageCity(this.vertex);
 }
 
-/// Deserter: the victim picks which knight leaves, or the player picks where
+/// Turncoat: the victim picks which knight leaves, or the player picks where
 /// the deserter goes.
 class PickKnight extends GameAction {
   final int vertex;
   const PickKnight(this.vertex);
 }
 
-// --- Merchants & Raiders --------------------------------------------------------
+// --- Scenarios --------------------------------------------------------
 
-/// Fishermen: trade in fish for a favour. [target] is the player to steal
+/// Fishing Grounds: trade in fish for a favour. [target] is the player to steal
 /// from, [resource] the resource to take.
 class SpendFish extends GameAction {
   final FishUse use;
@@ -279,7 +279,7 @@ class SpendFish extends GameAction {
   const SpendFish(this.use, {this.target = -1, this.resource});
 }
 
-/// Fishermen: hand the old boot to a player with at least as many points.
+/// Fishing Grounds: hand the old boot to a player with at least as many points.
 class PassBoot extends GameAction {
   final int to;
   const PassBoot(this.to);
