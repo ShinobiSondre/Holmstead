@@ -1,0 +1,12 @@
+name = "hexlands-maps"
+main = "worker.js"
+compatibility_date = "2026-10-01"
+
+[vars]
+MAPS_REPO = "ShinobiSondre/hexlands-maps"
+PACKAGE_NAME = "no.sondre.hexlands"
+PRODUCT_ID = "hexlands_plus"
+
+# Secrets (set with `npx wrangler secret put NAME`):
+#   GITHUB_TOKEN
+#   GOOGLE_SERVICE_ACCOUNT
