@@ -29,6 +29,9 @@ import 'panels.dart';
 import 'photos.dart';
 import 'placement_help.dart';
 import 'plus_screen.dart';
+import 'friends_screen.dart';
+import '../net/friends.dart';
+import '../net/push.dart';
 import '../store/plus.dart';
 import 'recap.dart';
 import 'i18n.dart';
@@ -70,6 +73,12 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
   @override
   void initState() {
     super.initState();
+    Friends.onJoin = _joinOnlineCode;
+    Push.onInviteTapped = _joinOnlineCode;
+    Push.onFriendTapped = () {
+      if (mounted) showFriends(context);
+    };
+    WidgetsBinding.instance.addPostFrameCallback((_) => Push.ready());
     _loadChoices();
     _loadSaves();
     // Names are saved as they are typed, so they survive closing the app.
@@ -85,6 +94,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
     _savedMyName = _myName.text;
     SavedGames.remember({'me': _myName.text});
     _saveProfile();
+    Friends.instance.rename(_nameForNearby);
   }
 
   // --- The profile file ------------------------------------------------------
@@ -285,6 +295,8 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
     _savedMyName = _myName.text;
     _savedNames = [for (final n in _names) n.text];
     _loaded = true;
+    // Friends and invites (online only; quietly waits without internet).
+    if (ProfileFile.enabled) Friends.instance.start(_nameForNearby);
     // First start with the file: write it from what was saved before.
     if (profile == null) _saveProfile();
   }
@@ -418,6 +430,26 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
             photo: _myPhoto,
           ),
         ))
+        .then((_) => _reloadAfterGame());
+  }
+
+  /// Joins an online game straight away (from an invite).
+  Future<void> _joinOnlineCode(String code) async {
+    final clean = Online.cleanCode(code);
+    if (clean == null || !mounted) return;
+    // Back to the home screen first, if a game or menu is open.
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    SavedGames.remember({'me': _myName.text});
+    await _stopNearby();
+    if (!mounted) return;
+    Navigator.of(context)
+        .push(MaterialPageRoute(
+            builder: (_) => JoinScreen(
+                name: _nameForNearby,
+                createLink: () => OnlineClientLink(clean),
+                autoJoin: JoinScreen.joinFirst,
+                photo: _myPhoto,
+                onlineCode: clean)))
         .then((_) => _reloadAfterGame());
   }
 
@@ -674,6 +706,18 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
                       onPressed: () => showHowToPlay(context, settings: _settings, players: _count),
                       icon: const Icon(Icons.menu_book),
                       label: Text(tr('How to play', 'Slik spiller du'), style: TextStyle(fontWeight: FontWeight.w800)),
+                    ),
+                    AnimatedBuilder(
+                      animation: Friends.instance,
+                      builder: (context, _) {
+                        final waiting = Friends.instance.requests.length + Friends.instance.invites.length;
+                        return TextButton.icon(
+                          style: TextButton.styleFrom(foregroundColor: Colors.white),
+                          onPressed: () => showFriends(context),
+                          icon: Badge(isLabelVisible: waiting > 0, label: Text('$waiting'), child: const Icon(Icons.people)),
+                          label: Text(tr('Friends', 'Venner'), style: const TextStyle(fontWeight: FontWeight.w800)),
+                        );
+                      },
                     ),
                     AnimatedBuilder(
                       animation: Plus.instance,

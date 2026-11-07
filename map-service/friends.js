@@ -1,0 +1,309 @@
+// Friends: each player has a friend code (8 letters/digits) and a secret
+// key, kept on their phone. One Durable Object per player holds their name,
+// friends, friend requests, game invites and push token (Firebase Cloud
+// Messaging), so invites arrive as a notification when the app is closed.
+//
+// POST /p/register {name}                 -> {code, key}
+// POST /p/update   {code,key,name?,push?} -> {ok}
+// POST /p/state    {code,key}             -> {name, friends, requests, invites}
+// POST /p/request  {code,key,to}          -> {ok, friends?}   (ask to be friends)
+// POST /p/answer   {code,key,from,yes}    -> {ok}
+// POST /p/remove   {code,key,friend}      -> {ok}
+// POST /p/invite   {code,key,to,room}     -> {ok, pushed}
+// POST /p/dismiss  {code,key,room}        -> {ok}
+
+const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const INVITE_MINUTES = 30;
+const MAX_FRIENDS = 200;
+
+function newCode(n) {
+  const b = crypto.getRandomValues(new Uint8Array(n));
+  return [...b].map((x) => ALPHABET[x % ALPHABET.length]).join('');
+}
+
+function cleanCode(c) {
+  const s = String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return /^[A-Z2-9]{8}$/.test(s) ? s : null;
+}
+
+function cleanName(n) {
+  return String(n || '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24) || 'Player';
+}
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
+}
+
+const player = (env, code) => env.PLAYERS.get(env.PLAYERS.idFromName(code));
+
+async function call(env, code, op, body) {
+  const res = await player(env, code).fetch('https://player/' + op, { method: 'POST', body: JSON.stringify(body) });
+  return { status: res.status, data: await res.json().catch(() => ({})) };
+}
+
+/** Routes /p/... requests; null for other paths. */
+export async function friendsFetch(request, env) {
+  const url = new URL(request.url);
+  if (!url.pathname.startsWith('/p/')) return null;
+  if (request.method !== 'POST') return json({ error: 'Not found' }, 404);
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== 'object') return json({ error: 'Bad request' }, 400);
+  const op = url.pathname.slice(3);
+
+  if (op === 'register') {
+    for (let i = 0; i < 5; i++) {
+      const code = newCode(8);
+      const key = newCode(24);
+      const r = await call(env, code, 'create', { key, name: cleanName(body.name) });
+      if (r.status === 200) return json({ code, key });
+    }
+    return json({ error: 'Try again' }, 503);
+  }
+
+  const code = cleanCode(body.code);
+  if (!code || typeof body.key !== 'string') return json({ error: 'Not signed in' }, 401);
+  const me = { code, key: body.key };
+
+  switch (op) {
+    case 'update': {
+      const r = await call(env, code, 'update', { ...me, name: body.name, push: body.push });
+      // A new name shows up in friends' lists too.
+      if (r.status === 200 && r.data.renamed) {
+        for (const f of r.data.friends) await call(env, f, 'rename', { system: true, friend: code, name: r.data.name });
+      }
+      return json({ ok: r.status === 200 }, r.status);
+    }
+    case 'state':
+      return relay(await call(env, code, 'state', me));
+    case 'dismiss':
+      return relay(await call(env, code, 'dismiss', { ...me, room: body.room }));
+    case 'remove': {
+      const friend = cleanCode(body.friend);
+      if (!friend) return json({ error: 'Bad friend code' }, 400);
+      const r = await call(env, code, 'unfriend', { ...me, friend });
+      if (r.status === 200) await call(env, friend, 'unfriend', { system: true, friend: code });
+      return relay(r);
+    }
+    case 'request': {
+      const to = cleanCode(body.to);
+      if (!to) return json({ error: 'That friend code is not right: it is 8 letters and digits.' }, 400);
+      if (to === code) return json({ error: "That's your own code." }, 400);
+      const mine = await call(env, code, 'whoami', me);
+      if (mine.status !== 200) return relay(mine);
+      const r = await call(env, to, 'incoming', { system: true, from: code, name: mine.data.name });
+      if (r.status !== 200) return relay(r);
+      // They had already asked us: friends straight away.
+      if (r.data.friends) await call(env, code, 'befriend', { system: true, friend: to, name: r.data.name });
+      else await call(env, code, 'outgoing', { system: true, to, name: r.data.name });
+      if (!r.data.friends) await push(env, r.data.push, mine.data.name + ' wants to be your friend', 'Open Holmstead to accept.', { type: 'friend', from: code });
+      return json({ ok: true, friends: !!r.data.friends, name: r.data.name });
+    }
+    case 'answer': {
+      const from = cleanCode(body.from);
+      if (!from) return json({ error: 'Bad friend code' }, 400);
+      const r = await call(env, code, 'answer', { ...me, from, yes: !!body.yes });
+      if (r.status !== 200) return relay(r);
+      if (body.yes) await call(env, from, 'befriend', { system: true, friend: code, name: r.data.name });
+      else await call(env, from, 'unfriend', { system: true, friend: code });
+      return json({ ok: true });
+    }
+    case 'invite': {
+      const to = cleanCode(body.to);
+      const room = String(body.room || '').toUpperCase();
+      if (!to || !/^[A-Z2-9]{5}$/.test(room)) return json({ error: 'Bad invite' }, 400);
+      const mine = await call(env, code, 'whoami', me);
+      if (mine.status !== 200) return relay(mine);
+      if (!mine.data.friends.includes(to)) return json({ error: 'You can only invite friends.' }, 403);
+      const r = await call(env, to, 'invited', { system: true, from: code, name: mine.data.name, room });
+      if (r.status !== 200) return relay(r);
+      const pushed = await push(env, r.data.push, mine.data.name + ' invites you to play', 'Tap to join their Holmstead game.', {
+        type: 'invite',
+        room,
+        from: mine.data.name,
+      });
+      return json({ ok: true, pushed });
+    }
+  }
+  return json({ error: 'Not found' }, 404);
+}
+
+function relay(r) {
+  return json(r.data, r.status);
+}
+
+// --- Push notifications (Firebase Cloud Messaging) ---------------------------
+
+function b64url(bytes) {
+  return btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+let cachedToken = null;
+
+async function fcmAccess(env) {
+  if (cachedToken && cachedToken.until > Date.now()) return cachedToken;
+  const sa = JSON.parse(env.FCM_SERVICE_ACCOUNT);
+  const now = Math.floor(Date.now() / 1000);
+  const enc = new TextEncoder();
+  const head = b64url(enc.encode(JSON.stringify({ alg: 'RS256', typ: 'JWT' })));
+  const claims = b64url(enc.encode(JSON.stringify({
+    iss: sa.client_email,
+    scope: 'https://www.googleapis.com/auth/firebase.messaging',
+    aud: 'https://oauth2.googleapis.com/token',
+    iat: now,
+    exp: now + 3000,
+  })));
+  const pem = sa.private_key.replace(/-----[^-]+-----/g, '').replace(/\s+/g, '');
+  const der = Uint8Array.from(atob(pem), (c) => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, enc.encode(head + '.' + claims));
+  const res = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: 'grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=' + head + '.' + claims + '.' + b64url(sig),
+  });
+  const j = await res.json();
+  if (!j.access_token) throw new Error('FCM sign-in failed');
+  cachedToken = { token: j.access_token, project: sa.project_id, until: Date.now() + 45 * 60 * 1000 };
+  return cachedToken;
+}
+
+/** Sends a notification to a phone's push token. False if push is off. */
+async function push(env, token, title, body, data) {
+  if (!token || !env.FCM_SERVICE_ACCOUNT) return false;
+  try {
+    const { token: access, project } = await fcmAccess(env);
+    const res = await fetch('https://fcm.googleapis.com/v1/projects/' + project + '/messages:send', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + access, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        message: {
+          token,
+          notification: { title, body },
+          data,
+          android: { priority: 'high', notification: { tag: data.room || data.from || 'holmstead' } },
+        },
+      }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+// --- One player --------------------------------------------------------------
+
+export class Player {
+  constructor(state, env) {
+    this.state = state;
+    this.env = env;
+  }
+
+  async load() {
+    return (await this.state.storage.get('p')) || null;
+  }
+
+  async save(p) {
+    await this.state.storage.put('p', p);
+  }
+
+  async fetch(request) {
+    const op = new URL(request.url).pathname.slice(1);
+    const b = await request.json();
+    let p = await this.load();
+
+    if (op === 'create') {
+      if (p) return json({ error: 'taken' }, 409);
+      await this.save({ key: b.key, name: b.name, push: null, friends: {}, requests: {}, sent: {}, invites: [] });
+      return json({ ok: true });
+    }
+    if (!p) return json({ error: 'No player with that code.' }, 404);
+
+    // Only the worker can reach this object. It marks calls it makes on
+    // behalf of another player as system calls (players' own bodies are
+    // never passed through with that flag); the player's own calls carry
+    // their key.
+    const system = b.system === true;
+    const owner = b.key === p.key;
+    const now = Date.now();
+    p.invites = p.invites.filter((i) => now - i.at < INVITE_MINUTES * 60 * 1000);
+
+    if (['update', 'state', 'whoami', 'dismiss', 'answer'].includes(op) || (op === 'unfriend' && !system)) {
+      if (!owner) return json({ error: 'Not signed in' }, 401);
+    } else if (!system) {
+      return json({ error: 'Not allowed' }, 403);
+    }
+
+    switch (op) {
+      case 'update': {
+        const before = p.name;
+        if (b.name !== undefined && b.name !== null) p.name = cleanName(b.name);
+        if (b.push !== undefined) p.push = typeof b.push === 'string' && b.push.length < 4096 ? b.push : null;
+        await this.save(p);
+        return json({ ok: true, renamed: p.name !== before, name: p.name, friends: Object.keys(p.friends) });
+      }
+      case 'rename':
+        if (p.friends[b.friend] !== undefined) p.friends[b.friend] = cleanName(b.name);
+        await this.save(p);
+        return json({ ok: true });
+      case 'whoami':
+        return json({ name: p.name, friends: Object.keys(p.friends) });
+      case 'state':
+        await this.save(p);
+        return json({
+          name: p.name,
+          friends: Object.entries(p.friends).map(([code, name]) => ({ code, name })),
+          requests: Object.entries(p.requests).map(([code, name]) => ({ code, name })),
+          sent: Object.entries(p.sent).map(([code, name]) => ({ code, name })),
+          invites: p.invites,
+        });
+      case 'dismiss':
+        p.invites = p.invites.filter((i) => i.room !== b.room);
+        await this.save(p);
+        return json({ ok: true });
+      case 'incoming': {
+        if (p.friends[b.from]) return json({ ok: true, friends: true, name: p.name, push: null });
+        if (p.sent[b.from]) {
+          // We had asked them: now we're friends.
+          delete p.sent[b.from];
+          p.friends[b.from] = cleanName(b.name);
+          await this.save(p);
+          return json({ ok: true, friends: true, name: p.name });
+        }
+        if (Object.keys(p.requests).length >= MAX_FRIENDS) return json({ error: 'They have too many requests.' }, 429);
+        p.requests[b.from] = cleanName(b.name);
+        await this.save(p);
+        return json({ ok: true, name: p.name, push: p.push });
+      }
+      case 'outgoing':
+        p.sent[b.to] = cleanName(b.name);
+        await this.save(p);
+        return json({ ok: true });
+      case 'answer': {
+        const name = p.requests[b.from];
+        if (name === undefined) return json({ error: 'No such request' }, 404);
+        delete p.requests[b.from];
+        if (b.yes && Object.keys(p.friends).length < MAX_FRIENDS) p.friends[b.from] = name;
+        await this.save(p);
+        return json({ ok: true, name: p.name });
+      }
+      case 'befriend':
+        delete p.sent[b.friend];
+        delete p.requests[b.friend];
+        p.friends[b.friend] = cleanName(b.name);
+        await this.save(p);
+        return json({ ok: true });
+      case 'unfriend':
+        delete p.friends[b.friend];
+        delete p.sent[b.friend];
+        delete p.requests[b.friend];
+        await this.save(p);
+        return json({ ok: true });
+      case 'invited':
+        if (!p.friends[b.from]) return json({ error: 'You can only invite friends.' }, 403);
+        p.invites = [{ from: b.from, name: cleanName(b.name), room: b.room, at: now }, ...p.invites.filter((i) => i.from !== b.from)].slice(0, 20);
+        await this.save(p);
+        return json({ ok: true, push: p.push });
+    }
+    return json({ error: 'Not found' }, 404);
+  }
+}

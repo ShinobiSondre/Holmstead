@@ -1,0 +1,217 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/widgets.dart';
+
+import 'json_file.dart';
+import 'online_transport.dart';
+
+class Friend {
+  final String code, name;
+  const Friend(this.code, this.name);
+}
+
+/// A friend asking this player to join their online game.
+class GameInvite {
+  final String from, name, room;
+  final DateTime at;
+  const GameInvite(this.from, this.name, this.room, this.at);
+}
+
+/// Friends and game invites, through the Holmstead server. Each phone gets a
+/// friend code (and a secret key, kept on the phone) the first time; friends
+/// are added by code. While the app is open it checks for invites every few
+/// seconds; when it's closed, invites arrive as notifications (see Push).
+class Friends extends ChangeNotifier with WidgetsBindingObserver {
+  Friends._();
+  static final instance = Friends._();
+
+  static const _file = JsonFile('holmstead_friends.json');
+
+  String? code;
+  String? _key;
+  String _name = '';
+  String? _push;
+
+  List<Friend> friends = [];
+  List<Friend> requests = [];
+  List<Friend> sent = [];
+  List<GameInvite> invites = [];
+
+  /// Rooms this phone has already been shown, so each invite pops up once.
+  final _seen = <String>{};
+
+  /// A new invite, for the banner over every screen.
+  GameInvite? fresh;
+
+  String? error;
+  bool get ready => code != null;
+
+  /// Set by the home screen: joins an online game by its code.
+  static void Function(String room)? onJoin;
+
+  Timer? _timer;
+  bool _started = false;
+
+  Future<void> start(String name) async {
+    if (_started || !Online.available) return;
+    _started = true;
+    _name = name;
+    final saved = await _file.load();
+    code = saved?['code'] as String?;
+    _key = saved?['key'] as String?;
+    _seen.addAll([for (final r in (saved?['seen'] as List? ?? const [])) '$r']);
+    WidgetsBinding.instance.addObserver(this);
+    await _ensureRegistered();
+    _poll();
+  }
+
+  Future<void> _ensureRegistered() async {
+    if (code != null) return;
+    try {
+      final r = await _post('register', {'name': _name});
+      code = r['code'] as String;
+      _key = r['key'] as String;
+      await _file.save({'code': code, 'key': _key});
+      notifyListeners();
+      if (_push != null) await setPush(_push);
+    } catch (e) {
+      error = "Couldn't reach the Holmstead server.";
+      notifyListeners();
+    }
+  }
+
+  void _poll() {
+    _timer?.cancel();
+    refresh();
+    _timer = Timer.periodic(const Duration(seconds: 20), (_) => refresh());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _poll();
+    } else if (state == AppLifecycleState.paused) {
+      _timer?.cancel();
+    }
+  }
+
+  Map<String, Object?> get _me => {'code': code, 'key': _key};
+
+  static Future<Map<String, Object?>> _post(String op, Map<String, Object?> body) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+    try {
+      final req = await client.postUrl(Uri.parse('${Online.api}/p/$op'));
+      req.headers.contentType = ContentType.json;
+      req.write(jsonEncode(body));
+      final res = await req.close();
+      final text = await res.transform(utf8.decoder).join();
+      final j = text.isEmpty ? <String, Object?>{} : Map<String, Object?>.from(jsonDecode(text) as Map);
+      if (res.statusCode != 200) throw FriendsException('${j['error'] ?? 'Something went wrong (${res.statusCode}).'}');
+      return j;
+    } on SocketException {
+      throw const FriendsException("Couldn't reach the Holmstead server. Check your internet connection.");
+    } on TimeoutException {
+      throw const FriendsException("Couldn't reach the Holmstead server. Check your internet connection.");
+    } finally {
+      client.close();
+    }
+  }
+
+  List<Friend> _list(Object? l) => [
+        for (final e in (l as List? ?? const []))
+          Friend('${(e as Map)['code']}', '${e['name']}'),
+      ];
+
+  Future<void> refresh() async {
+    if (code == null) return _ensureRegistered();
+    try {
+      final s = await _post('state', _me);
+      friends = _list(s['friends'])..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      requests = _list(s['requests']);
+      sent = _list(s['sent']);
+      invites = [
+        for (final e in (s['invites'] as List? ?? const []))
+          GameInvite('${(e as Map)['from']}', '${e['name']}', '${e['room']}', DateTime.fromMillisecondsSinceEpoch((e['at'] as num).toInt())),
+      ];
+      error = null;
+      for (final i in invites) {
+        if (_seen.add(i.room)) fresh = i;
+      }
+      if (fresh != null) await _file.update({'seen': _seen.toList().reversed.take(50).toList()});
+      notifyListeners();
+    } catch (e) {
+      error = '$e';
+      notifyListeners();
+    }
+  }
+
+  Future<String?> _do(String op, Map<String, Object?> extra) async {
+    await _ensureRegistered();
+    if (code == null) return error;
+    try {
+      await _post(op, {..._me, ...extra});
+      await refresh();
+      return null;
+    } catch (e) {
+      return '$e';
+    }
+  }
+
+  /// Sends a friend request (or accepts theirs). Null when it worked.
+  Future<String?> add(String friendCode) => _do('request', {'to': friendCode});
+  Future<String?> answer(String from, bool yes) => _do('answer', {'from': from, 'yes': yes});
+  Future<String?> remove(String friend) => _do('remove', {'friend': friend});
+  Future<String?> invite(String friend, String room) => _do('invite', {'to': friend, 'room': room});
+
+  Future<void> dismiss(GameInvite i) async {
+    if (fresh?.room == i.room) fresh = null;
+    invites.removeWhere((x) => x.room == i.room);
+    notifyListeners();
+    try {
+      await _post('dismiss', {..._me, 'room': i.room});
+    } catch (_) {}
+  }
+
+  void clearFresh() {
+    fresh = null;
+    notifyListeners();
+  }
+
+  /// The player's name changed: friends see the new one.
+  Future<void> rename(String name) async {
+    final n = name.trim();
+    if (n.isEmpty || n == _name) return;
+    _name = n;
+    if (code == null) return;
+    try {
+      await _post('update', {..._me, 'name': n});
+    } catch (_) {}
+  }
+
+  /// The phone's push token, so invites arrive while the app is closed.
+  Future<void> setPush(String? token) async {
+    _push = token;
+    if (code == null || token == null) return;
+    try {
+      await _post('update', {..._me, 'push': token});
+    } catch (_) {}
+  }
+
+  /// Friend codes are 8 letters and digits; spaces and dashes are ignored.
+  static String? cleanCode(String raw) {
+    final c = raw.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+    return RegExp(r'^[A-Z2-9]{8}$').hasMatch(c) ? c : null;
+  }
+
+  /// A friend code shown in two halves: ABCD-EFGH.
+  static String pretty(String code) => code.length == 8 ? '${code.substring(0, 4)}-${code.substring(4)}' : code;
+}
+
+class FriendsException implements Exception {
+  final String message;
+  const FriendsException(this.message);
+  @override
+  String toString() => message;
+}

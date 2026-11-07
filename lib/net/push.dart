@@ -1,0 +1,64 @@
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
+
+import 'friends.dart';
+
+/// Invite notifications through Firebase Cloud Messaging. Switched on once
+/// the app has its Firebase settings (Android: res/values/firebase.xml);
+/// without them this quietly does nothing and invites only show while the
+/// app is open.
+class Push {
+  static bool on = false;
+
+  /// What to open when a notification is tapped (set by the home screen).
+  static void Function(String room)? onInviteTapped;
+  static void Function()? onFriendTapped;
+
+  static String? _pendingRoom;
+  static bool _pendingFriend = false;
+
+  static Future<void> start() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+    try {
+      await Firebase.initializeApp();
+    } catch (_) {
+      return; // No Firebase settings in this build.
+    }
+    try {
+      final m = FirebaseMessaging.instance;
+      await m.requestPermission();
+      final token = await m.getToken();
+      on = token != null;
+      await Friends.instance.setPush(token);
+      m.onTokenRefresh.listen(Friends.instance.setPush);
+      // While the app is open, a notification just means "look again".
+      FirebaseMessaging.onMessage.listen((_) => Friends.instance.refresh());
+      FirebaseMessaging.onMessageOpenedApp.listen(_open);
+      final first = await m.getInitialMessage();
+      if (first != null) _open(first);
+    } catch (_) {}
+  }
+
+  static void _open(RemoteMessage m) {
+    final room = m.data['room'] as String?;
+    if (m.data['type'] == 'invite' && room != null) {
+      final go = onInviteTapped;
+      go == null ? _pendingRoom = room : go(room);
+    } else if (m.data['type'] == 'friend') {
+      final go = onFriendTapped;
+      go == null ? _pendingFriend = true : go();
+    }
+  }
+
+  /// The home screen calls this once it can open things.
+  static void ready() {
+    final room = _pendingRoom;
+    _pendingRoom = null;
+    if (room != null) onInviteTapped?.call(room);
+    if (_pendingFriend) {
+      _pendingFriend = false;
+      onFriendTapped?.call();
+    }
+  }
+}

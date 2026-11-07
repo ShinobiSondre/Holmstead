@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hexlands/net/friends.dart';
 import 'package:hexlands/net/online_transport.dart';
 
 void main() {
@@ -9,5 +10,11 @@ void main() {
     expect(Online.cleanCode('K7P2QX'), isNull);
     expect(Online.cleanCode('O0I1L'), isNull, reason: 'look-alike characters are never in codes');
     expect(Online.available, isTrue);
+  });
+
+  test('friend codes are 8 characters and shown in two halves', () {
+    expect(Friends.cleanCode('tkgb-m2hs'), 'TKGBM2HS');
+    expect(Friends.cleanCode('TKGBM2H'), isNull);
+    expect(Friends.pretty('TKGBM2HS'), 'TKGB-M2HS');
   });
 }

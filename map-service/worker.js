@@ -20,8 +20,9 @@ const MAX_TILES = 120;
 const MAX_MAPS_PER_BUYER = 25;
 
 import { roomsFetch, Room } from './rooms.js';
+import { friendsFetch, Player } from './friends.js';
 
-export { Room };
+export { Room, Player };
 
 export default {
   async fetch(request, env) {
@@ -30,6 +31,8 @@ export default {
       if (request.method === 'GET' && url.pathname === '/') return json({ ok: true, service: 'holmstead' });
       const online = await roomsFetch(request, env);
       if (online) return online;
+      const friends = await friendsFetch(request, env);
+      if (friends) return friends;
       if (request.method !== 'POST') return json({ error: 'Not found' }, 404);
       const body = await request.json().catch(() => null);
       if (!body || typeof body !== 'object') return json({ error: 'Bad request' }, 400);

@@ -8,6 +8,7 @@ import '../net/session.dart';
 import '../net/online_transport.dart';
 import '../net/transport.dart';
 import 'game_screen.dart';
+import 'friends_screen.dart';
 import '../engine/settings.dart';
 import 'how_to_play.dart';
 import 'lobby_widgets.dart';
@@ -169,8 +170,18 @@ class _HostLobbyScreenState extends State<HostLobbyScreen> {
     return _LobbyScaffold(
       title: online != null ? tr('Host an online game', 'Vær vert for et spill på nett') : tr('Host a game', 'Vær vert for et spill'),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (online != null)
-          _OnlineCode(online.code, error: _session.error, onRetry: _retry)
+        if (online != null) ...[
+          _OnlineCode(online.code, error: _session.error, onRetry: _retry),
+          const SizedBox(height: 8),
+          ValueListenableBuilder<String?>(
+            valueListenable: online.code,
+            builder: (context, code, _) => OutlinedButton.icon(
+              onPressed: code == null ? null : () => showFriends(context, inviteRoom: code),
+              icon: const Icon(Icons.group_add),
+              label: Text(tr('Invite friends', 'Inviter venner'), style: const TextStyle(fontWeight: FontWeight.w800)),
+            ),
+          ),
+        ]
         else
         Row(children: [
           const Icon(Icons.bluetooth_audio, color: Palette.oceanBottom, size: 30),

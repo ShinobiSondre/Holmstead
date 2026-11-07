@@ -8,8 +8,9 @@ PACKAGE_NAME = "no.sondre.holmstead"
 PRODUCT_ID = "holmstead_plus"
 
 # Secrets (set with `npx wrangler secret put NAME`):
-#   GITHUB_TOKEN
-#   GOOGLE_SERVICE_ACCOUNT
+#   GITHUB_TOKEN            (map library)
+#   GOOGLE_SERVICE_ACCOUNT  (map library: checks Plus purchases)
+#   FCM_SERVICE_ACCOUNT     (friends: invite notifications, Firebase)
 
 # Online play: one Durable Object per room (free plan: SQLite-backed).
 [[durable_objects.bindings]]
@@ -19,3 +20,12 @@ class_name = "Room"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]
+
+# Friends and invites: one Durable Object per player.
+[[durable_objects.bindings]]
+name = "PLAYERS"
+class_name = "Player"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Player"]

@@ -10,6 +10,8 @@ import 'ui/sounds.dart';
 import 'ui/updater.dart';
 import 'ui/themes.dart';
 import 'store/plus.dart';
+import 'ui/friends_screen.dart';
+import 'net/push.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -28,6 +30,8 @@ Future<void> main() async {
   runApp(const HolmsteadApp());
   // Holmstead Plus: what was bought, and the store's price.
   Plus.instance.start();
+  // Invite notifications (once Firebase is set up).
+  Push.start();
   // Android only: look for a newer build and install it.
   Updater.instance.start();
 }
@@ -43,7 +47,7 @@ class HolmsteadApp extends StatelessWidget {
       theme: ThemeData(useMaterial3: true, colorSchemeSeed: Palette.oceanBottom),
       home: const SetupScreen(),
       navigatorObservers: [updaterRouteObserver],
-      builder: (context, child) => UpdateOverlay(child: child ?? const SizedBox.shrink()),
+      builder: (context, child) => UpdateOverlay(child: InviteBanner(child: child ?? const SizedBox.shrink())),
     );
   }
 }
