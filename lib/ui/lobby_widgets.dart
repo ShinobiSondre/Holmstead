@@ -4,6 +4,7 @@ import '../engine/settings.dart';
 import '../engine/types.dart';
 import 'palette.dart';
 import 'i18n.dart';
+import 'plus_screen.dart';
 
 /// A row of color dots. Colors other players have are faded and can't be picked.
 class ColorPicker extends StatelessWidget {
@@ -15,7 +16,30 @@ class ColorPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Wrap(spacing: 6, runSpacing: 6, children: [
-        for (var i = 0; i < Palette.playerChoices.length; i++) _dot(i),
+        for (var i = 0; i < Palette.freeColors; i++) _dot(i),
+        // A Plus color in use shows here too.
+        if (selected >= Palette.freeColors) _dot(selected),
+        if (onPick != null)
+          Builder(
+            builder: (context) => Tooltip(
+              message: tr('More colors', 'Flere farger'),
+              child: GestureDetector(
+                onTap: () async {
+                  final c = await pickColor(context, selected: selected, taken: taken);
+                  if (c != null) onPick!(c);
+                },
+                child: Container(
+                  width: size,
+                  height: size,
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: SweepGradient(colors: [Colors.red, Colors.yellow, Colors.green, Colors.cyan, Colors.blue, Colors.purple, Colors.red]),
+                  ),
+                  child: Icon(Icons.add, size: size * 0.6, color: Colors.white),
+                ),
+              ),
+            ),
+          ),
       ]);
 
   Widget _dot(int i) {

@@ -27,6 +27,8 @@ import 'palette.dart';
 import 'panels.dart';
 import 'photos.dart';
 import 'placement_help.dart';
+import 'plus_screen.dart';
+import '../store/plus.dart';
 import 'recap.dart';
 import 'i18n.dart';
 import 'updater.dart';
@@ -600,6 +602,16 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
                       icon: const Icon(Icons.menu_book),
                       label: Text(tr('How to play', 'Slik spiller du'), style: TextStyle(fontWeight: FontWeight.w800)),
                     ),
+                    AnimatedBuilder(
+                      animation: Plus.instance,
+                      builder: (context, _) => TextButton.icon(
+                        style: TextButton.styleFrom(foregroundColor: Palette.gold),
+                        onPressed: () => showPlusScreen(context),
+                        icon: const Icon(Icons.workspace_premium),
+                        label: Text(Plus.instance.owned ? 'Plus' : tr('Get Plus', 'Få Plus'),
+                            style: const TextStyle(fontWeight: FontWeight.w900)),
+                      ),
+                    ),
                     const AudioToggles(),
                   ])),
                   const HexlandsLogo(),
@@ -744,7 +756,28 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
             ),
           ),
           const SizedBox(width: 8),
-          for (var c = 0; c < Palette.playerChoices.length; c++) _colorDot(i, c),
+          // Room for a few dots; the rest (and Plus colors) are one tap away.
+          for (var c = 0; c < 4; c++) _colorDot(i, c),
+          if (_colors[i] >= 4) _colorDot(i, _colors[i]),
+          GestureDetector(
+            onTap: () async {
+              final c = await pickColor(context,
+                  selected: _colors[i], taken: {for (var o = 0; o < _count; o++) if (o != i) _colors[o]});
+              if (c == null) return;
+              setState(() => _colors[i] = c);
+              _saveProfile();
+            },
+            child: Container(
+              width: 24,
+              height: 24,
+              margin: const EdgeInsets.symmetric(horizontal: 2),
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: SweepGradient(colors: [Colors.red, Colors.yellow, Colors.green, Colors.cyan, Colors.blue, Colors.purple, Colors.red]),
+              ),
+              child: const Icon(Icons.add, size: 16, color: Colors.white),
+            ),
+          ),
         ]),
       );
 

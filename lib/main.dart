@@ -8,6 +8,8 @@ import 'ui/palette.dart';
 import 'ui/setup_screen.dart';
 import 'ui/sounds.dart';
 import 'ui/updater.dart';
+import 'ui/themes.dart';
+import 'store/plus.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -18,9 +20,14 @@ Future<void> main() async {
     await PlacementHelp.instance.load();
   } catch (_) {}
   try {
+    await Themes.instance.load();
+  } catch (_) {}
+  try {
     await Language.instance.load(WidgetsBinding.instance.platformDispatcher.locale.languageCode);
   } catch (_) {}
   runApp(const HexlandsApp());
+  // Hexlands Plus: what was bought, and the store's price.
+  Plus.instance.start();
   // Android only: look for a newer build and install it.
   Updater.instance.start();
 }

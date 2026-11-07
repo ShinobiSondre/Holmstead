@@ -3,11 +3,12 @@ import 'package:flutter/material.dart';
 import '../engine/settings.dart';
 import '../engine/types.dart';
 import 'i18n.dart';
+import 'themes.dart';
 
 class Palette {
   static const oceanTop = Color(0xFF4A9BE0);
   static const oceanBottom = Color(0xFF2F78C4);
-  static const sand = Color(0xFFE9D7A6);
+  static Color get sand => Themes.current.sand;
   static const panel = Color(0xFFF7F4EE);
   static const panelBorder = Color(0xFFD9D2C3);
   static const ink = Color(0xFF2B2B2B);
@@ -18,6 +19,8 @@ class Palette {
   static const devCard = Color(0xFF7B4FB0);
   static const accent = Color(0xFF2E7D32);
 
+  /// Player colors: the first [freeColors] for everyone, the rest with
+  /// Hexlands Plus. Games send colors as positions in this list.
   static const playerChoices = <Color>[
     Color(0xFFE0443E), // red
     Color(0xFF2F6FDE), // blue
@@ -25,9 +28,31 @@ class Palette {
     Color(0xFFF4F4F4), // white
     Color(0xFF3BA55C), // green
     Color(0xFF8E4EC6), // purple
+    // Hexlands Plus.
+    Color(0xFFEC5FA5), // pink
+    Color(0xFF16B6B0), // teal
+    Color(0xFFF2C230), // gold
+    Color(0xFF8B5A2B), // brown
+    Color(0xFF2B2B2B), // black
+    Color(0xFF9BD53B), // lime
+    Color(0xFF1E3A8A), // navy
+    Color(0xFF55C7F0), // sky
+    Color(0xFFB0124F), // crimson
+    Color(0xFF6B7A2E), // olive
+    Color(0xFFFF7B5C), // coral
+    Color(0xFFB8A6F0), // lavender
+    Color(0xFF9AA5B1), // silver
+    Color(0xFF7A1F1F), // maroon
+    Color(0xFF00A86B), // jade
+    Color(0xFFFFB6C1), // rose
+    Color(0xFF4B0082), // indigo
+    Color(0xFFD2691E), // copper
   ];
+  static const freeColors = 6;
 
-  static Color terrain(Terrain t) => switch (t) {
+  static Color terrain(Terrain t) => Themes.current.terrain[t] ?? _baseTerrain(t);
+
+  static Color _baseTerrain(Terrain t) => switch (t) {
         Terrain.forest => const Color(0xFF2F7D3A),
         Terrain.hills => const Color(0xFFC75B32),
         Terrain.pasture => const Color(0xFF9CCB4A),

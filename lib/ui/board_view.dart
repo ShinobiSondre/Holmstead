@@ -12,6 +12,7 @@ import 'palette.dart';
 import 'pieces.dart';
 import '../engine/strategy.dart';
 import 'placement_help.dart';
+import 'themes.dart';
 
 part 'board_effects.dart';
 
@@ -118,7 +119,9 @@ class _OceanPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
-    final (colors, light, stars) = _now();
+    var (colors, light, stars) = _now();
+    final theme = Themes.current;
+    if (theme.tint > 0) colors = [for (final c in colors) Color.lerp(c, theme.waterTint, theme.tint)!];
     canvas.drawRect(
       rect,
       Paint()
