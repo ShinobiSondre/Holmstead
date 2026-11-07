@@ -1511,8 +1511,8 @@ class GameController extends ChangeNotifier {
         final left = game.roadBuildingLeft;
         final piece = game.isSeafarers ? tr('road or ship', 'vei eller skip') : tr('road', 'vei');
         return mine
-            ? to(p, tr("place $left free $piece${left == 1 ? '' : 's'}", "sett ut $left gratis ${left == 1 ? piece : (game.isIsland Hopping ? 'veier eller skip' : 'veier')}"))
-            : waiting(tr('place free ${piece}s', "sette ut gratis ${game.isIsland Hopping ? 'veier eller skip' : 'veier'}"));
+            ? to(p, tr("place $left free $piece${left == 1 ? '' : 's'}", "sett ut $left gratis ${left == 1 ? piece : (game.isSeafarers ? 'veier eller skip' : 'veier')}"))
+            : waiting(tr('place free ${piece}s', "sette ut gratis ${game.isSeafarers ? 'veier eller skip' : 'veier'}"));
       case Phase.goldPick:
         final n = game.goldOwed(viewer);
         if (n > 0 && controls(viewer)) return to(viewer, tr("pick $n card${n == 1 ? '' : 's'} from the gold field", 'velg $n kort fra gullfeltet'));

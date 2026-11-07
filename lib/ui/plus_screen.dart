@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../engine/types.dart';
 import '../store/plus.dart';
 import 'i18n.dart';
+import 'map_maker.dart';
 import 'palette.dart';
 import 'themes.dart';
 
@@ -86,6 +87,12 @@ class PlusScreen extends StatelessWidget {
               padding: const EdgeInsets.only(top: 6),
               child: Text(plus.error!, textAlign: TextAlign.center, style: const TextStyle(color: Palette.tokenRed)),
             ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: () => showMyMaps(context),
+            icon: const Icon(Icons.edit_location_alt),
+            label: Text(tr('My maps and the map library', 'Mine kart og kartbiblioteket')),
+          ),
           const SizedBox(height: 18),
           Text(tr('Board theme', 'Bretttema'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
           const SizedBox(height: 8),

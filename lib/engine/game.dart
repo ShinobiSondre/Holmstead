@@ -245,7 +245,7 @@ class Game {
         vertexBuilding = List.filled(board.vertices.length, null),
         edgeOwner = List.filled(board.edges.length, null),
         shipOwner = List.filled(board.edges.length, null),
-        robberHex = board.desert.id,
+        robberHex = board.desertOrNull?.id ?? -1,
         pirateHex = board.pirateStart;
 
   factory Game.create({

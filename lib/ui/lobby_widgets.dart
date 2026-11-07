@@ -5,6 +5,7 @@ import '../engine/types.dart';
 import 'palette.dart';
 import 'i18n.dart';
 import 'plus_screen.dart';
+import 'map_maker.dart';
 
 /// A row of color dots. Colors other players have are faded and can't be picked.
 class ColorPicker extends StatelessWidget {
@@ -110,6 +111,22 @@ class SettingsEditor extends StatelessWidget {
         value: value.knights,
         onChanged: edit == null ? null : (v) => edit(_withKnights(v)),
       ),
+      // The board: a fresh random island, or a map from the map maker.
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.map, color: Palette.oceanBottom),
+        title: Text(tr('Map', 'Kart'), style: const TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: Text(value.map?.name ?? tr('A new random island', 'En ny tilfeldig øy')),
+        trailing: edit == null ? null : const Icon(Icons.chevron_right),
+        onTap: edit == null
+            ? null
+            : () async {
+                final picked = await chooseMap(context, value.map);
+                if (picked == null) return;
+                edit(picked.$1 == null ? value.copyWith(clearMap: true) : value.copyWith(map: picked.$1));
+              },
+      ),
+      if (value.map == null)
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
         title: Text(tr('Big map', 'Stort kart'), style: TextStyle(fontWeight: FontWeight.w700)),

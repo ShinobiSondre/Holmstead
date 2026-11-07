@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'custom_map.dart';
 import 'settings.dart';
 import 'types.dart';
 
@@ -212,6 +213,14 @@ class Board {
   static const _portSpacing = [3, 3, 4, 3, 3, 4, 3, 3, 4];
 
   factory Board.generate(Random rng, [GameSettings settings = const GameSettings(), int playerCount = 4]) {
+    final custom = settings.map;
+    if (custom != null) {
+      final board = Board._fromMap(rng, custom, settings);
+      if (settings.scenario == Scenario.fishermen) board._addFishing(rng);
+      if (settings.scenario == Scenario.rivers) board._addRivers(rng);
+      if (settings.scenario == Scenario.caravans) board._addOasis();
+      return board;
+    }
     final layout = (playerCount > 4 ? _largeLayouts : _layouts)[(settings.mode, settings.bigMap)]!;
     if (!layout.isSea) {
       final board =
@@ -238,6 +247,96 @@ class Board {
   }
 
   bool get hasSea => hexes.any((h) => h.isSea);
+
+  // --- Map maker ----------------------------------------------------------------
+
+  /// A board from a home-made map. The painted tiles, ringed by sea; numbers
+  /// left open are dealt like on a generated board; each island gets its own
+  /// number (the biggest is home, where the game starts); harbors go round
+  /// the home coast.
+  static Board _fromMap(Random rng, CustomMap map, GameSettings settings) {
+    final painted = {for (final t in map.tiles) (t.q, t.r): t};
+    final coords = <(int, int)>{...painted.keys};
+    // A ring of sea round all the land, for ships and the look of the coast.
+    const dirs = [(1, 0), (1, -1), (0, -1), (-1, 0), (-1, 1), (0, 1)];
+    for (final t in map.land) {
+      for (final (dq, dr) in dirs) {
+        coords.add((t.q + dq, t.r + dr));
+      }
+    }
+    final sorted = coords.toList()..sort((a, b) => a.$2 != b.$2 ? a.$2 - b.$2 : a.$1 - b.$1);
+    final board = Board._build(sorted);
+    for (final h in board.hexes) {
+      final t = painted[(h.q, h.r)];
+      h.terrain = t?.terrain ?? Terrain.sea;
+      h.number = null;
+    }
+    // Islands: connected land, biggest first.
+    final groups = <List<Hex>>[];
+    final seen = <int>{};
+    for (final h in board.hexes) {
+      if (h.isSea || seen.contains(h.id)) continue;
+      final group = <Hex>[];
+      final todo = [h];
+      seen.add(h.id);
+      while (todo.isNotEmpty) {
+        final x = todo.removeLast();
+        group.add(x);
+        for (final n in x.neighbors) {
+          if (board.hexes[n].isLand && seen.add(n)) todo.add(board.hexes[n]);
+        }
+      }
+      groups.add(group);
+    }
+    groups.sort((a, b) => b.length - a.length);
+    for (var i = 0; i < groups.length; i++) {
+      for (final h in groups[i]) {
+        h.island = i;
+      }
+    }
+    board._classify();
+    // Numbers: the ones painted, then the rest dealt from what's left.
+    final open = <Hex>[];
+    final fixed = <int>[];
+    for (final h in board.hexes) {
+      if (h.isSea || h.terrain == Terrain.desert) continue;
+      final n = painted[(h.q, h.r)]?.number;
+      if (n != null) {
+        h.number = n;
+        fixed.add(n);
+      } else {
+        open.add(h);
+      }
+    }
+    final pool = _tokensFor(open.length + fixed.length);
+    for (final n in fixed) {
+      pool.remove(n);
+    }
+    pool.shuffle(rng);
+    while (pool.length < open.length) {
+      pool.add(_numberPool[rng.nextInt(_numberPool.length)]);
+    }
+    for (var i = 0; i < open.length; i++) {
+      open[i].number = pool[i];
+    }
+    // Harbors round the home island.
+    final home = groups.isEmpty ? <Hex>[] : groups.first;
+    if (home.isNotEmpty) {
+      final cx = home.map((h) => h.x).reduce((a, b) => a + b) / home.length;
+      final cy = home.map((h) => h.y).reduce((a, b) => a + b) / home.length;
+      final coastal = board.edges
+          .where((e) => e.hexes.any((h) => board.hexes[h].island == 0) && e.hexes.any((h) => board.hexes[h].isSea))
+          .toList()
+        ..sort((e1, e2) => board._edgeAngle(e1, cx, cy).compareTo(board._edgeAngle(e2, cx, cy)));
+      board._spreadPorts(rng, coastal, max(3, min(11, (home.length / 2.1).round())));
+      // The pirate (Island Hopping) starts at sea, far from home.
+      final sea = board.hexes.where((h) => h.isSea && h.neighbors.length == 6).toList();
+      if (settings.mode == GameMode.seafarers && sea.isNotEmpty) {
+        board.pirateStart = sea.reduce((a, b) => _sq(a.x - cx, a.y - cy) >= _sq(b.x - cx, b.y - cy) ? a : b).id;
+      }
+    }
+    return board;
+  }
 
   int get islandCount => hexes.fold(0, (m, h) => h.island == null ? m : max(m, h.island! + 1));
 
@@ -541,8 +640,12 @@ class Board {
   }
 
   /// Where the robber starts: the desert, or the lake in Fishing Grounds.
-  Hex get desert => hexes.firstWhere(
-      (h) => h.terrain == Terrain.desert || h.terrain == Terrain.lake || h.terrain == Terrain.swamp || h.terrain == Terrain.oasis);
+  Hex get desert => desertOrNull ?? hexes.firstWhere((h) => h.isLand);
+
+  /// Where the robber starts, if the board has such a tile (a home-made map
+  /// may have none: then the robber waits beside the board).
+  Hex? get desertOrNull => hexes.where(
+      (h) => h.terrain == Terrain.desert || h.terrain == Terrain.lake || h.terrain == Terrain.swamp || h.terrain == Terrain.oasis).firstOrNull;
 
   /// Fishing Grounds: the first desert becomes the lake, and fishing grounds go
   /// round the home coast, away from the harbors.

@@ -7,7 +7,7 @@ import '../engine/types.dart';
 
 /// Bumped whenever the messages change, so old and new app versions refuse
 /// to play together instead of drifting out of sync.
-const protocolVersion = 14;
+const protocolVersion = 15;
 
 /// How the phones keep one game in sync.
 ///

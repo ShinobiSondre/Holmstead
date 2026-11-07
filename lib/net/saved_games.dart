@@ -11,7 +11,7 @@ import 'protocol.dart';
 /// Where saves are kept. The app uses the phone's preferences; tests use memory.
 /// Save versions this app can still continue: newer versions only added
 /// options and moves, so older saves replay the same.
-const compatibleSaves = {6, 7, 8, 9, 10, 11, 12, 13, protocolVersion};
+const compatibleSaves = {6, 7, 8, 9, 10, 11, 12, 13, 14, protocolVersion};
 
 abstract class KeyValueStore {
   Future<String?> read(String key);

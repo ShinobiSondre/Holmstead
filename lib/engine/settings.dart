@@ -1,3 +1,4 @@
+import 'custom_map.dart';
 import 'types.dart';
 
 /// Which rules the game is played with.
@@ -65,6 +66,9 @@ class GameSettings {
   /// Only used with exactly 2 players.
   final bool twoPlayer;
 
+  /// A map from the map maker instead of a generated board.
+  final CustomMap? map;
+
   const GameSettings({
     this.pointsToWin = Rules.victoryPointsToWin,
     this.mode = GameMode.original,
@@ -75,6 +79,7 @@ class GameSettings {
     this.balancedDice = false,
     this.scenario = Scenario.none,
     this.twoPlayer = false,
+    this.map,
   });
 
   GameSettings copyWith({
@@ -87,6 +92,8 @@ class GameSettings {
     bool? balancedDice,
     Scenario? scenario,
     bool? twoPlayer,
+    CustomMap? map,
+    bool clearMap = false,
   }) =>
       GameSettings(
         pointsToWin: pointsToWin ?? this.pointsToWin,
@@ -98,6 +105,7 @@ class GameSettings {
         balancedDice: balancedDice ?? this.balancedDice,
         scenario: scenario ?? this.scenario,
         twoPlayer: twoPlayer ?? this.twoPlayer,
+        map: clearMap ? null : (map ?? this.map),
       );
 
   bool get isValid => pointsToWin >= Rules.minPointsToWin && pointsToWin <= Rules.maxPointsToWin;
@@ -112,6 +120,7 @@ class GameSettings {
         'deck': balancedDice,
         'scn': scenario.index,
         if (twoPlayer) 'duo': true,
+        if (map != null) 'map': map!.toJson(),
       };
 
   factory GameSettings.fromJson(Map<String, Object?> j) => GameSettings(
@@ -124,6 +133,7 @@ class GameSettings {
         balancedDice: j['deck'] as bool? ?? false,
         scenario: Scenario.values[(j['scn'] as int? ?? 0).clamp(0, Scenario.values.length - 1)],
         twoPlayer: j['duo'] as bool? ?? false,
+        map: j['map'] is Map ? CustomMap.fromJson(Map<String, Object?>.from(j['map'] as Map)) : null,
       );
 
   @override
@@ -137,9 +147,10 @@ class GameSettings {
       other.harbormaster == harbormaster &&
       other.balancedDice == balancedDice &&
       other.scenario == scenario &&
-      other.twoPlayer == twoPlayer;
+      other.twoPlayer == twoPlayer &&
+      other.map == map;
 
   @override
   int get hashCode =>
-      Object.hash(pointsToWin, mode, bigMap, knights, friendlyRobber, harbormaster, balancedDice, scenario, twoPlayer);
+      Object.hash(pointsToWin, mode, bigMap, knights, friendlyRobber, harbormaster, balancedDice, scenario, twoPlayer, map);
 }
