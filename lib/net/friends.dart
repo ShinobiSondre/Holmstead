@@ -143,7 +143,8 @@ class Friends extends ChangeNotifier with WidgetsBindingObserver {
       ];
       error = null;
       for (final i in invites) {
-        if (_seen.add(i.room)) fresh = i;
+        // Each invite pops up once; inviting again to the same room is a new invite.
+        if (_seen.add('${i.room}@${i.at.millisecondsSinceEpoch}')) fresh = i;
       }
       if (fresh != null) await _file.update({'seen': _seen.toList().reversed.take(50).toList()});
       notifyListeners();
