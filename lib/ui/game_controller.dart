@@ -1221,6 +1221,23 @@ class GameController extends ChangeNotifier {
   }
 
   /// Swaps in a rebuilt copy of the game, e.g. after resyncing with the host.
+  /// Online and Bluetooth games: asks for another game with the same people
+  /// (set by the session). Null for games on one phone.
+  VoidCallback? requestRematch;
+
+  /// A brand new game with the same players (a rematch): everything that
+  /// belonged to the last game is cleared.
+  void startOver(Game g) {
+    recorded = false;
+    earnedBadges = const [];
+    pointsHistory.clear();
+    victoryAt = null;
+    _startRollSeen = false;
+    mode = BuildMode.none;
+    notice = null;
+    replaceGame(g);
+  }
+
   void replaceGame(Game g) {
     game = g;
     _snap = _Snapshot(g);

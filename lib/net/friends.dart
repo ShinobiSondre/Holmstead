@@ -64,6 +64,8 @@ class Friends extends ChangeNotifier with WidgetsBindingObserver {
     _seen.addAll([for (final r in (saved?['seen'] as List? ?? const [])) '$r']);
     WidgetsBinding.instance.addObserver(this);
     await _ensureRegistered();
+    // The push token may have arrived before the friend code was loaded.
+    if (_push != null) await setPush(_push);
     _poll();
   }
 

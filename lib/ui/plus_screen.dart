@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../engine/types.dart';
@@ -237,3 +239,97 @@ Future<int?> pickColor(BuildContext context, {required int selected, Set<int> ta
         ),
       ),
     );
+
+
+/// The Plus button by the logo: a golden pill with light sweeping over it and
+/// sparkles twinkling round it.
+class SparklyPlusButton extends StatefulWidget {
+  final bool owned;
+  final VoidCallback onTap;
+  const SparklyPlusButton({super.key, required this.owned, required this.onTap});
+
+  @override
+  State<SparklyPlusButton> createState() => _SparklyPlusButtonState();
+}
+
+class _SparklyPlusButtonState extends State<SparklyPlusButton> with SingleTickerProviderStateMixin {
+  late final AnimationController _a = AnimationController(vsync: this, duration: const Duration(milliseconds: 2800))..repeat();
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final label = widget.owned ? 'Holmstead Plus' : tr('Get Plus', 'Få Plus');
+    return GestureDetector(
+      onTap: widget.onTap,
+      child: AnimatedBuilder(
+        animation: _a,
+        builder: (context, _) {
+          final t = _a.value;
+          final pulse = 1 + 0.04 * sin(t * 2 * pi);
+          return Transform.scale(
+            scale: pulse,
+            child: CustomPaint(
+              foregroundPainter: _SparklePainter(t),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(30),
+                  gradient: const LinearGradient(colors: [Color(0xFFFFE082), Color(0xFFF2B630), Color(0xFFFFB300)]),
+                  boxShadow: [BoxShadow(color: const Color(0xFFFFC107).withValues(alpha: 0.35 + 0.25 * sin(t * 2 * pi).abs()), blurRadius: 16, spreadRadius: 1)],
+                ),
+                child: ShaderMask(
+                  blendMode: BlendMode.srcATop,
+                  shaderCallback: (rect) {
+                    final x = -0.5 + 2.0 * ((t * 1.4) % 1.4);
+                    return LinearGradient(
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                      colors: const [Color(0x00FFFFFF), Color(0xCCFFFFFF), Color(0x00FFFFFF)],
+                      stops: [(x - 0.15).clamp(0.0, 1.0), x.clamp(0.0, 1.0), (x + 0.15).clamp(0.0, 1.0)],
+                    ).createShader(rect);
+                  },
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    const Icon(Icons.workspace_premium, color: Color(0xFF5D3A00), size: 22),
+                    const SizedBox(width: 6),
+                    Text(label, style: const TextStyle(color: Color(0xFF5D3A00), fontWeight: FontWeight.w900, fontSize: 16)),
+                  ]),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _SparklePainter extends CustomPainter {
+  final double t;
+  _SparklePainter(this.t);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const spots = [(0.05, 0.1, 0.0), (0.92, 0.0, 0.3), (0.98, 0.85, 0.55), (0.12, 0.95, 0.75), (0.55, -0.1, 0.15)];
+    for (final (x, y, phase) in spots) {
+      final k = sin(((t + phase) % 1) * pi);
+      if (k <= 0.05) continue;
+      final p = Offset(x * size.width, y * size.height);
+      final r = 6 * k;
+      final star = Path()
+        ..moveTo(p.dx, p.dy - r)
+        ..quadraticBezierTo(p.dx, p.dy, p.dx + r, p.dy)
+        ..quadraticBezierTo(p.dx, p.dy, p.dx, p.dy + r)
+        ..quadraticBezierTo(p.dx, p.dy, p.dx - r, p.dy)
+        ..quadraticBezierTo(p.dx, p.dy, p.dx, p.dy - r);
+      canvas.drawPath(star, Paint()..color = Colors.white.withValues(alpha: 0.9 * k));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SparklePainter old) => old.t != t;
+}

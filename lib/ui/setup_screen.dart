@@ -390,6 +390,9 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
     super.dispose();
   }
 
+  /// The picture other phones see: marked when this player has Plus.
+  String? get _netPhoto => sharedPhoto(_myPhoto, plus: Plus.instance.owned);
+
   String get _nameForNearby => _myName.text.trim().isEmpty ? tr('Player', 'Spiller') : _myName.text.trim();
 
   Future<void> _host() async {
@@ -403,7 +406,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
             tracker: false,
             createLink: BleHostLink.new,
             settings: _hostSettings ?? _settings,
-            photo: _myPhoto,
+            photo: _netPhoto,
           ),
         ))
         .then((_) => _reloadAfterGame());
@@ -430,7 +433,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
             tracker: false,
             createLink: () => OnlineHostLink(room: room.name, password: room.password, listed: room.listed),
             settings: _hostSettings ?? _settings,
-            photo: _myPhoto,
+            photo: _netPhoto,
           ),
         ))
         .then((_) => _reloadAfterGame());
@@ -451,7 +454,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
                 name: _nameForNearby,
                 createLink: () => OnlineClientLink(clean, password: password),
                 autoJoin: JoinScreen.joinFirst,
-                photo: _myPhoto,
+                photo: _netPhoto,
                 onlineCode: clean)))
         .then((_) => _reloadAfterGame());
   }
@@ -498,7 +501,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
                 name: _nameForNearby,
                 createLink: () => OnlineClientLink(clean),
                 autoJoin: JoinScreen.joinFirst,
-                photo: _myPhoto,
+                photo: _netPhoto,
                 onlineCode: clean)))
         .then((_) => _reloadAfterGame());
   }
@@ -510,7 +513,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
     Navigator.of(context)
         .push(MaterialPageRoute(
             builder: (_) => JoinScreen(
-                name: _nameForNearby, createLink: BleClientLink.new, autoJoin: rejoin, photo: _myPhoto)))
+                name: _nameForNearby, createLink: BleClientLink.new, autoJoin: rejoin, photo: _netPhoto)))
         .then((_) => _reloadAfterGame());
   }
 
@@ -620,7 +623,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
   void _resumeHosted() {
     final save = _hostedSave;
     if (save == null) return;
-    final session = HostSession.resume(BleHostLink(), save, hostPhoto: _myPhoto);
+    final session = HostSession.resume(BleHostLink(), save, hostPhoto: _netPhoto);
     WidgetsBinding.instance.addPostFrameCallback((_) => session.open());
     Navigator.of(context)
         .push(MaterialPageRoute(
@@ -710,37 +713,29 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
                       icon: const Icon(Icons.menu_book),
                       label: Text(tr('How to play', 'Slik spiller du'), style: TextStyle(fontWeight: FontWeight.w800)),
                     ),
-                    AnimatedBuilder(
-                      animation: Friends.instance,
-                      builder: (context, _) {
-                        final waiting = Friends.instance.requests.length + Friends.instance.invites.length;
-                        return TextButton.icon(
-                          style: TextButton.styleFrom(foregroundColor: Colors.white),
-                          onPressed: () => showFriends(context),
-                          icon: Badge(isLabelVisible: waiting > 0, label: Text('$waiting'), child: const Icon(Icons.people)),
-                          label: Text(tr('Friends', 'Venner'), style: const TextStyle(fontWeight: FontWeight.w800)),
-                        );
-                      },
-                    ),
-                    AnimatedBuilder(
-                      animation: Plus.instance,
-                      builder: (context, _) => TextButton.icon(
-                        style: TextButton.styleFrom(foregroundColor: Palette.gold),
-                        onPressed: () => showPlusScreen(context),
-                        icon: const Icon(Icons.workspace_premium),
-                        label: Text(Plus.instance.owned ? 'Plus' : tr('Get Plus', 'Få Plus'),
-                            style: const TextStyle(fontWeight: FontWeight.w900)),
-                      ),
-                    ),
                     const AudioToggles(),
                   ])),
-                  const HolmsteadLogo(),
+                  // The logo, with Plus beside it when there's room (else under it).
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 18,
+                    runSpacing: 6,
+                    children: [
+                      const HolmsteadLogo(),
+                      AnimatedBuilder(
+                        animation: Plus.instance,
+                        builder: (context, _) => SparklyPlusButton(owned: Plus.instance.owned, onTap: () => showPlusScreen(context)),
+                      ),
+                    ],
+                  ),
                   Text(tr('Settle, trade and build. Together.', 'Bosett, bytt og bygg. Sammen.'), style: TextStyle(color: Colors.white70)),
                   const SizedBox(height: 14),
                   _tabs(),
                   const SizedBox(height: 14),
                   if (_tab == 1) RoomsTab(onJoin: _joinRoom, onHost: _hostOnline),
-                  if (_tab == 2) const RankingTab(),
+                  if (_tab == 2) const FriendsScreen(embedded: true),
+                  if (_tab == 3) const RankingTab(),
                   if (_tab == 0) ...[
                   // Games being hosted nearby come first: one tap to join.
                   AnimatedSize(
@@ -812,25 +807,50 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
   /// Play here, open online rooms, and the ranking.
   int _tab = 0;
 
-  Widget _tabs() => SizedBox(
-        width: double.infinity,
-        child: SegmentedButton<int>(
-          style: SegmentedButton.styleFrom(
-            backgroundColor: Colors.white24,
-            foregroundColor: Colors.white,
-            selectedBackgroundColor: Colors.white,
-            selectedForegroundColor: Palette.oceanBottom,
-            side: const BorderSide(color: Colors.white54),
-          ),
-          showSelectedIcon: false,
-          segments: [
-            ButtonSegment(value: 0, icon: const Icon(Icons.home), label: Text(tr('Play', 'Spill'))),
-            ButtonSegment(value: 1, icon: const Icon(Icons.public), label: Text(tr('Rooms', 'Rom'))),
-            ButtonSegment(value: 2, icon: const Icon(Icons.emoji_events), label: Text(tr('Ranking', 'Rangering'))),
-          ],
-          selected: {_tab},
-          onSelectionChanged: (v) => setState(() => _tab = v.first),
-        ),
+  Widget _tabs() => ListenableBuilder(
+        listenable: Friends.instance,
+        builder: (context, _) {
+          final waiting = Friends.instance.requests.length + Friends.instance.invites.length;
+          Widget tab(int i, IconData icon, String label, {int badge = 0}) {
+            final on = _tab == i;
+            return Expanded(
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => setState(() => _tab = i),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  decoration: BoxDecoration(
+                    color: on ? Colors.white : Colors.white.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Badge(
+                      isLabelVisible: badge > 0,
+                      label: Text('$badge'),
+                      child: Icon(icon, color: on ? Palette.oceanBottom : Colors.white, size: 22),
+                    ),
+                    const SizedBox(height: 2),
+                    FittedBox(
+                      child: Text(label,
+                          style: TextStyle(color: on ? Palette.oceanBottom : Colors.white, fontWeight: FontWeight.w800, fontSize: 12.5)),
+                    ),
+                  ]),
+                ),
+              ),
+            );
+          }
+
+          return Row(children: [
+            tab(0, Icons.home, tr('Play', 'Spill')),
+            const SizedBox(width: 6),
+            tab(1, Icons.public, tr('Rooms', 'Rom')),
+            const SizedBox(width: 6),
+            tab(2, Icons.people, tr('Friends', 'Venner'), badge: waiting),
+            const SizedBox(width: 6),
+            tab(3, Icons.emoji_events, tr('Ranking', 'Rangering')),
+          ]);
+        },
       );
 
   /// Joins a room from the Rooms list, asking for its password if it has one.
@@ -1061,9 +1081,9 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
 
   Widget _nearbySection() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Icon(Icons.bluetooth, color: Palette.oceanBottom),
+          Icon(Icons.groups, color: Palette.oceanBottom),
           SizedBox(width: 6),
-          Text(tr('Play on two phones', 'Spill på flere telefoner'), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+          Text(tr('Play together', 'Spill sammen'), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
         ]),
         const SizedBox(height: 4),
         Text(tr('Over Bluetooth with no internet, or online from anywhere with a code. Works between iPhone and Android.', 'Over Bluetooth uten internett, eller på nett fra hvor som helst med en kode. Virker mellom iPhone og Android.'),
@@ -1075,6 +1095,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
             name: _myName.text,
             color: Palette.oceanBottom,
             size: 64,
+            mine: true,
             onChanged: (p) {
               setState(() => _myPhoto = p);
               SavedGames.remember({'photo': p});
@@ -1117,43 +1138,44 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
             ),
           ),
         const SizedBox(height: 10),
+        // Online: the same game through the Holmstead server, from anywhere.
         Row(children: [
           Expanded(
             child: FilledButton.icon(
               style: FilledButton.styleFrom(backgroundColor: Palette.accent, minimumSize: const Size(0, 46)),
-              onPressed: _host,
-              icon: const Icon(Icons.wifi_tethering),
-              label: Text(tr('Host', 'Vert'), style: TextStyle(fontWeight: FontWeight.w800)),
+              onPressed: _hostOnline,
+              icon: const Icon(Icons.public),
+              label: FittedBox(child: Text(tr('Host online', 'Vert på nett'), style: const TextStyle(fontWeight: FontWeight.w800))),
             ),
           ),
           const SizedBox(width: 8),
           Expanded(
             child: FilledButton.icon(
               style: FilledButton.styleFrom(backgroundColor: Palette.oceanBottom, minimumSize: const Size(0, 46)),
-              onPressed: _join,
-              icon: const Icon(Icons.bluetooth_searching),
-              label: Text(tr('Join', 'Bli med'), style: TextStyle(fontWeight: FontWeight.w800)),
+              onPressed: _joinOnline,
+              icon: const Icon(Icons.vpn_key),
+              label: FittedBox(child: Text(tr('Join with code', 'Bli med med kode'), style: const TextStyle(fontWeight: FontWeight.w800))),
             ),
           ),
         ]),
         const SizedBox(height: 8),
-        // Online: the same game through the Holmstead server, with a code.
+        // Bluetooth: phones next to each other, no internet needed.
         Row(children: [
           Expanded(
             child: OutlinedButton.icon(
               style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
-              onPressed: _hostOnline,
-              icon: const Icon(Icons.public),
-              label: Text(tr('Host online', 'Vert på nett'), style: const TextStyle(fontWeight: FontWeight.w800)),
+              onPressed: _host,
+              icon: const Icon(Icons.bluetooth),
+              label: FittedBox(child: Text(tr('Bluetooth host', 'Bluetooth-vert'), style: const TextStyle(fontWeight: FontWeight.w800))),
             ),
           ),
           const SizedBox(width: 8),
           Expanded(
             child: OutlinedButton.icon(
               style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
-              onPressed: _joinOnline,
-              icon: const Icon(Icons.vpn_key),
-              label: Text(tr('Join with code', 'Bli med med kode'), style: const TextStyle(fontWeight: FontWeight.w800)),
+              onPressed: _join,
+              icon: const Icon(Icons.bluetooth_searching),
+              label: FittedBox(child: Text(tr('Bluetooth join', 'Bli med via Bluetooth'), style: const TextStyle(fontWeight: FontWeight.w800))),
             ),
           ),
         ]),
@@ -1195,7 +1217,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
           ),
         ),
         const SizedBox(height: 6),
-        Text(tr('One phone taps Host, the other taps Join.', 'Én telefon trykker Vert, de andre trykker Bli med.'), style: TextStyle(color: Palette.inkSoft, fontSize: 12.5)),
+        Text(tr('One phone hosts, the others join.', 'Én telefon er vert, de andre blir med.'), style: TextStyle(color: Palette.inkSoft, fontSize: 12.5)),
       ]);
 }
 
@@ -1206,7 +1228,9 @@ class _PhotoButton extends StatelessWidget {
   final Color color;
   final double size;
   final ValueChanged<String?> onChanged;
-  const _PhotoButton({required this.photo, required this.name, required this.color, required this.onChanged, this.size = 40});
+  /// The player's own picture: shows the Plus sparkle when they have Plus.
+  final bool mine;
+  const _PhotoButton({required this.photo, required this.name, required this.color, required this.onChanged, this.size = 40, this.mine = false});
 
   bool get _hasCamera => defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
 
@@ -1218,6 +1242,9 @@ class _PhotoButton extends StatelessWidget {
           ListTile(
             leading: const Icon(Icons.photo_library),
             title: Text(tr('Choose a photo', 'Velg et bilde')),
+            subtitle: Text(Plus.instance.owned
+                ? tr('GIFs stay animated with Plus', 'GIF-er beveger seg med Plus')
+                : tr('Animated GIFs come with Plus', 'Animerte GIF-er følger med Plus')),
             onTap: () => Navigator.pop(context, 'pick'),
           ),
           if (_hasCamera)
@@ -1237,7 +1264,7 @@ class _PhotoButton extends StatelessWidget {
     );
     if (choice == null) return;
     if (choice == 'remove') return onChanged(null);
-    final picked = await pickPhoto(camera: choice == 'camera');
+    final picked = await pickPhoto(camera: choice == 'camera', allowGif: Plus.instance.owned);
     if (picked != null) onChanged(picked);
   }
 
@@ -1250,7 +1277,7 @@ class _PhotoButton extends StatelessWidget {
         customBorder: const CircleBorder(),
         onTap: () => _choose(context),
         child: Stack(clipBehavior: Clip.none, children: [
-          PlayerAvatar(name.trim().isEmpty ? '?' : name.trim(), color, size: size, photo: bytes),
+          PlayerAvatar(name.trim().isEmpty ? '?' : name.trim(), color, size: size, photo: bytes, plusOverride: mine && Plus.instance.owned),
           if (bytes == null)
             Positioned(
               right: -3,

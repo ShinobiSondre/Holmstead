@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -42,14 +44,16 @@ class PlayerAvatar extends StatelessWidget {
 
   /// A picture to show instead of the one known for [name].
   final Uint8List? photo;
-  const PlayerAvatar(this.name, this.color, {super.key, this.size = 42, this.photo});
+  /// Draw the Plus effect regardless of what is known about [name].
+  final bool plusOverride;
+  const PlayerAvatar(this.name, this.color, {super.key, this.size = 42, this.photo, this.plusOverride = false});
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: PhotoBook.instance,
         builder: (context, _) {
           final picture = photo ?? PhotoBook.instance.bytesOf(name);
-          return Container(
+          final avatar = Container(
             width: size,
             height: size,
             alignment: Alignment.center,
@@ -66,6 +70,7 @@ class PlayerAvatar extends StatelessWidget {
                 : Text(name.isEmpty ? '?' : name[0].toUpperCase(),
                     style: TextStyle(color: Palette.onColor(color), fontWeight: FontWeight.w800, fontSize: size * 0.45)),
           );
+          return plusOverride || PhotoBook.instance.isPlus(name) ? PlusAura(size: size, child: avatar) : avatar;
         },
       );
 }
@@ -556,4 +561,79 @@ List<InlineSpan> describeEvent(GameEvent e, GameController c) {
         t(e.visibleTo(c.viewer) ? tr(' and took ${progressName(card)}', ' og tok ${progressName(card)}') : tr(' and took a progress card', ' og tok et fremskrittskort')),
       ];
   }
+}
+
+
+/// Holmstead Plus players: a slowly turning rainbow ring with twinkling
+/// sparkles round their picture.
+class PlusAura extends StatefulWidget {
+  final double size;
+  final Widget child;
+  const PlusAura({super.key, required this.size, required this.child});
+
+  @override
+  State<PlusAura> createState() => _PlusAuraState();
+}
+
+class _PlusAuraState extends State<PlusAura> with SingleTickerProviderStateMixin {
+  late final AnimationController _a = AnimationController(vsync: this, duration: const Duration(seconds: 4))..repeat();
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.size;
+    return SizedBox(
+      width: s,
+      height: s,
+      child: AnimatedBuilder(
+        animation: _a,
+        builder: (context, child) => CustomPaint(
+          foregroundPainter: _AuraPainter(_a.value),
+          child: child,
+        ),
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+class _AuraPainter extends CustomPainter {
+  final double t;
+  _AuraPainter(this.t);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final r = size.shortestSide / 2;
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = (r * 0.12).clamp(2.0, 5.0)
+      ..shader = SweepGradient(
+        transform: GradientRotation(t * 2 * pi),
+        colors: const [Color(0xFFFFD54F), Color(0xFFFF6FD8), Color(0xFF7C4DFF), Color(0xFF40C4FF), Color(0xFF69F0AE), Color(0xFFFFD54F)],
+      ).createShader(Rect.fromCircle(center: c, radius: r));
+    canvas.drawCircle(c, r - ring.strokeWidth / 2, ring);
+    // Three sparkles circling and twinkling.
+    for (var i = 0; i < 3; i++) {
+      final a = (t + i / 3) * 2 * pi;
+      final twinkle = (sin((t * 3 + i * 0.37) * 2 * pi) + 1) / 2;
+      final p = c + Offset(cos(a), sin(a)) * r * 0.98;
+      final k = r * 0.16 * (0.5 + twinkle * 0.7);
+      final star = Path()
+        ..moveTo(p.dx, p.dy - k)
+        ..quadraticBezierTo(p.dx, p.dy, p.dx + k, p.dy)
+        ..quadraticBezierTo(p.dx, p.dy, p.dx, p.dy + k)
+        ..quadraticBezierTo(p.dx, p.dy, p.dx - k, p.dy)
+        ..quadraticBezierTo(p.dx, p.dy, p.dx, p.dy - k);
+      canvas.drawPath(star, Paint()..color = Colors.white.withValues(alpha: 0.6 + twinkle * 0.4));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_AuraPainter old) => old.t != t;
 }

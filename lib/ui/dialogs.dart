@@ -897,7 +897,17 @@ class GameOverOverlay extends StatelessWidget {
             label: Text(tr('Statistics', 'Statistikk')),
           ),
           const SizedBox(width: 10),
-          FilledButton(onPressed: onNewGame, child: Text(tr('New game', 'Nytt spill'))),
+          if (c.requestRematch != null) ...[
+            FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: Palette.accent),
+              onPressed: c.requestRematch,
+              icon: const Icon(Icons.replay),
+              label: Text(tr('Play again', 'Spill igjen')),
+            ),
+            const SizedBox(width: 10),
+            TextButton(onPressed: onNewGame, child: Text(tr('Leave', 'Gå ut'))),
+          ] else
+            FilledButton(onPressed: onNewGame, child: Text(tr('New game', 'Nytt spill'))),
         ]),
       ]),
     );

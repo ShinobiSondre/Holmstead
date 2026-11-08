@@ -14,7 +14,10 @@ Future<void> showFriends(BuildContext context, {String? inviteRoom}) =>
 class FriendsScreen extends StatefulWidget {
   /// The online game to invite friends to, when opened from its lobby.
   final String? inviteRoom;
-  const FriendsScreen({super.key, this.inviteRoom});
+
+  /// Shown as a tab on the home screen instead of a page of its own.
+  final bool embedded;
+  const FriendsScreen({super.key, this.inviteRoom, this.embedded = false});
 
   @override
   State<FriendsScreen> createState() => _FriendsScreenState();
@@ -67,19 +70,49 @@ class _FriendsScreenState extends State<FriendsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    final content = ListenableBuilder(
+      listenable: Friends.instance,
+      builder: (context, _) {
+        final children = _children(context);
+        if (widget.embedded) {
+          return Material(
+            color: Palette.panel,
+            borderRadius: BorderRadius.circular(14),
+            elevation: 4,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+            ),
+          );
+        }
+        return RefreshIndicator(
+          onRefresh: Friends.instance.refresh,
+          child: ListView(padding: const EdgeInsets.all(16), children: children),
+        );
+      },
+    );
+    if (widget.embedded) return content;
+    return Scaffold(
+      backgroundColor: Palette.panel,
+      appBar: AppBar(
         backgroundColor: Palette.panel,
-        appBar: AppBar(
-          backgroundColor: Palette.panel,
-          title: Text(widget.inviteRoom != null ? tr('Invite friends', 'Inviter venner') : tr('Friends', 'Venner')),
-        ),
-        body: ListenableBuilder(
-          listenable: Friends.instance,
-          builder: (context, _) {
-            final f = Friends.instance;
-            return RefreshIndicator(
-              onRefresh: f.refresh,
-              child: ListView(padding: const EdgeInsets.all(16), children: [
+        title: Text(widget.inviteRoom != null ? tr('Invite friends', 'Inviter venner') : tr('Friends', 'Venner')),
+      ),
+      body: content,
+    );
+  }
+
+  List<Widget> _children(BuildContext context) {
+    final f = Friends.instance;
+    return [
+                if (widget.embedded)
+                  Row(children: [
+                    const Icon(Icons.people, color: Palette.oceanBottom),
+                    const SizedBox(width: 6),
+                    Expanded(child: Text(tr('Friends', 'Venner'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17))),
+                    IconButton(tooltip: tr('Refresh', 'Oppdater'), onPressed: f.refresh, icon: const Icon(Icons.refresh)),
+                  ]),
                 if (f.code == null)
                   Padding(
                     padding: const EdgeInsets.all(24),
@@ -108,7 +141,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                           trailing: FilledButton(
                             onPressed: () {
                               Friends.instance.dismiss(i);
-                              Navigator.pop(context);
+                              if (!widget.embedded) Navigator.pop(context);
                               Friends.onJoin?.call(i.room);
                             },
                             child: Text(tr('Join', 'Bli med')),
@@ -216,11 +249,8 @@ class _FriendsScreenState extends State<FriendsScreen> {
                       child: Text(f.error!, style: const TextStyle(color: Palette.tokenRed)),
                     ),
                 ],
-              ]),
-            );
-          },
-        ),
-      );
+    ];
+  }
 
   Widget _heading(String text) => Padding(
         padding: const EdgeInsets.only(top: 18, bottom: 6),

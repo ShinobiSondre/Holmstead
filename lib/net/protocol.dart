@@ -34,6 +34,7 @@ sealed class Message {
       'hurry' => const HurryUp(),
       'emote' => Emote(j['e'] as int),
       'undo' => const UndoRequest(),
+      'again' => const RematchRequest(),
       'lobby' => Lobby(
           [for (final n in j['names'] as List) n as String],
           j['you'] as int,
@@ -218,6 +219,13 @@ class Refused extends Message {
   const Refused(this.message);
   @override
   Map<String, Object?> toJson() => {'t': 'refuse', 'm': message};
+}
+
+/// A player asks the host for another game with the same people.
+class RematchRequest extends Message {
+  const RematchRequest();
+  @override
+  Map<String, Object?> toJson() => {'t': 'again'};
 }
 
 /// The host stopped. If [paused], the game is saved on the host and phones

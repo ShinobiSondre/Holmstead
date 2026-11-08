@@ -58,7 +58,7 @@ class HostSession extends ChangeNotifier {
   final List<Seat> seats;
   GameController? controller;
   final List<LoggedAction> log = [];
-  late final int seed;
+  late int seed;
   String? error;
   StreamSubscription<HostEvent>? _sub;
   bool _closed = false;
@@ -91,6 +91,7 @@ class HostSession extends ChangeNotifier {
     }
     log.addAll(save.log);
     c.replaceGame(c.game);
+    c.requestRematch = rematch;
     controller = c;
     _updateNotice();
   }
@@ -274,6 +275,8 @@ class HostSession extends ChangeNotifier {
         }
         _updateNotice();
         notifyListeners();
+      case RematchRequest():
+        if (seats.indexWhere((s) => s.peer == peer) > 0) rematch();
       case WantAction(:final action):
         final seat = seats.indexWhere((s) => s.peer == peer);
         if (seat <= 0 || !started) return;
@@ -376,7 +379,7 @@ class HostSession extends ChangeNotifier {
   /// Starts the game with everyone in the lobby. Returns the host's controller.
   GameController start() {
     seats.removeWhere((s) => s.peer == null && s.token != 'host' && !s.isBot);
-    final c = _makeController();
+    final c = _makeController()..requestRematch = rematch;
     controller = c;
     for (var i = 1; i < seats.length; i++) {
       final peer = seats[i].peer;
@@ -385,6 +388,23 @@ class HostSession extends ChangeNotifier {
     _save();
     notifyListeners();
     return c;
+  }
+
+  /// Another game with the same people, settings and room: a fresh island
+  /// and an empty log, sent to every phone like the first start.
+  void rematch() {
+    final c = controller;
+    if (c == null || c.game.phase != Phase.gameOver) return;
+    seed = Random().nextInt(1 << 31);
+    log.clear();
+    final g = Game.create(playerNames: [for (final s in seats) s.name], seed: seed, settings: settings);
+    c.startOver(g);
+    for (var i = 1; i < seats.length; i++) {
+      final peer = seats[i].peer;
+      if (peer != null) _send(peer, _startFor(i));
+    }
+    _save();
+    notifyListeners();
   }
 
   /// Applies an action for [seat] and tells every phone about it.
@@ -546,6 +566,8 @@ class ClientSession extends ChangeNotifier {
   }
 
   void _rebuild(StartGame s) {
+    // A start with a new seed is a rematch: a whole new game.
+    final rematch = _start != null && _start!.seed != s.seed;
     _start = s;
     seat = s.you;
     settings = s.settings;
@@ -574,7 +596,11 @@ class ClientSession extends ChangeNotifier {
         },
         requestUndo: () => link.send(const UndoRequest().encode()).catchError((_) {}),
         trackerEnabled: s.tracker,
-      )..replaceGame(game);
+      )
+        ..requestRematch = (() => link.send(const RematchRequest().encode()).catchError((_) {}))
+        ..replaceGame(game);
+    } else if (rematch) {
+      c.startOver(game);
     } else {
       c.replaceGame(game);
       c.setNotice(null);
