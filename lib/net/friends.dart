@@ -169,7 +169,18 @@ class Friends extends ChangeNotifier with WidgetsBindingObserver {
   Future<String?> add(String friendCode) => _do('request', {'to': friendCode});
   Future<String?> answer(String from, bool yes) => _do('answer', {'from': from, 'yes': yes});
   Future<String?> remove(String friend) => _do('remove', {'friend': friend});
-  Future<String?> invite(String friend, String room) => _do('invite', {'to': friend, 'room': room});
+  /// Invites a friend to a room. [pushed] says whether it reached their
+  /// phone as a notification (false when they have notifications off).
+  Future<({String? error, bool pushed})> invite(String friend, String room) async {
+    await _ensureRegistered();
+    if (code == null) return (error: error, pushed: false);
+    try {
+      final r = await _post('invite', {..._me, 'to': friend, 'room': room});
+      return (error: null, pushed: r['pushed'] == true);
+    } catch (e) {
+      return (error: '$e', pushed: false);
+    }
+  }
 
   Future<void> dismiss(GameInvite i) async {
     if (fresh?.room == i.room) fresh = null;

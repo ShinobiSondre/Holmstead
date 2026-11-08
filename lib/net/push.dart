@@ -27,11 +27,15 @@ class Push {
     }
     try {
       final m = FirebaseMessaging.instance;
-      await m.requestPermission();
-      final token = await m.getToken();
+      final perm = await m.requestPermission();
+      final allowed = perm.authorizationStatus == AuthorizationStatus.authorized ||
+          perm.authorizationStatus == AuthorizationStatus.provisional;
+      // With notifications blocked, the server is told there's no phone to
+      // notify, so the inviter learns the invite only shows in the app.
+      final token = allowed ? await m.getToken() : null;
       on = token != null;
       await Friends.instance.setPush(token);
-      m.onTokenRefresh.listen(Friends.instance.setPush);
+      if (allowed) m.onTokenRefresh.listen(Friends.instance.setPush);
       // While the app is open, a notification just means "look again".
       FirebaseMessaging.onMessage.listen((_) => Friends.instance.refresh());
       FirebaseMessaging.onMessageOpenedApp.listen(_open);

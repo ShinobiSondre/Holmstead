@@ -62,11 +62,16 @@ class _FriendsScreenState extends State<FriendsScreen> {
 
   Future<void> _invite(Friend f) async {
     final room = widget.inviteRoom!;
-    final err = await Friends.instance.invite(f.code, room);
+    final r = await Friends.instance.invite(f.code, room);
     if (!mounted) return;
-    if (err != null) return _say(err);
+    if (r.error != null) return _say(r.error!);
     setState(() => _invited.add(f.code));
-    _say(tr('Invited ${f.name}.', '${f.name} er invitert.'));
+    _say(r.pushed
+        ? tr('Invited ${f.name}: sent to their phone as a notification.', '${f.name} er invitert: sendt som varsel til telefonen.')
+        : tr("Invited ${f.name}, but their phone isn't set up for notifications, so they only see it when they open Holmstead. "
+                'They need the newest update and to allow notifications.',
+            '${f.name} er invitert, men telefonen deres har ikke varsler på, så de ser det bare når de åpner Holmstead. '
+                'De trenger nyeste oppdatering og å tillate varsler.'));
   }
 
   @override
