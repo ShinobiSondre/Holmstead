@@ -39,6 +39,9 @@ class Friends extends ChangeNotifier with WidgetsBindingObserver {
   List<Friend> sent = [];
   List<GameInvite> invites = [];
 
+  /// Whether the server has this phone's notification address.
+  bool serverHasPush = false;
+
   /// Rooms this phone has already been shown, so each invite pops up once.
   final _seen = <String>{};
 
@@ -133,6 +136,7 @@ class Friends extends ChangeNotifier with WidgetsBindingObserver {
       friends = _list(s['friends'])..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
       requests = _list(s['requests']);
       sent = _list(s['sent']);
+      serverHasPush = s['push'] == true;
       invites = [
         for (final e in (s['invites'] as List? ?? const []))
           GameInvite('${(e as Map)['from']}', '${e['name']}', '${e['room']}', DateTime.fromMillisecondsSinceEpoch((e['at'] as num).toInt())),
@@ -235,6 +239,25 @@ class Friends extends ChangeNotifier with WidgetsBindingObserver {
       for (final r in (j['players'] as List? ?? const []))
         RankRow('${(r as Map)['code']}', '${r['name']}', (r['wins'] as num?)?.toInt() ?? 0, (r['played'] as num?)?.toInt() ?? 0),
     ];
+  }
+
+  /// Asks the server to send this phone a test notification. Null when it
+  /// went out, or why not.
+  Future<String?> testNotification() async {
+    await _ensureRegistered();
+    if (code == null) return error;
+    if (_push != null) await setPush(_push);
+    try {
+      final r = await _post('testpush', _me);
+      if (r['ok'] == true) return null;
+      return switch (r['reason']) {
+        'no-token' => 'This phone has not signed up for notifications yet. Allow notifications for Holmstead, then open the app again.',
+        'no-server-key' => 'The server is missing its Firebase key.',
+        _ => 'The notification could not be sent.',
+      };
+    } catch (e) {
+      return '$e';
+    }
   }
 
   /// Friend codes are 8 letters and digits; spaces and dashes are ignored.

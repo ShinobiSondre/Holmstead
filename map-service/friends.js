@@ -89,6 +89,15 @@ export async function friendsFetch(request, env) {
       return relay(await call(env, code, 'state', me));
     case 'dismiss':
       return relay(await call(env, code, 'dismiss', { ...me, room: body.room }));
+    case 'testpush': {
+      // Sends this phone a notification, to check they arrive.
+      const mine = await call(env, code, 'pushtoken', me);
+      if (mine.status !== 200) return relay(mine);
+      if (!mine.data.push) return json({ ok: false, reason: 'no-token' });
+      if (!env.FCM_SERVICE_ACCOUNT) return json({ ok: false, reason: 'no-server-key' });
+      const pushed = await push(env, mine.data.push, 'Holmstead', 'Notifications work! Invites will show up like this.', { type: 'test' });
+      return json({ ok: pushed, reason: pushed ? undefined : 'send-failed' });
+    }
     case 'result': {
       const r = await call(env, code, 'result', { ...me, won: body.won === true });
       if (r.status === 200) await boardCall(env, 'set', { code, name: r.data.name, wins: r.data.wins, played: r.data.played });
@@ -202,7 +211,7 @@ async function push(env, token, title, body, data) {
           token,
           notification: { title, body },
           data,
-          android: { priority: 'high', notification: { tag: data.room || data.from || 'holmstead' } },
+          android: { priority: 'high', notification: { channel_id: 'invites', tag: data.room || data.from || 'holmstead', default_sound: true } },
         },
       }),
     });
@@ -249,7 +258,7 @@ export class Player {
     const now = Date.now();
     p.invites = p.invites.filter((i) => now - i.at < INVITE_MINUTES * 60 * 1000);
 
-    if (['update', 'state', 'whoami', 'dismiss', 'answer', 'result'].includes(op) || (op === 'unfriend' && !system)) {
+    if (['update', 'state', 'whoami', 'dismiss', 'answer', 'result', 'pushtoken'].includes(op) || (op === 'unfriend' && !system)) {
       if (!owner) return json({ error: 'Not signed in' }, 401);
     } else if (!system) {
       return json({ error: 'Not allowed' }, 403);
@@ -269,6 +278,8 @@ export class Player {
         return json({ ok: true });
       case 'whoami':
         return json({ name: p.name, friends: Object.keys(p.friends) });
+      case 'pushtoken':
+        return json({ push: p.push || null });
       case 'result': {
         // One result every few minutes at most: no game is quicker.
         if (p.lastResult && now - p.lastResult < 4 * 60 * 1000) return json({ error: 'Too soon' }, 429);
@@ -286,6 +297,7 @@ export class Player {
           requests: Object.entries(p.requests).map(([code, name]) => ({ code, name })),
           sent: Object.entries(p.sent).map(([code, name]) => ({ code, name })),
           invites: p.invites,
+          push: !!p.push,
         });
       case 'dismiss':
         p.invites = p.invites.filter((i) => i.room !== b.room);

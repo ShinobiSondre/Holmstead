@@ -125,11 +125,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                 else ...[
                   _myCode(f.code!),
                   const SizedBox(height: 14),
-                  if (!Push.on && widget.inviteRoom == null)
-                    Text(
-                        tr('Invites show up while Holmstead is open. Notifications for when it is closed are coming.',
-                            'Invitasjoner vises mens Holmstead er åpen. Varsler for når den er lukket kommer.'),
-                        style: const TextStyle(color: Palette.inkSoft, fontSize: 12.5)),
+                  if (widget.inviteRoom == null) _notifications(f),
                   if (f.invites.isNotEmpty && widget.inviteRoom == null) ...[
                     _heading(tr('Game invites', 'Spillinvitasjoner')),
                     for (final i in f.invites)
@@ -250,6 +246,40 @@ class _FriendsScreenState extends State<FriendsScreen> {
                     ),
                 ],
     ];
+  }
+
+  /// Whether invites will reach this phone while Holmstead is closed, with
+  /// a button to try it.
+  Widget _notifications(Friends f) {
+    final ready = Push.on && f.serverHasPush;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
+      decoration: BoxDecoration(
+        color: (ready ? Palette.accent : Palette.tokenRed).withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(children: [
+        Icon(ready ? Icons.notifications_active : Icons.notifications_off, color: ready ? Palette.accent : Palette.tokenRed),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+              ready
+                  ? tr('Invites arrive as notifications, even when Holmstead is closed.', 'Invitasjoner kommer som varsler, også når Holmstead er lukket.')
+                  : tr('Notifications are off: invites only show while Holmstead is open. Allow notifications for Holmstead in the phone settings.',
+                      'Varsler er av: invitasjoner vises bare mens Holmstead er åpen. Tillat varsler for Holmstead i telefoninnstillingene.'),
+              style: const TextStyle(fontSize: 12.5)),
+        ),
+        TextButton(
+          onPressed: () async {
+            final err = await f.testNotification();
+            if (mounted) {
+              _say(err ?? tr('Sent! Close Holmstead to see how it looks.', 'Sendt! Lukk Holmstead for å se hvordan det ser ut.'));
+            }
+          },
+          child: Text(tr('Test', 'Test')),
+        ),
+      ]),
+    );
   }
 
   Widget _heading(String text) => Padding(

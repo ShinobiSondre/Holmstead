@@ -1,6 +1,9 @@
 package com.hexlands.hexlands
 
 import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.os.Bundle
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -27,6 +30,19 @@ class MainActivity : FlutterActivity() {
         } else {
             arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
         }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Game invites pop up on screen (heads-up), with sound, even when
+        // Holmstead is closed. Firebase uses this channel by default.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel("invites", "Game invites", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Friends inviting you to play, and friend requests"
+                enableVibration(true)
+            }
+            getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
+        }
+    }
 
     private fun allGranted() = bluetoothPermissions.all {
         checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
