@@ -134,7 +134,7 @@ export async function friendsFetch(request, env, ctx) {
       // They had already asked us: friends straight away.
       if (r.data.friends) await call(env, code, 'befriend', { system: true, friend: to, name: r.data.name });
       else await call(env, code, 'outgoing', { system: true, to, name: r.data.name });
-      if (!r.data.friends) await push(env, r.data.push, mine.data.name + ' wants to be your friend', 'Open Holmstead to accept.', { type: 'friend', from: code });
+      if (!r.data.friends) await push(env, r.data.push, mine.data.name + ' wants to be your friend', 'Open Holmstead to accept.', { type: 'friend', sender: code });
       return json({ ok: true, friends: !!r.data.friends, name: r.data.name });
     }
     case 'answer': {
@@ -158,7 +158,7 @@ export async function friendsFetch(request, env, ctx) {
       const pushed = await push(env, r.data.push, mine.data.name + ' invites you to play', 'Tap to join their Holmstead game.', {
         type: 'invite',
         room,
-        from: mine.data.name,
+        sender: mine.data.name,
       });
       return json({ ok: true, pushed });
     }
@@ -219,7 +219,7 @@ async function push(env, token, title, body, data) {
           token,
           notification: { title, body },
           data,
-          android: { priority: 'high', notification: { channel_id: 'invites', tag: data.room || data.from || 'holmstead', default_sound: true } },
+          android: { priority: 'high', notification: { channel_id: 'invites', tag: data.room || data.sender || 'holmstead', default_sound: true } },
         },
       }),
     });
