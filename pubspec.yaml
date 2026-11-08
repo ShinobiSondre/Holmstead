@@ -71,7 +71,6 @@ flutter:
 
   assets:
     - assets/audio/
-    - assets/images/
 
   shaders:
     - shaders/caustics.frag

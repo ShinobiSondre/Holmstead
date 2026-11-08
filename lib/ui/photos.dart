@@ -20,7 +20,9 @@ class PhotoBook extends ChangeNotifier {
   /// [plusMark] belongs to a Holmstead Plus player (it may be just the mark).
   void put(String name, String? data) {
     if (data == null || data.isEmpty) {
-      if (_text.remove(name) != null || _plus.remove(name) != null) {
+      final hadText = _text.remove(name) != null;
+      final hadPlus = _plus.remove(name) != null;
+      if (hadText || hadPlus) {
         _bytes.remove(name);
         notifyListeners();
       }

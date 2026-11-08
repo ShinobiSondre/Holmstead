@@ -15,13 +15,20 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: PlusScreen()));
     expect(find.text('Board themes'), findsOneWidget);
     expect(find.text('Map maker'), findsOneWidget);
+    // The effect previews animate forever, so time is stepped by hand.
+    Future<void> settle() async {
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
     await tester.ensureVisible(find.text('Winter'));
-    await tester.pumpAndSettle();
+    await settle();
     await tester.tap(find.text('Winter'));
-    await tester.pumpAndSettle();
+    await settle();
     expect(find.textContaining('part of Holmstead Plus'), findsOneWidget);
     await tester.tap(find.text('Not now'));
-    await tester.pumpAndSettle();
+    await settle();
     expect(Themes.instance.value, 'classic');
   });
 

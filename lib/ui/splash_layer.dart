@@ -269,36 +269,22 @@ class _SplashLayerState extends State<SplashLayer> {
     ]);
   }
 
-  // Light blue, so the yellow runner stands out.
-  Widget _hurry(HurrySplash s) => _card(color: const Color(0xFFBFE3FF), children: [
-        Image.asset('assets/images/hurry_runner.gif', width: 240, gaplessPlayback: true),
-        const SizedBox(height: 10),
-        _Shake(child: Text(tr('HURRY UP!!!', 'SKYND DEG!!!'),
-            style: TextStyle(fontSize: 40, fontWeight: FontWeight.w900, color: Palette.tokenRed, letterSpacing: 1))),
-        const SizedBox(height: 6),
-        Row(mainAxisSize: MainAxisSize.min, children: [
-          PlayerAvatar(c.nameOf(s.from), c.colorOf(s.from), size: 36),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(tr('${c.nameOf(s.from)} is waiting for you', '${c.nameOf(s.from)} venter på deg'),
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-          ),
-        ]),
-      ]);
+  /// A comic-style alarm: a spinning stopwatch with sunburst rays,
+  /// shockwaves and bouncing letters.
+  Widget _hurry(HurrySplash s) => _HurryBurst(name: c.nameOf(s.from), avatar: PlayerAvatar(c.nameOf(s.from), c.colorOf(s.from), size: 40));
 }
 
-/// Wiggles its child side to side, for the hurry-up text.
-class _Shake extends StatefulWidget {
-  final Widget child;
-  const _Shake({required this.child});
+class _HurryBurst extends StatefulWidget {
+  final String name;
+  final Widget avatar;
+  const _HurryBurst({required this.name, required this.avatar});
 
   @override
-  State<_Shake> createState() => _ShakeState();
+  State<_HurryBurst> createState() => _HurryBurstState();
 }
 
-class _ShakeState extends State<_Shake> with SingleTickerProviderStateMixin {
-  late final AnimationController _a =
-      AnimationController(vsync: this, duration: const Duration(milliseconds: 420))..repeat();
+class _HurryBurstState extends State<_HurryBurst> with SingleTickerProviderStateMixin {
+  late final AnimationController _a = AnimationController(vsync: this, duration: const Duration(seconds: 4))..forward();
 
   @override
   void dispose() {
@@ -307,15 +293,184 @@ class _ShakeState extends State<_Shake> with SingleTickerProviderStateMixin {
   }
 
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-        animation: _a,
-        child: widget.child,
-        builder: (context, child) {
-          final t = _a.value * 2 * pi;
-          return Transform.translate(
-            offset: Offset(sin(t * 2) * 6, 0),
-            child: Transform.rotate(angle: sin(t) * 0.05, child: Transform.scale(scale: 1 + 0.06 * sin(t), child: child)),
-          );
-        },
-      );
+  Widget build(BuildContext context) {
+    final word = tr('HURRY UP!', 'SKYND DEG!');
+    return AnimatedBuilder(
+      animation: _a,
+      builder: (context, _) {
+        final t = _a.value * 4; // seconds
+        final pop = Curves.elasticOut.transform((t / 0.7).clamp(0.0, 1.0));
+        return ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 380),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            SizedBox(
+              width: 300,
+              height: 260,
+              child: CustomPaint(painter: _HurryPainter(t)),
+            ),
+            Transform.scale(
+              scale: 0.4 + 0.6 * pop,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                for (var i = 0; i < word.length; i++)
+                  Transform.translate(
+                    offset: Offset(sin(t * 30 + i) * 1.5, -10 * max(0.0, sin(t * 9 - i * 0.55))),
+                    child: Transform.rotate(
+                      angle: sin(t * 7 + i * 0.8) * 0.12,
+                      child: Text(word[i],
+                          style: const TextStyle(
+                            fontSize: 44,
+                            fontWeight: FontWeight.w900,
+                            color: Color(0xFFFFE14D),
+                            height: 1,
+                            shadows: [
+                              Shadow(color: Color(0xFFC62828), offset: Offset(3, 3)),
+                              Shadow(color: Color(0xFF5A0E0E), offset: Offset(5, 5), blurRadius: 2),
+                            ],
+                          )),
+                    ),
+                  ),
+              ]),
+            ),
+            const SizedBox(height: 14),
+            Opacity(
+              opacity: ((t - 0.4) / 0.4).clamp(0.0, 1.0),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(6, 6, 14, 6),
+                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(30), boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 10)]),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  widget.avatar,
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(tr('${widget.name} is waiting for you', '${widget.name} venter på deg'),
+                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Palette.ink)),
+                  ),
+                ]),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(tr('Tap to close', 'Trykk for å lukke'), style: const TextStyle(color: Colors.white70, fontSize: 12)),
+          ]),
+        );
+      },
+    );
+  }
+}
+
+class _HurryPainter extends CustomPainter {
+  final double t;
+  _HurryPainter(this.t);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height / 2 + 6);
+    final grow = Curves.easeOutBack.transform((t / 0.5).clamp(0.0, 1.0));
+    final r = 70.0 * grow;
+    if (r <= 1) return;
+
+    // Sunburst rays, turning.
+    canvas.save();
+    canvas.translate(c.dx, c.dy);
+    canvas.rotate(t * 0.8);
+    for (var i = 0; i < 16; i++) {
+      final a0 = i / 16 * 2 * pi, a1 = (i + 0.5) / 16 * 2 * pi;
+      final reach = r * 2.1;
+      canvas.drawPath(
+          Path()
+            ..moveTo(0, 0)
+            ..lineTo(cos(a0) * reach, sin(a0) * reach)
+            ..lineTo(cos(a1) * reach, sin(a1) * reach)
+            ..close(),
+          Paint()
+            ..shader = RadialGradient(colors: [
+              (i.isEven ? const Color(0xFFFFB300) : const Color(0xFFFF6D00)).withValues(alpha: 0.95),
+              const Color(0x00FF6D00),
+            ]).createShader(Rect.fromCircle(center: Offset.zero, radius: reach)));
+    }
+    canvas.restore();
+
+    // Shockwaves.
+    for (var i = 0; i < 3; i++) {
+      final k = ((t * 1.3 + i / 3) % 1);
+      canvas.drawCircle(
+          c,
+          r * (1.05 + k * 0.9),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 6 * (1 - k)
+            ..color = Colors.white.withValues(alpha: 0.8 * (1 - k)));
+    }
+
+    // The stopwatch shakes like an alarm clock.
+    final shake = sin(t * 60) * 0.08 * (t < 3.6 ? 1 : 0);
+    canvas.save();
+    canvas.translate(c.dx, c.dy);
+    canvas.rotate(shake);
+    // Button and ears.
+    final ink = Paint()..color = const Color(0xFF2B2B2B);
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(0, -r * 1.12 - 4 * sin(t * 20).abs()), width: r * 0.36, height: r * 0.22), const Radius.circular(4)), ink);
+    canvas.drawRect(Rect.fromCenter(center: Offset(0, -r * 0.98), width: r * 0.14, height: r * 0.16), ink);
+    for (final side in [-1, 1]) {
+      canvas.save();
+      canvas.rotate(side * 0.7);
+      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(0, -r * 1.02), width: r * 0.2, height: r * 0.14), const Radius.circular(3)), ink);
+      canvas.restore();
+    }
+    // Face.
+    canvas.drawCircle(Offset.zero, r, Paint()..color = const Color(0xFFC62828));
+    canvas.drawCircle(Offset.zero, r * 0.86, Paint()..color = Colors.white);
+    final tick = Paint()
+      ..color = const Color(0xFF2B2B2B)
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round;
+    for (var i = 0; i < 12; i++) {
+      final a = i / 12 * 2 * pi;
+      final long = i % 3 == 0;
+      canvas.drawLine(Offset(cos(a), sin(a)) * r * (long ? 0.62 : 0.7), Offset(cos(a), sin(a)) * r * 0.78, tick..strokeWidth = long ? 4 : 2);
+    }
+    // The hand races round, with a blur trail.
+    final hand = t * 2 * pi * 1.6 - pi / 2;
+    for (var k = 6; k >= 0; k--) {
+      final a = hand - k * 0.12;
+      canvas.drawLine(
+          Offset.zero,
+          Offset(cos(a), sin(a)) * r * 0.7,
+          Paint()
+            ..color = const Color(0xFFC62828).withValues(alpha: k == 0 ? 1 : 0.25 * (1 - k / 7))
+            ..strokeWidth = k == 0 ? 5 : 4
+            ..strokeCap = StrokeCap.round);
+    }
+    canvas.drawCircle(Offset.zero, r * 0.08, ink);
+    canvas.restore();
+
+    // Speed lines flying off both sides.
+    for (var i = 0; i < 8; i++) {
+      final k = (t * 2.2 + i * 0.37) % 1;
+      final y = c.dy - r * 0.8 + (i / 7) * r * 1.6;
+      for (final side in [-1.0, 1.0]) {
+        final x0 = c.dx + side * (r * 1.2 + k * r * 0.9);
+        canvas.drawLine(
+            Offset(x0, y),
+            Offset(x0 + side * r * 0.35, y),
+            Paint()
+              ..color = Colors.white.withValues(alpha: 0.85 * (1 - k))
+              ..strokeWidth = 3
+              ..strokeCap = StrokeCap.round);
+      }
+    }
+
+    // Exclamation sparks popping at the corners.
+    for (var i = 0; i < 4; i++) {
+      final k = ((t * 1.1 + i * 0.25) % 1);
+      final a = -pi / 4 + i * pi / 2 + 0.3 * sin(i * 3.0);
+      final p = c + Offset(cos(a), sin(a)) * r * (1.25 + k * 0.4);
+      final tp = TextPainter(
+        text: TextSpan(text: '!', style: TextStyle(fontSize: 26 * (1 - k * 0.4), fontWeight: FontWeight.w900, color: const Color(0xFFFFE14D).withValues(alpha: 1 - k))),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, p - Offset(tp.width / 2, tp.height / 2));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_HurryPainter old) => old.t != t;
 }
