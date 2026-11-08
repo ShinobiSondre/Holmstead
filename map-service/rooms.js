@@ -7,8 +7,13 @@
 //         <- {"t":"code","code":"K7P2Q","key":"..."}
 //         <- {"t":"join","p":"<peer>"} / {"t":"msg","p":"<peer>","d":"<text>"} / {"t":"leave","p":"<peer>"}
 //         -> {"t":"msg","p":"<peer>","d":"<text>"} / {"t":"kick","p":"<peer>"}
-// Joiner: GET /room/<code>  -> {"name": "..."} or 404
-//         WebSocket  /room/<code>/join   (plain text messages both ways)
+//         -> {"t":"started"}  (the game began: off the Rooms list)
+// Joiner: GET /room/<code>  -> {"name": "...", "locked": bool} or 404
+//         WebSocket  /room/<code>/join[?pw=<password>]   (plain text both ways)
+// Rooms:  GET /rooms  -> {"rooms": [{code, name, host, players, locked}]}
+//
+// A host can give the room a name, a password, and list it publicly
+// (&room=<name>&pw=<password>&listed=1 on /host).
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_PLAYERS = 8;
@@ -24,10 +29,24 @@ function normalize(code) {
   return /^[A-Z2-9]{5}$/.test(c) ? c : null;
 }
 
+async function sha(text) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+const lobby = (env) => env.LOBBY.get(env.LOBBY.idFromName('all'));
+
+async function tellLobby(env, op, body) {
+  try {
+    await lobby(env).fetch('https://lobby/' + op, { method: 'POST', body: JSON.stringify(body) });
+  } catch {}
+}
+
 /** Routes online-play requests; returns null for other paths. */
 export async function roomsFetch(request, env) {
   const url = new URL(request.url);
   const room = (code) => env.ROOMS.get(env.ROOMS.idFromName(code));
+  if (url.pathname === '/rooms') return lobby(env).fetch('https://lobby/list', { method: 'POST', body: '{}' });
   if (url.pathname === '/host') {
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
     // Coming back to the same room after the connection dropped.
@@ -79,14 +98,27 @@ export class Room {
       if (!savedKey && existing) return new Response('Room taken', { status: 409 });
       if (existing) existing.close(4001, 'Replaced');
       const newKey = savedKey || [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
-      await this.state.storage.put({
-        key: newKey,
-        name: String(url.searchParams.get('name') || 'Holmstead game').slice(0, 40),
-        code,
-      });
+      const name = String(url.searchParams.get('room') || url.searchParams.get('name') || 'Holmstead game')
+        .replace(/[\u0000-\u001f]/g, '').trim().slice(0, 32) || 'Holmstead game';
+      const host = String(url.searchParams.get('name') || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 24);
+      const pw = url.searchParams.get('pw') || '';
+      const listed = url.searchParams.get('listed') === '1';
+      // A host coming back keeps the room's name and password.
+      if (!savedKey) {
+        await this.state.storage.put({
+          name,
+          host,
+          code,
+          listed,
+          started: false,
+          pw: pw ? await sha(code + ':' + pw) : '',
+        });
+      }
+      await this.state.storage.put('key', newKey);
       const pair = new WebSocketPair();
       this.state.acceptWebSocket(pair[1], ['host']);
       pair[1].send(JSON.stringify({ t: 'code', code, key: newKey }));
+      await this.announce();
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
 
@@ -94,19 +126,27 @@ export class Room {
     if (!join) {
       const host = this.host();
       if (!host) return new Response(JSON.stringify({ error: 'No such game' }), { status: 404 });
-      return new Response(JSON.stringify({ name: await this.state.storage.get('name') }), {
+      return new Response(JSON.stringify({ name: await this.state.storage.get('name'), locked: !!(await this.state.storage.get('pw')) }), {
         headers: { 'content-type': 'application/json' },
       });
     }
     if (!upgrade) return new Response('Expected a WebSocket', { status: 426 });
     const host = this.host();
     if (!host) return new Response('No such game', { status: 404 });
+    const pwHash = await this.state.storage.get('pw');
+    if (pwHash) {
+      const code = await this.state.storage.get('code');
+      if ((await sha(code + ':' + (url.searchParams.get('pw') || ''))) !== pwHash) {
+        return new Response('Wrong password', { status: 401 });
+      }
+    }
     if (this.state.getWebSockets('peer').length >= MAX_PLAYERS) return new Response('The game is full', { status: 403 });
     const id = [...crypto.getRandomValues(new Uint8Array(6))].map((b) => b.toString(16).padStart(2, '0')).join('');
     const pair = new WebSocketPair();
     this.state.acceptWebSocket(pair[1], ['peer', 'p:' + id]);
     pair[1].serializeAttachment({ id });
     host.send(JSON.stringify({ t: 'join', p: id }));
+    await this.announce();
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
@@ -118,6 +158,11 @@ export class Room {
       try {
         m = JSON.parse(message);
       } catch {
+        return;
+      }
+      if (m && m.t === 'started') {
+        await this.state.storage.put('started', true);
+        await this.announce();
         return;
       }
       const to = m && typeof m.p === 'string' ? this.peer(m.p) : null;
@@ -147,16 +192,62 @@ export class Room {
       // key, within 3 minutes) and the host sends them the whole game.
       for (const p of this.state.getWebSockets('peer')) p.close(4003, 'The host is reconnecting');
       this.state.storage.setAlarm(Date.now() + 3 * 60 * 1000);
+      this.announce();
       return;
     }
     const a = ws.deserializeAttachment();
     const host = this.host();
     if (a && host) host.send(JSON.stringify({ t: 'leave', p: a.id }));
+    this.announce();
+  }
+
+  /** Puts the room on the public Rooms list (or takes it off). */
+  async announce() {
+    const s = await this.state.storage.get(['code', 'name', 'host', 'listed', 'started', 'pw']);
+    const code = s.get('code');
+    if (!code) return;
+    if (!s.get('listed') || s.get('started') || !this.host()) return tellLobby(this.env, 'down', { code });
+    await tellLobby(this.env, 'up', {
+      code,
+      name: s.get('name'),
+      host: s.get('host'),
+      players: 1 + this.state.getWebSockets('peer').length,
+      locked: !!s.get('pw'),
+    });
   }
 
   // No host for 3 minutes: close the room.
   async alarm() {
     if (this.host()) return;
+    const code = await this.state.storage.get('code');
+    if (code) await tellLobby(this.env, 'down', { code });
     await this.state.storage.deleteAll();
+  }
+}
+
+/** The public list of open rooms (one object for everyone). */
+export class Lobby {
+  constructor(state) {
+    this.state = state;
+  }
+
+  async fetch(request) {
+    const op = new URL(request.url).pathname.slice(1);
+    const b = await request.json().catch(() => ({}));
+    const rooms = (await this.state.storage.get('rooms')) || {};
+    const now = Date.now();
+    if (op === 'up') {
+      rooms[b.code] = { code: b.code, name: b.name, host: b.host, players: b.players, locked: b.locked, at: now };
+    } else if (op === 'down') {
+      delete rooms[b.code];
+    }
+    // Rooms nobody has touched in 6 hours are long gone.
+    for (const [c, r] of Object.entries(rooms)) if (now - r.at > 6 * 3600 * 1000) delete rooms[c];
+    if (op !== 'list') await this.state.storage.put('rooms', rooms);
+    const list = Object.values(rooms)
+      .sort((a, b) => b.at - a.at)
+      .slice(0, 100)
+      .map(({ at, ...r }) => r);
+    return new Response(JSON.stringify({ rooms: list }), { headers: { 'content-type': 'application/json' } });
   }
 }

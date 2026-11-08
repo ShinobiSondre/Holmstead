@@ -140,6 +140,8 @@ class _HostLobbyScreenState extends State<HostLobbyScreen> {
   }
 
   void _start() {
+    final link = _session.link;
+    if (link is OnlineHostLink) link.markStarted();
     final controller = _session.start();
     _handedOff = true;
     _session.removeListener(_changed);

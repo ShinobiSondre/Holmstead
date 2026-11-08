@@ -33,8 +33,39 @@ class Online {
   }
 }
 
+/// An open room on the public Rooms list.
+class OnlineRoom {
+  final String code, name, host;
+  final int players;
+  final bool locked;
+  const OnlineRoom(this.code, this.name, this.host, this.players, this.locked);
+}
+
+/// The public list of open rooms.
+Future<List<OnlineRoom>> fetchRooms() async {
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+  try {
+    final req = await client.getUrl(Online._http('/rooms'));
+    final res = await req.close();
+    final j = jsonDecode(await res.transform(utf8.decoder).join()) as Map;
+    return [
+      for (final r in (j['rooms'] as List? ?? const []))
+        OnlineRoom('${(r as Map)['code']}', '${r['name']}', '${r['host'] ?? ''}', (r['players'] as num?)?.toInt() ?? 1, r['locked'] == true),
+    ];
+  } finally {
+    client.close();
+  }
+}
+
 /// Hosting online. The room code shows in [code] once the relay has given one.
 class OnlineHostLink implements HostLink {
+  /// The room's name on the Rooms list, its password (empty: none), and
+  /// whether it is listed at all (unlisted rooms are joined by code).
+  final String? room;
+  final String password;
+  final bool listed;
+  OnlineHostLink({this.room, this.password = '', this.listed = false});
+
   final code = ValueNotifier<String?>(null);
   final _events = StreamController<HostEvent>.broadcast();
   WebSocket? _ws;
@@ -58,7 +89,14 @@ class OnlineHostLink implements HostLink {
   }
 
   Future<void> _connect() async {
-    final q = {'name': _name ?? 'Holmstead game', if (code.value != null) 'code': code.value!, if (_key != null) 'key': _key!};
+    final q = {
+      'name': _name ?? 'Holmstead game',
+      if (room != null && room!.trim().isNotEmpty) 'room': room!.trim(),
+      if (password.isNotEmpty) 'pw': password,
+      if (listed) 'listed': '1',
+      if (code.value != null) 'code': code.value!,
+      if (_key != null) 'key': _key!,
+    };
     try {
       final ws = await WebSocket.connect(Online._ws('/host', q).toString()).timeout(const Duration(seconds: 10));
       ws.pingInterval = const Duration(seconds: 20);
@@ -118,6 +156,9 @@ class OnlineHostLink implements HostLink {
     _ws?.add(jsonEncode({'t': 'msg', 'p': peer, 'd': text}));
   }
 
+  /// The game began: the room leaves the public list.
+  void markStarted() => _ws?.add(jsonEncode({'t': 'started'}));
+
   @override
   Future<void> stop() async {
     _stopped = true;
@@ -130,7 +171,8 @@ class OnlineHostLink implements HostLink {
 /// game shows as found once its host is online.
 class OnlineClientLink implements ClientLink {
   final String code;
-  OnlineClientLink(this.code);
+  final String? password;
+  OnlineClientLink(this.code, {this.password});
 
   final _found = StreamController<List<FoundGame>>.broadcast();
   final _messages = StreamController<String>.broadcast();
@@ -182,7 +224,9 @@ class OnlineClientLink implements ClientLink {
   Future<void> connect(FoundGame game) async {
     await stopScan();
     try {
-      final ws = await WebSocket.connect(Online._ws('/room/$code/join').toString()).timeout(const Duration(seconds: 10));
+      final ws = await WebSocket.connect(
+              Online._ws('/room/$code/join', password == null || password!.isEmpty ? null : {'pw': password!}).toString())
+          .timeout(const Duration(seconds: 10));
       ws.pingInterval = const Duration(seconds: 20);
       _ws = ws;
       ws.listen((d) {
@@ -191,7 +235,8 @@ class OnlineClientLink implements ClientLink {
         _ws = null;
         _disconnected.add(null);
       }, onError: (_) {}, cancelOnError: false);
-    } on WebSocketException catch (_) {
+    } on WebSocketException catch (e) {
+      if ('$e'.contains('401')) throw const LinkException('Wrong password.');
       throw const LinkException("Couldn't join: the game is full or has ended.");
     } on TimeoutException catch (_) {
       throw const LinkException("Couldn't reach the Holmstead server. Check your internet connection.");

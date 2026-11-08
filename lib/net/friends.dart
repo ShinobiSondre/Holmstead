@@ -199,6 +199,42 @@ class Friends extends ChangeNotifier with WidgetsBindingObserver {
     } catch (_) {}
   }
 
+  /// A finished game with other people, for the ranking.
+  Future<void> reportResult(bool won) async {
+    await _ensureRegistered();
+    if (code == null) return;
+    try {
+      await _post('result', {..._me, 'won': won});
+    } catch (_) {}
+  }
+
+  /// The ranking: everyone (top 100), or just you and your friends.
+  Future<List<RankRow>> ranking({bool friendsOnly = false}) async {
+    if (friendsOnly) {
+      await _ensureRegistered();
+      if (code == null) throw const FriendsException("Couldn't reach the Holmstead server.");
+    }
+    final Map<String, Object?> j;
+    if (friendsOnly) {
+      j = await _post('board', _me);
+    } else {
+      final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+      try {
+        final req = await client.getUrl(Uri.parse('${Online.api}/board'));
+        final res = await req.close();
+        j = Map<String, Object?>.from(jsonDecode(await res.transform(utf8.decoder).join()) as Map);
+      } on SocketException {
+        throw const FriendsException("Couldn't reach the Holmstead server. Check your internet connection.");
+      } finally {
+        client.close();
+      }
+    }
+    return [
+      for (final r in (j['players'] as List? ?? const []))
+        RankRow('${(r as Map)['code']}', '${r['name']}', (r['wins'] as num?)?.toInt() ?? 0, (r['played'] as num?)?.toInt() ?? 0),
+    ];
+  }
+
   /// Friend codes are 8 letters and digits; spaces and dashes are ignored.
   static String? cleanCode(String raw) {
     final c = raw.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
@@ -207,6 +243,12 @@ class Friends extends ChangeNotifier with WidgetsBindingObserver {
 
   /// A friend code shown in two halves: ABCD-EFGH.
   static String pretty(String code) => code.length == 8 ? '${code.substring(0, 4)}-${code.substring(4)}' : code;
+}
+
+class RankRow {
+  final String code, name;
+  final int wins, played;
+  const RankRow(this.code, this.name, this.wins, this.played);
 }
 
 class FriendsException implements Exception {

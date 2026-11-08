@@ -11,6 +11,9 @@
 // POST /p/remove   {code,key,friend}      -> {ok}
 // POST /p/invite   {code,key,to,room}     -> {ok, pushed}
 // POST /p/dismiss  {code,key,room}        -> {ok}
+// POST /p/result   {code,key,won}         -> {wins, played}  (a finished online game)
+// GET  /board                             -> {players: [{code,name,wins,played}]}  (top 100)
+// POST /p/board    {code,key}             -> the same, for you and your friends
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const INVITE_MINUTES = 30;
@@ -41,9 +44,17 @@ async function call(env, code, op, body) {
   return { status: res.status, data: await res.json().catch(() => ({})) };
 }
 
-/** Routes /p/... requests; null for other paths. */
+const board = (env) => env.BOARD.get(env.BOARD.idFromName('all'));
+
+async function boardCall(env, op, body) {
+  const res = await board(env).fetch('https://board/' + op, { method: 'POST', body: JSON.stringify(body) });
+  return res.json();
+}
+
+/** Routes /p/... and /board requests; null for other paths. */
 export async function friendsFetch(request, env) {
   const url = new URL(request.url);
+  if (url.pathname === '/board') return json(await boardCall(env, 'top', {}));
   if (!url.pathname.startsWith('/p/')) return null;
   if (request.method !== 'POST') return json({ error: 'Not found' }, 404);
   const body = await request.json().catch(() => null);
@@ -70,6 +81,7 @@ export async function friendsFetch(request, env) {
       // A new name shows up in friends' lists too.
       if (r.status === 200 && r.data.renamed) {
         for (const f of r.data.friends) await call(env, f, 'rename', { system: true, friend: code, name: r.data.name });
+        await boardCall(env, 'rename', { code, name: r.data.name });
       }
       return json({ ok: r.status === 200 }, r.status);
     }
@@ -77,6 +89,16 @@ export async function friendsFetch(request, env) {
       return relay(await call(env, code, 'state', me));
     case 'dismiss':
       return relay(await call(env, code, 'dismiss', { ...me, room: body.room }));
+    case 'result': {
+      const r = await call(env, code, 'result', { ...me, won: body.won === true });
+      if (r.status === 200) await boardCall(env, 'set', { code, name: r.data.name, wins: r.data.wins, played: r.data.played });
+      return relay(r);
+    }
+    case 'board': {
+      const mine = await call(env, code, 'whoami', me);
+      if (mine.status !== 200) return relay(mine);
+      return json(await boardCall(env, 'some', { codes: [code, ...mine.data.friends] }));
+    }
     case 'remove': {
       const friend = cleanCode(body.friend);
       if (!friend) return json({ error: 'Bad friend code' }, 400);
@@ -227,7 +249,7 @@ export class Player {
     const now = Date.now();
     p.invites = p.invites.filter((i) => now - i.at < INVITE_MINUTES * 60 * 1000);
 
-    if (['update', 'state', 'whoami', 'dismiss', 'answer'].includes(op) || (op === 'unfriend' && !system)) {
+    if (['update', 'state', 'whoami', 'dismiss', 'answer', 'result'].includes(op) || (op === 'unfriend' && !system)) {
       if (!owner) return json({ error: 'Not signed in' }, 401);
     } else if (!system) {
       return json({ error: 'Not allowed' }, 403);
@@ -247,6 +269,15 @@ export class Player {
         return json({ ok: true });
       case 'whoami':
         return json({ name: p.name, friends: Object.keys(p.friends) });
+      case 'result': {
+        // One result every few minutes at most: no game is quicker.
+        if (p.lastResult && now - p.lastResult < 4 * 60 * 1000) return json({ error: 'Too soon' }, 429);
+        p.lastResult = now;
+        p.played = (p.played || 0) + 1;
+        if (b.won) p.wins = (p.wins || 0) + 1;
+        await this.save(p);
+        return json({ name: p.name, wins: p.wins || 0, played: p.played });
+      }
       case 'state':
         await this.save(p);
         return json({
@@ -303,6 +334,41 @@ export class Player {
         p.invites = [{ from: b.from, name: cleanName(b.name), room: b.room, at: now }, ...p.invites.filter((i) => i.from !== b.from)].slice(0, 20);
         await this.save(p);
         return json({ ok: true, push: p.push });
+    }
+    return json({ error: 'Not found' }, 404);
+  }
+}
+
+// --- The ranking: wins in online games ----------------------------------------
+
+export class Board {
+  constructor(state) {
+    this.state = state;
+  }
+
+  async fetch(request) {
+    const op = new URL(request.url).pathname.slice(1);
+    const b = await request.json().catch(() => ({}));
+    const all = (await this.state.storage.get('b')) || {};
+    const row = ([code, r]) => ({ code, name: r.n, wins: r.w, played: r.p });
+    const rank = (rows) => rows.sort((x, y) => y.wins - x.wins || x.played - y.played || x.name.localeCompare(y.name));
+    switch (op) {
+      case 'set':
+        all[b.code] = { n: b.name, w: b.wins, p: b.played };
+        await this.state.storage.put('b', all);
+        return json({ ok: true });
+      case 'rename':
+        if (all[b.code]) {
+          all[b.code].n = b.name;
+          await this.state.storage.put('b', all);
+        }
+        return json({ ok: true });
+      case 'top':
+        return json({ players: rank(Object.entries(all).map(row)).slice(0, 100) });
+      case 'some': {
+        const codes = new Set(b.codes || []);
+        return json({ players: rank(Object.entries(all).filter(([c]) => codes.has(c)).map(row)) });
+      }
     }
     return json({ error: 'Not found' }, 404);
   }

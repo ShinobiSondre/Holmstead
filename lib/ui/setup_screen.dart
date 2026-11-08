@@ -30,6 +30,7 @@ import 'photos.dart';
 import 'placement_help.dart';
 import 'plus_screen.dart';
 import 'friends_screen.dart';
+import 'online_tabs.dart';
 import '../net/friends.dart';
 import '../net/push.dart';
 import '../store/plus.dart';
@@ -417,6 +418,8 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
 
   Future<void> _hostOnline() async {
     if (!_onlineReady()) return;
+    final room = await askRoomSettings(context, defaultName: tr("$_nameForNearby's room", 'Rommet til $_nameForNearby'));
+    if (room == null || !mounted) return;
     SavedGames.remember({'me': _myName.text});
     await _stopNearby();
     if (!mounted) return;
@@ -425,7 +428,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
           builder: (_) => HostLobbyScreen(
             name: _nameForNearby,
             tracker: false,
-            createLink: OnlineHostLink.new,
+            createLink: () => OnlineHostLink(room: room.name, password: room.password, listed: room.listed),
             settings: _hostSettings ?? _settings,
             photo: _myPhoto,
           ),
@@ -434,7 +437,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
   }
 
   /// Joins an online game straight away (from an invite).
-  Future<void> _joinOnlineCode(String code) async {
+  Future<void> _joinOnlineCode(String code, {String? password}) async {
     final clean = Online.cleanCode(code);
     if (clean == null || !mounted) return;
     // Back to the home screen first, if a game or menu is open.
@@ -446,7 +449,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
         .push(MaterialPageRoute(
             builder: (_) => JoinScreen(
                 name: _nameForNearby,
-                createLink: () => OnlineClientLink(clean),
+                createLink: () => OnlineClientLink(clean, password: password),
                 autoJoin: JoinScreen.joinFirst,
                 photo: _myPhoto,
                 onlineCode: clean)))
@@ -732,8 +735,13 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
                     const AudioToggles(),
                   ])),
                   const HolmsteadLogo(),
-                  Text(tr('Settle, trade and build. Offline.', 'Bosett, bytt og bygg. Uten internett.'), style: TextStyle(color: Colors.white70)),
-                  const SizedBox(height: 20),
+                  Text(tr('Settle, trade and build. Together.', 'Bosett, bytt og bygg. Sammen.'), style: TextStyle(color: Colors.white70)),
+                  const SizedBox(height: 14),
+                  _tabs(),
+                  const SizedBox(height: 14),
+                  if (_tab == 1) RoomsTab(onJoin: _joinRoom, onHost: _hostOnline),
+                  if (_tab == 2) const RankingTab(),
+                  if (_tab == 0) ...[
                   // Games being hosted nearby come first: one tap to join.
                   AnimatedSize(
                     duration: const Duration(milliseconds: 250),
@@ -791,6 +799,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
                             ),
                           ]),
                   ),
+                  ],
                 ]),
               ),
             ),
@@ -798,6 +807,57 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
         ),
       ]),
     );
+  }
+
+  /// Play here, open online rooms, and the ranking.
+  int _tab = 0;
+
+  Widget _tabs() => SizedBox(
+        width: double.infinity,
+        child: SegmentedButton<int>(
+          style: SegmentedButton.styleFrom(
+            backgroundColor: Colors.white24,
+            foregroundColor: Colors.white,
+            selectedBackgroundColor: Colors.white,
+            selectedForegroundColor: Palette.oceanBottom,
+            side: const BorderSide(color: Colors.white54),
+          ),
+          showSelectedIcon: false,
+          segments: [
+            ButtonSegment(value: 0, icon: const Icon(Icons.home), label: Text(tr('Play', 'Spill'))),
+            ButtonSegment(value: 1, icon: const Icon(Icons.public), label: Text(tr('Rooms', 'Rom'))),
+            ButtonSegment(value: 2, icon: const Icon(Icons.emoji_events), label: Text(tr('Ranking', 'Rangering'))),
+          ],
+          selected: {_tab},
+          onSelectionChanged: (v) => setState(() => _tab = v.first),
+        ),
+      );
+
+  /// Joins a room from the Rooms list, asking for its password if it has one.
+  Future<void> _joinRoom(OnlineRoom room) async {
+    String? pw;
+    if (room.locked) {
+      final field = TextEditingController();
+      pw = await showDialog<String>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text(tr('Password for "${room.name}"', 'Passord for «${room.name}»')),
+          content: TextField(
+            controller: field,
+            autofocus: true,
+            obscureText: true,
+            decoration: InputDecoration(hintText: tr('Password', 'Passord'), border: const OutlineInputBorder()),
+            onSubmitted: (v) => Navigator.pop(c, v),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Cancel', 'Avbryt'))),
+            FilledButton(onPressed: () => Navigator.pop(c, field.text), child: Text(tr('Join', 'Bli med'))),
+          ],
+        ),
+      );
+      if (pw == null) return;
+    }
+    await _joinOnlineCode(room.code, password: pw);
   }
 
   Widget _card(Widget child) => Material(

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../net/friends.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../engine/events.dart';
@@ -165,6 +167,10 @@ class _GameScreenState extends State<GameScreen> {
         final seat = [for (var p = 0; p < c.game.playerCount; p++) p].where((p) => c.nameOf(p) == name);
         if (seat.isEmpty) return;
         me = seat.first;
+      }
+      // The ranking counts games played with other people on their own phones.
+      if (c.isNetworked && c.game.playerCount - c.bots.length >= 2) {
+        Friends.instance.reportResult(c.game.winner == me);
       }
       final fresh = await recordGame(c, me);
       if (!mounted || fresh.isEmpty) return;

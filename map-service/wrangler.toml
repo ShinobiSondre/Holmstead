@@ -29,3 +29,16 @@ class_name = "Player"
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["Player"]
+
+# The public Rooms list and the ranking.
+[[durable_objects.bindings]]
+name = "LOBBY"
+class_name = "Lobby"
+
+[[durable_objects.bindings]]
+name = "BOARD"
+class_name = "Board"
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["Lobby", "Board"]

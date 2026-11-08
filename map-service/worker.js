@@ -19,10 +19,10 @@
 const MAX_TILES = 120;
 const MAX_MAPS_PER_BUYER = 25;
 
-import { roomsFetch, Room } from './rooms.js';
-import { friendsFetch, Player } from './friends.js';
+import { roomsFetch, Room, Lobby } from './rooms.js';
+import { friendsFetch, Player, Board } from './friends.js';
 
-export { Room, Player };
+export { Room, Lobby, Player, Board };
 
 export default {
   async fetch(request, env) {
