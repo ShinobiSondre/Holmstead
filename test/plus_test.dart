@@ -22,7 +22,8 @@ void main() {
       }
     }
 
-    await tester.ensureVisible(find.text('Winter'));
+    // The themes are far down the page: scroll until they are built.
+    await tester.scrollUntilVisible(find.text('Winter'), 300, scrollable: find.byType(Scrollable).first);
     await settle();
     await tester.tap(find.text('Winter'));
     await settle();
