@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
@@ -106,26 +107,43 @@ Future<String?> pickPhoto({bool camera = false, bool allowGif = false}) async {
 const gifSize = 72;
 
 /// An animated GIF, cropped square and made small: at most 24 frames and
-/// about 80 KB (frames are skipped evenly to get there).
+/// about 80 KB (frames are skipped evenly to get there). A GIF that can't be
+/// made small enough, or can't be read, becomes a still picture.
 Uint8List? shrinkGif(Uint8List bytes) {
-  final anim = img.decodeGif(bytes);
-  if (anim == null) return null;
-  if (anim.numFrames <= 1) return shrinkPhoto(bytes);
+  final img.Image? anim;
+  try {
+    anim = img.decodeGif(bytes);
+  } catch (_) {
+    return shrinkPhoto(bytes);
+  }
+  if (anim == null) return shrinkPhoto(bytes);
+  final count = anim.frames.length;
+  if (count <= 1) return shrinkPhoto(bytes);
+  // Each frame on its own (frame 0 would otherwise drag the whole animation along).
+  final small = <img.Image>[];
+  final every = (count / 48).ceil();
+  for (var i = 0; i < count; i += every) {
+    final f = anim.frames[i];
+    final one = img.Image.from(f, noAnimation: true);
+    small.add(img.copyResizeCropSquare(one, size: gifSize)..frameDuration = f.frameDuration * every);
+  }
   for (final step in [1, 2, 3, 4, 6]) {
-    final frames = <img.Image>[];
-    for (var i = 0; i < anim.numFrames && frames.length < 24; i += step) {
-      final f = anim.frames[i];
-      frames.add(img.copyResizeCropSquare(f, size: gifSize)..frameDuration = f.frameDuration * step);
+    try {
+      final picked = <img.Image>[];
+      for (var i = 0; i < small.length && picked.length < 24; i += step) {
+        picked.add(img.Image.from(small[i], noAnimation: true)..frameDuration = max(20, small[i].frameDuration * step));
+      }
+      final out = picked.first;
+      out.frameType = img.FrameType.animation;
+      out.loopCount = 0;
+      for (final f in picked.skip(1)) {
+        out.addFrame(f);
+      }
+      final gif = img.encodeGif(out, samplingFactor: 20);
+      if (gif.length <= 80 * 1024 || step == 6) return gif.length <= 160 * 1024 ? Uint8List.fromList(gif) : shrinkPhoto(bytes);
+    } catch (_) {
+      break;
     }
-    final out = frames.first.clone(noAnimation: true);
-    out.frameType = img.FrameType.animation;
-    out.loopCount = 0;
-    out.frameDuration = frames.first.frameDuration;
-    for (final f in frames.skip(1)) {
-      out.addFrame(f);
-    }
-    final gif = img.encodeGif(out, samplingFactor: 20);
-    if (gif.length <= 80 * 1024 || step == 6) return gif.length <= 160 * 1024 ? Uint8List.fromList(gif) : shrinkPhoto(bytes);
   }
   return shrinkPhoto(bytes);
 }
