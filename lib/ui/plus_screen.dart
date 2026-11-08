@@ -6,6 +6,7 @@ import '../engine/types.dart';
 import '../store/plus.dart';
 import 'i18n.dart';
 import 'map_maker.dart';
+import 'plus_effects.dart';
 import 'palette.dart';
 import 'themes.dart';
 
@@ -64,6 +65,7 @@ class PlusScreen extends StatelessWidget {
             ]),
           ),
           const SizedBox(height: 14),
+          _perk(Icons.auto_awesome, tr('Picture effects', 'Bildeeffekter'), tr('Eight animated effects round your picture, and animated GIFs. Everyone in your games sees them.', 'Åtte animerte effekter rundt bildet ditt, og animerte GIF-er. Alle i spillene dine ser dem.')),
           _perk(Icons.palette, tr('Board themes', 'Brettemaer'), tr('Autumn, Winter, Volcano, Candy and Tropics.', 'Høst, Vinter, Vulkan, Godteri og Tropene.')),
           _perk(Icons.color_lens, tr('18 more player colors', '18 flere spillerfarger'), tr('Pink, teal, gold, black, navy and more.', 'Rosa, turkis, gull, svart, marine og flere.')),
           _perk(Icons.edit_location_alt, tr('Map maker', 'Kartlager'), tr('Draw your own islands and play them with anyone.', 'Tegn dine egne øyer og spill dem med hvem som helst.')),
@@ -105,6 +107,14 @@ class PlusScreen extends StatelessWidget {
             icon: const Icon(Icons.edit_location_alt),
             label: Text(tr('My maps and the map library', 'Mine kart og kartbiblioteket')),
           ),
+          const SizedBox(height: 18),
+          Text(tr('Picture effect', 'Bildeeffekt'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
+          const SizedBox(height: 4),
+          Text(tr('Shown round your picture, for everyone in your games.', 'Vises rundt bildet ditt, for alle i spillene dine.'), style: const TextStyle(color: Palette.inkSoft)),
+          const SizedBox(height: 10),
+          Wrap(spacing: 10, runSpacing: 10, children: [
+            for (final e in PlusEffect.all) _EffectCard(e),
+          ]),
           const SizedBox(height: 18),
           Text(tr('Board theme', 'Bretttema'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
           const SizedBox(height: 8),
@@ -148,6 +158,58 @@ class PlusScreen extends StatelessWidget {
         title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
         subtitle: Text(text),
       );
+}
+
+/// One picture effect to choose, shown live on a sample avatar.
+class _EffectCard extends StatelessWidget {
+  final PlusEffect effect;
+  const _EffectCard(this.effect);
+
+  @override
+  Widget build(BuildContext context) {
+    final plus = Plus.instance;
+    final chosen = plus.owned && (plus.effect ?? PlusEffect.fallback) == effect.id;
+    return GestureDetector(
+      onTap: () async {
+        if (!plus.owned && !await requirePlus(context, tr('Picture effects', 'Bildeeffekter'))) return;
+        await plus.setEffect(effect.id);
+      },
+      child: Container(
+        width: 104,
+        padding: const EdgeInsets.fromLTRB(8, 18, 8, 8),
+        decoration: BoxDecoration(
+          color: const Color(0xFF12385D),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: chosen ? Palette.gold : Colors.white24, width: chosen ? 3 : 1),
+        ),
+        child: Column(children: [
+          PlusAura(
+            size: 46,
+            effect: effect.id,
+            child: Container(
+              width: 46,
+              height: 46,
+              alignment: Alignment.center,
+              decoration: const BoxDecoration(color: Palette.oceanBottom, shape: BoxShape.circle),
+              child: const Icon(Icons.person, color: Colors.white, size: 28),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            if (!plus.owned) const Icon(Icons.lock, size: 13, color: Colors.white70),
+            if (chosen) const Icon(Icons.check_circle, size: 14, color: Palette.gold),
+            const SizedBox(width: 3),
+            Flexible(
+              child: Text(effect.name,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12.5)),
+            ),
+          ]),
+        ]),
+      ),
+    );
+  }
 }
 
 class _ThemeCard extends StatelessWidget {

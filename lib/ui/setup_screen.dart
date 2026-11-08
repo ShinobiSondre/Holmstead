@@ -391,7 +391,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
   }
 
   /// The picture other phones see: marked when this player has Plus.
-  String? get _netPhoto => sharedPhoto(_myPhoto, plus: Plus.instance.owned);
+  String? get _netPhoto => sharedPhoto(_myPhoto, plus: Plus.instance.owned, effect: Plus.instance.effect ?? 'orbit');
 
   String get _nameForNearby => _myName.text.trim().isEmpty ? tr('Player', 'Spiller') : _myName.text.trim();
 

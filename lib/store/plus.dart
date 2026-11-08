@@ -61,6 +61,17 @@ class Plus extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The picture effect this player chose (see PlusEffect); null when they
+  /// don't have Plus.
+  String _effect = 'orbit';
+  String? get effect => owned ? _effect : null;
+
+  Future<void> setEffect(String id) async {
+    _effect = id;
+    notifyListeners();
+    await _file.update({'effect': id});
+  }
+
   /// The store's proof of purchase, used when uploading maps.
   String? purchaseToken;
 
@@ -84,6 +95,7 @@ class Plus extends ChangeNotifier {
     if (saved != null) {
       _owned = saved['owned'] == true;
       _tester = testerCodesAllowed && saved['tester'] == true;
+      if (saved['effect'] is String) _effect = saved['effect'] as String;
       purchaseToken = saved['token'] as String?;
       notifyListeners();
     }

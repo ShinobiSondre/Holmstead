@@ -13,21 +13,21 @@ class PhotoBook extends ChangeNotifier {
 
   final Map<String, String> _text = {};
   final Map<String, Uint8List> _bytes = {};
-  final Set<String> _plus = {};
+  /// Plus players' chosen picture effects, by name.
+  final Map<String, String> _plus = {};
 
   /// Sets or (with null) clears [name]'s picture. A picture starting with
   /// [plusMark] belongs to a Holmstead Plus player (it may be just the mark).
   void put(String name, String? data) {
     if (data == null || data.isEmpty) {
-      if (_text.remove(name) != null || _plus.remove(name)) {
+      if (_text.remove(name) != null || _plus.remove(name) != null) {
         _bytes.remove(name);
         notifyListeners();
       }
       return;
     }
     if (_text[name] == data) return;
-    final plus = data.startsWith(plusMark);
-    final body = plus ? data.substring(1) : data;
+    final (effect, body) = splitPlus(data);
     try {
       if (body.isEmpty) {
         _bytes.remove(name);
@@ -35,7 +35,7 @@ class PhotoBook extends ChangeNotifier {
         _bytes[name] = base64Decode(body);
       }
       _text[name] = data;
-      plus ? _plus.add(name) : _plus.remove(name);
+      effect != null ? _plus[name] = effect : _plus.remove(name);
       notifyListeners();
     } catch (_) {
       // A broken picture just isn't shown.
@@ -45,7 +45,10 @@ class PhotoBook extends ChangeNotifier {
   Uint8List? bytesOf(String name) => _bytes[name];
 
   /// Whether [name] has Holmstead Plus (their avatar sparkles).
-  bool isPlus(String name) => _plus.contains(name);
+  bool isPlus(String name) => _plus.containsKey(name);
+
+  /// The picture effect [name] chose, if they have Plus.
+  String? effectOf(String name) => _plus[name];
   String? of(String name) => _text[name];
 
   /// All pictures, to hand to a phone that just joined.
@@ -60,8 +63,18 @@ const photoSize = 96;
 const plusMark = '*';
 
 /// What this phone sends as its player's picture: the picture, marked when
-/// the player has Plus.
-String? sharedPhoto(String? photo, {required bool plus}) => plus ? '$plusMark${photo ?? ''}' : photo;
+/// the player has Plus, with their chosen effect: `*orbit;<base64>`.
+String? sharedPhoto(String? photo, {required bool plus, String effect = 'orbit'}) =>
+    plus ? '$plusMark$effect;${photo ?? ''}' : photo;
+
+/// Splits a shared picture into its Plus effect (null without Plus) and the
+/// picture itself. An older `*<base64>` mark means the default effect.
+(String?, String) splitPlus(String data) {
+  if (!data.startsWith(plusMark)) return (null, data);
+  final semi = data.indexOf(';');
+  if (semi > 1 && semi < 16) return (data.substring(1, semi), data.substring(semi + 1));
+  return ('orbit', data.substring(1));
+}
 
 /// Whether [bytes] are a GIF (possibly animated).
 bool isGif(Uint8List bytes) => bytes.length > 6 && bytes[0] == 0x47 && bytes[1] == 0x49 && bytes[2] == 0x46;
