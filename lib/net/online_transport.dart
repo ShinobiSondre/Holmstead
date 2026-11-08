@@ -64,13 +64,29 @@ class OnlineHostLink implements HostLink {
   final String? room;
   final String password;
   final bool listed;
-  OnlineHostLink({this.room, this.password = '', this.listed = false});
+  /// [resumeCode] and [resumeKey] take back a room this phone hosted
+  /// before (after the app was closed): the other phones find it again
+  /// under the same code.
+  OnlineHostLink({this.room, this.password = '', this.listed = false, String? resumeCode, String? resumeKey}) {
+    if (resumeCode != null && resumeKey != null && resumeKey.isNotEmpty) {
+      code.value = resumeCode;
+      _key = resumeKey;
+      _started = true;
+    }
+  }
 
   final code = ValueNotifier<String?>(null);
   final _events = StreamController<HostEvent>.broadcast();
   WebSocket? _ws;
   String? _name, _key;
   bool _stopped = false;
+
+  /// The game has begun: told to the server again on every reconnect, so a
+  /// room opened again never shows up on the public list.
+  bool _started = false;
+
+  /// The room's secret, needed to take it back after a restart.
+  String? get key => _key;
   int _failures = 0;
 
   /// Phones connected through the relay. When the host's own connection
@@ -103,6 +119,7 @@ class OnlineHostLink implements HostLink {
       _ws = ws;
       _failures = 0;
       ws.listen(_onData, onDone: _onDropped, onError: (_) => _onDropped(), cancelOnError: true);
+      if (_started) ws.add(jsonEncode({'t': 'started'}));
     } catch (e) {
       if (code.value == null) {
         throw const LinkException("Couldn't reach the Holmstead server. Check your internet connection.");
@@ -157,7 +174,10 @@ class OnlineHostLink implements HostLink {
   }
 
   /// The game began: the room leaves the public list.
-  void markStarted() => _ws?.add(jsonEncode({'t': 'started'}));
+  void markStarted() {
+    _started = true;
+    _ws?.add(jsonEncode({'t': 'started'}));
+  }
 
   @override
   Future<void> stop() async {

@@ -253,25 +253,6 @@ class Friends extends ChangeNotifier with WidgetsBindingObserver {
     ];
   }
 
-  /// Asks the server to send this phone a test notification. Null when it
-  /// went out, or why not.
-  Future<String?> testNotification() async {
-    await _ensureRegistered();
-    if (code == null) return error;
-    if (_push != null) await setPush(_push);
-    try {
-      final r = await _post('testpush', _me);
-      if (r['ok'] == true) return null;
-      return switch (r['reason']) {
-        'no-token' => 'This phone has not signed up for notifications yet. Allow notifications for Holmstead, then open the app again.',
-        'no-server-key' => 'The server is missing its Firebase key.',
-        _ => 'The notification could not be sent.',
-      };
-    } catch (e) {
-      return '$e';
-    }
-  }
-
   /// Friend codes are 8 letters and digits; spaces and dashes are ignored.
   static String? cleanCode(String raw) {
     final c = raw.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');

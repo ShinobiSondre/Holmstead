@@ -67,6 +67,12 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
   /// The game this phone last joined on someone else's phone.
   String? _joinedGame;
 
+  /// Online games still going that this phone left (hosted or joined).
+  OnlineGame? _hostedOnline, _joinedOnline;
+
+  /// The rejoin question pops up once each time the app starts.
+  static bool _askedRejoin = false;
+
   /// Set once the remembered choices are filled in. Until then edits are
   /// the defaults being replaced, and saving them would wipe what was saved.
   bool _loaded = false;
@@ -365,13 +371,68 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
     final local = await SavedGames.local();
     final hosted = await SavedGames.hosted();
     final joined = await SavedGames.lastJoined();
+    final hostedOnline = await SavedGames.hostedOnline();
+    final joinedOnline = await SavedGames.joinedOnline();
     if (mounted) {
       setState(() {
         _localSave = local;
         _hostedSave = hosted;
         _joinedGame = joined;
+        _hostedOnline = hostedOnline;
+        _joinedOnline = joinedOnline;
       });
+      _askToRejoin();
     }
+  }
+
+  List<OnlineGame> get _activeOnline => [if (_hostedOnline != null) _hostedOnline!, if (_joinedOnline != null) _joinedOnline!];
+
+  /// Right after the app starts: a game the player dropped out of (the app
+  /// was closed or the connection lost) is offered straight away.
+  Future<void> _askToRejoin() async {
+    if (_askedRejoin) return;
+    _askedRejoin = true;
+    final g = _activeOnline.where((g) => !g.left).firstOrNull;
+    if (g == null || !mounted) return;
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        icon: const Icon(Icons.replay_circle_filled, color: Palette.accent, size: 40),
+        title: Text(tr('Rejoin your game?', 'Bli med i spillet igjen?')),
+        content: Text(g.host
+            ? tr('You were hosting "${g.name}" when Holmstead closed. The others are waiting to get back in.',
+                'Du var vert for «${g.name}» da Holmstead ble lukket. De andre venter på å komme inn igjen.')
+            : tr('"${g.name}" is still going. Jump back in where you left off.', '«${g.name}» er fortsatt i gang. Bli med igjen der du slapp.')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Not now', 'Ikke nå'))),
+          FilledButton.icon(
+            onPressed: () => Navigator.pop(c, true),
+            icon: const Icon(Icons.play_arrow),
+            label: Text(tr('Rejoin', 'Bli med')),
+          ),
+        ],
+      ),
+    );
+    if (go == true && mounted) _rejoinOnline(g);
+  }
+
+  /// Back into an online game that's still going.
+  void _rejoinOnline(OnlineGame g) {
+    if (g.host) {
+      _resumeHosted();
+    } else {
+      _joinOnlineCode(g.code, password: g.password.isEmpty ? null : g.password);
+    }
+  }
+
+  Future<void> _forgetOnline(OnlineGame g) async {
+    if (g.host) {
+      await SavedGames.setHostedOnline(null);
+      await SavedGames.saveHosted(null);
+    } else {
+      await SavedGames.setJoinedOnline(null);
+    }
+    await _loadSaves();
   }
 
   @override
@@ -623,7 +684,12 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
   void _resumeHosted() {
     final save = _hostedSave;
     if (save == null) return;
-    final session = HostSession.resume(BleHostLink(), save, hostPhoto: _netPhoto);
+    // A game hosted online goes back to the same room, so the others find it.
+    final online = _hostedOnline;
+    final HostLink link = online == null
+        ? BleHostLink()
+        : OnlineHostLink(room: online.name, password: online.password, listed: online.listed, resumeCode: online.code, resumeKey: online.key);
+    final session = HostSession.resume(link, save, hostPhoto: _netPhoto);
     WidgetsBinding.instance.addPostFrameCallback((_) => session.open());
     Navigator.of(context)
         .push(MaterialPageRoute(
@@ -733,7 +799,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
                   const SizedBox(height: 14),
                   _tabs(),
                   const SizedBox(height: 14),
-                  if (_tab == 1) RoomsTab(onJoin: _joinRoom, onHost: _hostOnline),
+                  if (_tab == 1) RoomsTab(onJoin: _joinRoom, onHost: _hostOnline, active: _activeOnline, onRejoin: _rejoinOnline, onForget: _forgetOnline),
                   if (_tab == 2) const FriendsScreen(embedded: true),
                   if (_tab == 3) const RankingTab(),
                   if (_tab == 0) ...[

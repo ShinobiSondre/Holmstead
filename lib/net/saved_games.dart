@@ -103,6 +103,51 @@ class SavedGame {
   int get turnsPlayed => log.where((e) => e.action is EndTurn).length;
 }
 
+/// An online game this phone is still part of, so it can get back in after
+/// the app was closed. [host] games are resumed from the hosted save with
+/// the same room code and key; joined ones by joining the code again.
+class OnlineGame {
+  final bool host;
+  final String code, name, password;
+  final String key;
+  final bool listed;
+
+  /// The player left on purpose (from the game menu): no pop-up asking to
+  /// rejoin, but it stays on the Rooms tab.
+  final bool left;
+  final int at;
+
+  const OnlineGame({
+    required this.host,
+    required this.code,
+    required this.name,
+    this.password = '',
+    this.key = '',
+    this.listed = false,
+    this.left = false,
+    required this.at,
+  });
+
+  /// The time now, to the hour (so saving after every move rarely writes).
+  static int get hourNow => DateTime.now().millisecondsSinceEpoch ~/ 3600000 * 3600000;
+
+  OnlineGame copyWith({bool? left}) =>
+      OnlineGame(host: host, code: code, name: name, password: password, key: key, listed: listed, left: left ?? this.left, at: at);
+
+  Map<String, Object?> toJson() => {'host': host, 'code': code, 'name': name, 'pw': password, 'key': key, 'listed': listed, 'left': left, 'at': at};
+
+  factory OnlineGame.fromJson(Map<String, Object?> j) => OnlineGame(
+        host: j['host'] == true,
+        code: '${j['code']}',
+        name: '${j['name'] ?? ''}',
+        password: '${j['pw'] ?? ''}',
+        key: '${j['key'] ?? ''}',
+        listed: j['listed'] == true,
+        left: j['left'] == true,
+        at: (j['at'] as num?)?.toInt() ?? 0,
+      );
+}
+
 /// The phone's saved games and its player identity.
 ///
 /// Storage problems never stop play: every read and write gives up after a
@@ -254,6 +299,51 @@ class SavedGames {
           await _write(_profileKey, jsonEncode({'me': all['me'], 'photo': all['photo']}));
         }
       });
+
+  static const _hostedOnlineKey = 'hosted_online_game';
+  static const _joinedOnlineKey = 'joined_online_game';
+
+  /// Online games older than this are long over.
+  static const _onlineMaxAge = Duration(hours: 24);
+  static final _lastOnline = <String, String?>{};
+  static KeyValueStore? _onlineStore;
+
+  static Future<OnlineGame?> _onlineGame(String key) async {
+    final text = await _read(key);
+    if (text == null) return null;
+    try {
+      final g = OnlineGame.fromJson(Map<String, Object?>.from(jsonDecode(text) as Map));
+      if (DateTime.now().millisecondsSinceEpoch - g.at > _onlineMaxAge.inMilliseconds) return null;
+      return g;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> _setOnline(String key, OnlineGame? g) async {
+    final text = g == null ? null : jsonEncode(g.toJson());
+    // Saved after every move: only write when something changed.
+    if (!identical(_onlineStore, store)) {
+      _onlineStore = store;
+      _lastOnline.clear();
+    }
+    if (_lastOnline.containsKey(key) && _lastOnline[key] == text) return;
+    _lastOnline[key] = text;
+    await _write(key, text);
+  }
+
+  /// The online game this phone hosts (its moves are in [hosted]).
+  static Future<OnlineGame?> hostedOnline() async {
+    final g = await _onlineGame(_hostedOnlineKey);
+    if (g == null) return null;
+    return await hosted() == null ? null : g;
+  }
+
+  static Future<void> setHostedOnline(OnlineGame? g) => _setOnline(_hostedOnlineKey, g);
+
+  /// The online game this phone joined and hasn't finished.
+  static Future<OnlineGame?> joinedOnline() => _onlineGame(_joinedOnlineKey);
+  static Future<void> setJoinedOnline(OnlineGame? g) => _setOnline(_joinedOnlineKey, g);
 
   /// The name of the hosted game this phone last played in, to offer a rejoin.
   static Future<String?> lastJoined() => _read(_joinedKey);

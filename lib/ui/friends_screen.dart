@@ -255,33 +255,20 @@ class _FriendsScreenState extends State<FriendsScreen> {
 
   /// Whether invites will reach this phone while Holmstead is closed, with
   /// a button to try it.
+  /// Shown only when invites can't arrive as notifications, with how to fix it.
   Widget _notifications(Friends f) {
-    final ready = Push.on && f.serverHasPush;
+    if (Push.on && f.serverHasPush) return const SizedBox.shrink();
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
-      decoration: BoxDecoration(
-        color: (ready ? Palette.accent : Palette.tokenRed).withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(12),
-      ),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: Palette.tokenRed.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12)),
       child: Row(children: [
-        Icon(ready ? Icons.notifications_active : Icons.notifications_off, color: ready ? Palette.accent : Palette.tokenRed),
+        const Icon(Icons.notifications_off, color: Palette.tokenRed),
         const SizedBox(width: 8),
         Expanded(
           child: Text(
-              ready
-                  ? tr('Invites arrive as notifications, even when Holmstead is closed.', 'Invitasjoner kommer som varsler, også når Holmstead er lukket.')
-                  : tr('Notifications are off: invites only show while Holmstead is open. Allow notifications for Holmstead in the phone settings.',
-                      'Varsler er av: invitasjoner vises bare mens Holmstead er åpen. Tillat varsler for Holmstead i telefoninnstillingene.'),
+              tr('Notifications are off: invites only show while Holmstead is open. Allow notifications for Holmstead in the phone settings.',
+                  'Varsler er av: invitasjoner vises bare mens Holmstead er åpen. Tillat varsler for Holmstead i telefoninnstillingene.'),
               style: const TextStyle(fontSize: 12.5)),
-        ),
-        TextButton(
-          onPressed: () async {
-            _say(tr('Close Holmstead now (go to the home screen): a test notification arrives in about 7 seconds.',
-                'Lukk Holmstead nå (gå til hjemskjermen): et testvarsel kommer om ca. 7 sekunder.'));
-            final err = await f.testNotification();
-            if (mounted && err != null) _say(err);
-          },
-          child: Text(tr('Test', 'Test')),
         ),
       ]),
     );

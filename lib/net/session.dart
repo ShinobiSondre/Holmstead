@@ -13,6 +13,7 @@ import '../ui/game_controller.dart';
 import '../ui/i18n.dart';
 import '../ui/palette.dart';
 import '../ui/photos.dart';
+import 'online_transport.dart';
 import 'protocol.dart';
 import 'saved_games.dart';
 import 'transport.dart';
@@ -144,7 +145,31 @@ class HostSession extends ChangeNotifier {
   void _save() {
     final c = controller;
     if (c == null) return;
-    SavedGames.saveHosted(c.game.phase == Phase.gameOver ? null : _snapshot()).catchError((_) {});
+    final over = c.game.phase == Phase.gameOver;
+    SavedGames.saveHosted(over ? null : _snapshot()).catchError((_) {});
+    _saveOnline(over ? null : false);
+  }
+
+  /// Remembers the online room this game is played in, so the host can take
+  /// it back after the app was closed. [left]: null forgets it.
+  void _saveOnline(bool? left) {
+    final l = link;
+    final code = l is OnlineHostLink ? l.code.value : null;
+    final key = l is OnlineHostLink ? l.key : null;
+    if (l is! OnlineHostLink || code == null || key == null || left == null) {
+      SavedGames.setHostedOnline(null).catchError((_) {});
+      return;
+    }
+    SavedGames.setHostedOnline(OnlineGame(
+      host: true,
+      code: code,
+      key: key,
+      name: (l.room ?? '').trim().isEmpty ? hostName : l.room!.trim(),
+      password: l.password,
+      listed: l.listed,
+      left: left,
+      at: OnlineGame.hourNow,
+    )).catchError((_) {});
   }
 
   bool get started => controller != null;
@@ -213,6 +238,8 @@ class HostSession extends ChangeNotifier {
 
   Future<void> open() async {
     _sub = link.events.listen(_onEvent);
+    final l = link;
+    if (l is OnlineHostLink) l.code.addListener(_save);
     try {
       await link.start(hostName);
     } catch (e) {
@@ -439,6 +466,9 @@ class HostSession extends ChangeNotifier {
     _closed = true;
     final keep = pause && started && controller!.game.phase != Phase.gameOver;
     if (started && !keep) await SavedGames.saveHosted(null).catchError((_) {});
+    if (started) _saveOnline(keep ? true : null);
+    final l = link;
+    if (l is OnlineHostLink) l.code.removeListener(_save);
     for (final s in seats) {
       if (s.peer != null) await link.send(s.peer!, HostLeft(paused: keep).encode()).catchError((_) {});
     }
@@ -552,12 +582,16 @@ class ClientSession extends ChangeNotifier {
       case ErrorMessage(message: final text):
         controller?.showError(text);
       case Refused(message: final text):
+        // Turned away (the game moved on without this phone's seat): no
+        // point offering to rejoin it.
+        _saveOnline(null);
         _end(tRule(text));
       case HostLeft(:final paused):
         if (paused && stage == ClientStage.playing) {
           _reconnect(tr('The host paused the game. Waiting for them to come back...', 'Verten har satt spillet på pause. Venter på at de kommer tilbake...'));
         } else {
           SavedGames.setLastJoined(null).catchError((_) {});
+          _saveOnline(null);
           _end(tr('The host ended the game.', 'Verten avsluttet spillet.'));
         }
       default:
@@ -607,7 +641,10 @@ class ClientSession extends ChangeNotifier {
     }
     stage = ClientStage.playing;
     final gameName = joined?.name;
-    if (gameName != null) {
+    final l = link;
+    if (l is OnlineClientLink) {
+      _saveOnline(game.phase == Phase.gameOver ? null : false);
+    } else if (gameName != null) {
       SavedGames.setLastJoined(game.phase == Phase.gameOver ? null : gameName).catchError((_) {});
     }
     notifyListeners();
@@ -629,7 +666,10 @@ class ClientSession extends ChangeNotifier {
       return _resync();
     }
     _badResyncs = 0;
-    if (c.game.phase == Phase.gameOver) SavedGames.setLastJoined(null).catchError((_) {});
+    if (c.game.phase == Phase.gameOver) {
+      SavedGames.setLastJoined(null).catchError((_) {});
+      _saveOnline(null);
+    }
     c.changed();
   }
 
@@ -718,9 +758,27 @@ class ClientSession extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Remembers the online game this phone is playing in, so it can rejoin
+  /// after the app was closed. [left]: the player left on purpose; null
+  /// forgets the game.
+  void _saveOnline(bool? left) {
+    final l = link;
+    if (l is! OnlineClientLink) return;
+    final name = joined?.name;
+    SavedGames.setJoinedOnline(left == null
+            ? null
+            : OnlineGame(host: false, code: l.code, name: name ?? l.code, password: l.password ?? '', left: left, at: OnlineGame.hourNow))
+        .catchError((_) {});
+  }
+
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    // Leaving a game that's still going: it can still be rejoined from Rooms.
+    if (stage == ClientStage.playing || stage == ClientStage.reconnecting) {
+      final over = controller?.game.phase == Phase.gameOver;
+      _saveOnline(over ? null : true);
+    }
     for (final s in _subs) {
       await s.cancel();
     }

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../net/friends.dart';
 import '../net/online_transport.dart';
+import '../net/saved_games.dart';
 import 'i18n.dart';
 import 'palette.dart';
 
@@ -74,7 +75,13 @@ Widget _panel(Widget child) => Material(
 class RoomsTab extends StatefulWidget {
   final void Function(OnlineRoom room) onJoin;
   final VoidCallback onHost;
-  const RoomsTab({super.key, required this.onJoin, required this.onHost});
+
+  /// Games this phone left that are still going, to rejoin.
+  final List<OnlineGame> active;
+  final void Function(OnlineGame game) onRejoin;
+  final void Function(OnlineGame game) onForget;
+  const RoomsTab(
+      {super.key, required this.onJoin, required this.onHost, this.active = const [], required this.onRejoin, required this.onForget});
 
   @override
   State<RoomsTab> createState() => _RoomsTabState();
@@ -114,6 +121,51 @@ class _RoomsTabState extends State<RoomsTab> {
   Widget build(BuildContext context) {
     final rooms = _rooms;
     return _panel(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (widget.active.isNotEmpty) ...[
+        Row(children: [
+          const Icon(Icons.replay, color: Palette.accent),
+          const SizedBox(width: 6),
+          Text(tr('Your active games', 'Dine aktive spill'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
+        ]),
+        const SizedBox(height: 8),
+        for (final g in widget.active)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Material(
+              color: const Color(0xFFE5F2E6),
+              borderRadius: BorderRadius.circular(12),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => widget.onRejoin(g),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+                  child: Row(children: [
+                    Icon(g.host ? Icons.star_rounded : Icons.sports_esports, color: Palette.accent, size: 28),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(g.name, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+                        Text(g.host ? tr('You are the host · ${g.code}', 'Du er vert · ${g.code}') : tr('Still going · ${g.code}', 'Fortsatt i gang · ${g.code}'),
+                            style: const TextStyle(color: Palette.inkSoft, fontSize: 12.5)),
+                      ]),
+                    ),
+                    FilledButton(
+                      style: FilledButton.styleFrom(backgroundColor: Palette.accent),
+                      onPressed: () => widget.onRejoin(g),
+                      child: Text(tr('Rejoin', 'Bli med')),
+                    ),
+                    IconButton(
+                      tooltip: tr('Forget this game', 'Glem dette spillet'),
+                      onPressed: () => widget.onForget(g),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        const SizedBox(height: 10),
+      ],
       Row(children: [
         const Icon(Icons.public, color: Palette.oceanBottom),
         const SizedBox(width: 6),
