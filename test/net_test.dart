@@ -262,6 +262,33 @@ void main() {
       }, timeout: const Timeout(Duration(minutes: 3)));
     }
 
+    test('play again: a finished game starts over with the same people, on every phone', () async {
+      final t = Table(2, seed: 3);
+      await t.start();
+      final rng = Random(3);
+      var steps = 0;
+      while (t.game.phase != Phase.gameOver && steps++ < 4000) {
+        await t.step(rng);
+      }
+      expect(t.game.phase, Phase.gameOver);
+      final firstSeed = t.host.seed;
+      // The joining phone asks; the host starts the new game for everyone.
+      t.clients.first.controller!.requestRematch!();
+      await pumpEventQueue();
+      expect(t.host.seed, isNot(firstSeed));
+      expect(t.game.phase, isNot(Phase.gameOver));
+      expect(t.host.controller!.recorded, isFalse);
+      final c = t.clients.first.controller!;
+      expect(c.game.phase, isNot(Phase.gameOver));
+      expect(c.game.playerCount, 2);
+      expect(t.digests.toSet().length, 1);
+      // And it plays on, still in step.
+      for (var i = 0; i < 200 && t.game.phase != Phase.gameOver; i++) {
+        await t.step(rng);
+      }
+      expect(t.digests.toSet().length, 1);
+    });
+
     for (final big in [false, true]) {
       test('a ${big ? 'big ' : ''}seafarers game stays identical on every phone', () async {
         for (var seed = 0; seed < 3; seed++) {
