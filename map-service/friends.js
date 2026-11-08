@@ -95,6 +95,9 @@ export async function friendsFetch(request, env) {
       if (mine.status !== 200) return relay(mine);
       if (!mine.data.push) return json({ ok: false, reason: 'no-token' });
       if (!env.FCM_SERVICE_ACCOUNT) return json({ ok: false, reason: 'no-server-key' });
+      // Phones only show notifications while the app is closed, so wait a
+      // moment: the player closes Holmstead first.
+      await new Promise((r) => setTimeout(r, 7000));
       const pushed = await push(env, mine.data.push, 'Holmstead', 'Notifications work! Invites will show up like this.', { type: 'test' });
       return json({ ok: pushed, reason: pushed ? undefined : 'send-failed' });
     }

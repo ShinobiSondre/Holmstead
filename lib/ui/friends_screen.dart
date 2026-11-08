@@ -276,10 +276,10 @@ class _FriendsScreenState extends State<FriendsScreen> {
         ),
         TextButton(
           onPressed: () async {
+            _say(tr('Close Holmstead now (go to the home screen): a test notification arrives in about 7 seconds.',
+                'Lukk Holmstead nå (gå til hjemskjermen): et testvarsel kommer om ca. 7 sekunder.'));
             final err = await f.testNotification();
-            if (mounted) {
-              _say(err ?? tr('Sent! Close Holmstead to see how it looks.', 'Sendt! Lukk Holmstead for å se hvordan det ser ut.'));
-            }
+            if (mounted && err != null) _say(err);
           },
           child: Text(tr('Test', 'Test')),
         ),
