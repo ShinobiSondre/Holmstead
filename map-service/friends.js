@@ -52,7 +52,7 @@ async function boardCall(env, op, body) {
 }
 
 /** Routes /p/... and /board requests; null for other paths. */
-export async function friendsFetch(request, env) {
+export async function friendsFetch(request, env, ctx) {
   const url = new URL(request.url);
   if (url.pathname === '/board') return json(await boardCall(env, 'top', {}));
   if (!url.pathname.startsWith('/p/')) return null;
@@ -95,11 +95,16 @@ export async function friendsFetch(request, env) {
       if (mine.status !== 200) return relay(mine);
       if (!mine.data.push) return json({ ok: false, reason: 'no-token' });
       if (!env.FCM_SERVICE_ACCOUNT) return json({ ok: false, reason: 'no-server-key' });
-      // Phones only show notifications while the app is closed, so wait a
-      // moment: the player closes Holmstead first.
-      await new Promise((r) => setTimeout(r, 7000));
-      const pushed = await push(env, mine.data.push, 'Holmstead', 'Notifications work! Invites will show up like this.', { type: 'test' });
-      return json({ ok: pushed, reason: pushed ? undefined : 'send-failed' });
+      // Phones only show notifications while the app is closed, so it is
+      // sent after a few seconds, once the player has left Holmstead. The
+      // reply goes back straight away: leaving the app cuts the connection.
+      const later = (async () => {
+        await new Promise((r) => setTimeout(r, 7000));
+        await push(env, mine.data.push, 'Holmstead', 'Notifications work! Invites will show up like this.', { type: 'test' });
+      })();
+      if (ctx) ctx.waitUntil(later);
+      else await later;
+      return json({ ok: true });
     }
     case 'result': {
       const r = await call(env, code, 'result', { ...me, won: body.won === true });

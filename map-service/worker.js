@@ -25,13 +25,13 @@ import { friendsFetch, Player, Board } from './friends.js';
 export { Room, Lobby, Player, Board };
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     try {
       if (request.method === 'GET' && url.pathname === '/') return json({ ok: true, service: 'holmstead' });
       const online = await roomsFetch(request, env);
       if (online) return online;
-      const friends = await friendsFetch(request, env);
+      const friends = await friendsFetch(request, env, ctx);
       if (friends) return friends;
       if (request.method !== 'POST') return json({ error: 'Not found' }, 404);
       const body = await request.json().catch(() => null);
