@@ -58,12 +58,16 @@ Future<List<OnlineRoom>> fetchRooms() async {
 }
 
 /// Hosting online. The room code shows in [code] once the relay has given one.
-class OnlineHostLink implements HostLink {
+class OnlineHostLink implements HostLink, RoomLink {
   /// The room's name on the Rooms list, its password (empty: none), and
   /// whether it is listed at all (unlisted rooms are joined by code).
+  @override
   final String? room;
+  @override
   final String password;
+  @override
   final bool listed;
+
   /// [resumeCode] and [resumeKey] take back a room this phone hosted
   /// before (after the app was closed): the other phones find it again
   /// under the same code.
@@ -86,7 +90,11 @@ class OnlineHostLink implements HostLink {
   bool _started = false;
 
   /// The room's secret, needed to take it back after a restart.
+  @override
   String? get key => _key;
+
+  @override
+  ValueListenable<String?> get roomCode => code;
   int _failures = 0;
 
   /// Phones connected through the relay. When the host's own connection

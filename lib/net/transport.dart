@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
+
 /// The radio-independent part of multiplayer: the host side accepts phones
 /// and exchanges text messages with each one, the client side finds hosts and
 /// talks to one. Bluetooth implements these; tests use [LoopbackHub].
@@ -33,6 +35,16 @@ abstract class HostLink {
   Future<void> send(String peer, String text);
 
   Future<void> stop();
+}
+
+/// A host link that plays through an online room the phone can take back
+/// after the app was closed: its code, secret key and settings.
+abstract class RoomLink {
+  ValueListenable<String?> get roomCode;
+  String? get key;
+  String? get room;
+  String get password;
+  bool get listed;
 }
 
 /// A game seen nearby. [handle] is whatever the link needs to connect to it.

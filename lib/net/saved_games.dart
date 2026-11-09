@@ -328,8 +328,12 @@ class SavedGames {
       _lastOnline.clear();
     }
     if (_lastOnline.containsKey(key) && _lastOnline[key] == text) return;
-    _lastOnline[key] = text;
-    await _write(key, text);
+    try {
+      await store.write(key, text).timeout(_timeout);
+      _lastOnline[key] = text;
+    } catch (_) {
+      _lastOnline.remove(key); // Try again with the next save.
+    }
   }
 
   /// The online game this phone hosts (its moves are in [hosted]).

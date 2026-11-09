@@ -154,9 +154,9 @@ class HostSession extends ChangeNotifier {
   /// it back after the app was closed. [left]: null forgets it.
   void _saveOnline(bool? left) {
     final l = link;
-    final code = l is OnlineHostLink ? l.code.value : null;
-    final key = l is OnlineHostLink ? l.key : null;
-    if (l is! OnlineHostLink || code == null || key == null || left == null) {
+    final code = l is RoomLink ? l.roomCode.value : null;
+    final key = l is RoomLink ? l.key : null;
+    if (l is! RoomLink || code == null || key == null || left == null) {
       SavedGames.setHostedOnline(null).catchError((_) {});
       return;
     }
@@ -239,7 +239,7 @@ class HostSession extends ChangeNotifier {
   Future<void> open() async {
     _sub = link.events.listen(_onEvent);
     final l = link;
-    if (l is OnlineHostLink) l.code.addListener(_save);
+    if (l is RoomLink) l.roomCode.addListener(_save);
     try {
       await link.start(hostName);
     } catch (e) {
@@ -468,7 +468,7 @@ class HostSession extends ChangeNotifier {
     if (started && !keep) await SavedGames.saveHosted(null).catchError((_) {});
     if (started) _saveOnline(keep ? true : null);
     final l = link;
-    if (l is OnlineHostLink) l.code.removeListener(_save);
+    if (l is RoomLink) l.roomCode.removeListener(_save);
     for (final s in seats) {
       if (s.peer != null) await link.send(s.peer!, HostLeft(paused: keep).encode()).catchError((_) {});
     }
