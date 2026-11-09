@@ -39,7 +39,7 @@ abstract class HostLink {
 
 /// A host link that plays through an online room the phone can take back
 /// after the app was closed: its code, secret key and settings.
-abstract class RoomLink {
+abstract class RoomLink implements HostLink {
   ValueListenable<String?> get roomCode;
   String? get key;
   String? get room;

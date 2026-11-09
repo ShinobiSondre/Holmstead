@@ -7,7 +7,7 @@ import 'package:hexlands/net/session.dart';
 import 'package:hexlands/net/transport.dart';
 
 /// An online room without the internet: it has a code and key at once.
-class FakeRoom implements HostLink, RoomLink {
+class FakeRoom implements RoomLink {
   final _events = StreamController<HostEvent>.broadcast();
   final code = ValueNotifier<String?>(null);
   @override

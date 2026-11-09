@@ -58,7 +58,7 @@ Future<List<OnlineRoom>> fetchRooms() async {
 }
 
 /// Hosting online. The room code shows in [code] once the relay has given one.
-class OnlineHostLink implements HostLink, RoomLink {
+class OnlineHostLink implements RoomLink {
   /// The room's name on the Rooms list, its password (empty: none), and
   /// whether it is listed at all (unlisted rooms are joined by code).
   @override
