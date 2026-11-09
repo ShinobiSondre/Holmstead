@@ -40,15 +40,15 @@ class Social {
     if (!_justWon) return;
     _justWon = false;
     if (!_android) return;
-    final c = await SavedGames.choices();
+    final c = await SavedGames.flags();
     final wins = ((c['winsSinceAsked'] as num?)?.toInt() ?? 0) + 1;
     final asked = (c['reviewAskedAt'] as num?)?.toInt() ?? 0;
     final now = DateTime.now().millisecondsSinceEpoch;
     if (wins < 2 || now - asked < const Duration(days: 60).inMilliseconds) {
-      await SavedGames.remember({'winsSinceAsked': wins});
+      await SavedGames.setFlags({'winsSinceAsked': wins});
       return;
     }
-    await SavedGames.remember({'winsSinceAsked': 0, 'reviewAskedAt': now});
+    await SavedGames.setFlags({'winsSinceAsked': 0, 'reviewAskedAt': now});
     try {
       await _channel.invokeMethod('review');
     } catch (_) {}

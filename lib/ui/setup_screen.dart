@@ -437,8 +437,12 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
   /// The first time the app opens, a tour of the home screen.
   Future<void> _maybeTour() async {
     if (!tourOnFirstStart) return;
-    final c = await SavedGames.choices();
-    if (c['tourDone'] == true) return;
+    if ((await SavedGames.flags())['tourDone'] == true) return;
+    // Shown before the flag moved to its own file.
+    if ((await SavedGames.choices())['tourDone'] == true) {
+      SavedGames.setFlags({'tourDone': true});
+      return;
+    }
     await Future<void>.delayed(const Duration(milliseconds: 700));
     if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
     await _tour();
@@ -446,7 +450,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
 
   Future<void> _tour() async {
     setState(() => _tab = 0);
-    SavedGames.remember({'tourDone': true});
+    SavedGames.setFlags({'tourDone': true});
     void tab(int i) {
       if (mounted && _tab != i) setState(() => _tab = i);
     }

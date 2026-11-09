@@ -34,7 +34,7 @@ void main() {
     await tester.tap(find.text('Skip'));
     await settle(tester);
     expect(find.text('No internet? Use Bluetooth'), findsNothing);
-    expect((await SavedGames.choices())['tourDone'], isTrue, reason: 'it only shows once');
+    expect((await SavedGames.flags())['tourDone'], isTrue, reason: 'it only shows once');
 
     // It can be watched again from the tour button.
     // The tour scrolled the page; the button is at the top.

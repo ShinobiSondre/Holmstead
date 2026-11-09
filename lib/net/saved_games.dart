@@ -207,6 +207,7 @@ class SavedGames {
     'hosted_online_game',
     'joined_online_game',
     'debug_notes',
+    _flagsKey,
   };
 
   static KeyValueStore _storeFor(String key) => _gameKeys.contains(key) ? gameStore ?? store : store;
@@ -367,6 +368,33 @@ class SavedGames {
           await _write(_profileKey, jsonEncode({'me': all['me'], 'photo': all['photo']}));
         }
       });
+
+  static const _flagsKey = 'flags';
+  static Map<String, Object?>? _flags;
+  static KeyValueStore? _flagsStore;
+
+  /// Small things the app remembers for good (the tour was shown, when a
+  /// rating was asked for), kept in a file of their own like games.
+  static Future<Map<String, Object?>> flags() async {
+    final known = _flags;
+    final where = _storeFor(_flagsKey);
+    if (known != null && identical(_flagsStore, where)) return known;
+    _flagsStore = where;
+    final text = await _read(_flagsKey);
+    var map = <String, Object?>{};
+    if (text != null) {
+      try {
+        map = Map<String, Object?>.from(jsonDecode(text) as Map);
+      } catch (_) {}
+    }
+    return _flags = map;
+  }
+
+  static Future<void> setFlags(Map<String, Object?> values) async {
+    final all = await flags();
+    all.addAll(values);
+    await _write(_flagsKey, jsonEncode(all));
+  }
 
   static const _notesKey = 'debug_notes';
   static List<String>? _notes;
