@@ -23,8 +23,9 @@ void main() {
     expect(await SavedGames.joinedOnline(), isNull);
   });
 
-  test('a hosted online game needs its saved moves to be resumed', () async {
+  test('a hosted online room shows even if its moves are missing (to say why)', () async {
     await SavedGames.setHostedOnline(OnlineGame(host: true, code: 'ABCDE', key: 'secret', name: 'Mine', at: OnlineGame.hourNow));
-    expect(await SavedGames.hostedOnline(), isNull, reason: 'no hosted save yet');
+    expect((await SavedGames.hostedOnline())?.code, 'ABCDE');
+    expect(await SavedGames.hosted(), isNull);
   });
 }
