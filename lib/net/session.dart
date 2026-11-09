@@ -150,6 +150,8 @@ class HostSession extends ChangeNotifier {
     _saveOnline(over ? null : false);
   }
 
+  String? _onlineNoted;
+
   /// Remembers the online room this game is played in, so the host can take
   /// it back after the app was closed. [left]: null forgets it.
   void _saveOnline(bool? left) {
@@ -157,8 +159,17 @@ class HostSession extends ChangeNotifier {
     final code = l is RoomLink ? l.roomCode.value : null;
     final key = l is RoomLink ? l.key : null;
     if (l is! RoomLink || code == null || key == null || left == null) {
+      if (_onlineNoted != 'clear') {
+        _onlineNoted = 'clear';
+        SavedGames.note('host: not kept (${l is RoomLink ? 'online' : 'bluetooth'}, code ${code ?? 'none'}, key ${key == null ? 'none' : 'ok'}, ${left == null ? 'ended' : 'playing'})');
+      }
       SavedGames.setHostedOnline(null).catchError((_) {});
       return;
+    }
+    final what = 'host: room $code kept${left ? ', left for now' : ''}';
+    if (_onlineNoted != what) {
+      _onlineNoted = what;
+      SavedGames.note(what);
     }
     SavedGames.setHostedOnline(OnlineGame(
       host: true,

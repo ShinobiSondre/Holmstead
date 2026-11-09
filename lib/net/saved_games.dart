@@ -1,5 +1,8 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
+
+import 'package:path_provider/path_provider.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -43,6 +46,46 @@ class PrefsStore implements KeyValueStore {
     } else {
       await p.setString(key, value);
     }
+  }
+}
+
+/// Each value in a file of its own in the app's private folder. Written to
+/// a temporary file first and then swapped in, one write at a time per key,
+/// so a save is never half written. Used for games, which change after
+/// every move: the phone's settings storage is slow with big values.
+class FileStore implements KeyValueStore {
+  Directory? _folder;
+  final _queue = <String, Future<void>>{};
+
+  Future<Directory> _dir() async {
+    final known = _folder;
+    if (known != null) return known;
+    final d = Directory('${(await getApplicationSupportDirectory()).path}/saves');
+    if (!d.existsSync()) d.createSync(recursive: true);
+    return _folder = d;
+  }
+
+  @override
+  Future<String?> read(String key) async {
+    await _queue[key];
+    final f = File('${(await _dir()).path}/$key.json');
+    return f.existsSync() ? f.readAsString() : null;
+  }
+
+  @override
+  Future<void> write(String key, String? value) {
+    final job = (_queue[key] ?? Future<void>.value()).then((_) async {
+      final f = File('${(await _dir()).path}/$key.json');
+      if (value == null) {
+        if (f.existsSync()) f.deleteSync();
+        return;
+      }
+      final tmp = File('${f.path}.tmp');
+      await tmp.writeAsString(value, flush: true);
+      tmp.renameSync(f.path);
+    }).catchError((_) {});
+    _queue[key] = job;
+    return job;
   }
 }
 
@@ -155,6 +198,19 @@ class OnlineGame {
 class SavedGames {
   static KeyValueStore store = MemoryStore();
 
+  /// Where games are saved (files on a phone); null: in [store] too.
+  static KeyValueStore? gameStore;
+  static const _gameKeys = {
+    _hostedKey,
+    _localKey,
+    _joinedKey,
+    'hosted_online_game',
+    'joined_online_game',
+    'debug_notes',
+  };
+
+  static KeyValueStore _storeFor(String key) => _gameKeys.contains(key) ? gameStore ?? store : store;
+
   static const _tokenKey = 'player_token';
   static const _hostedKey = 'saved_hosted_game';
   static const _localKey = 'saved_local_game';
@@ -164,17 +220,24 @@ class SavedGames {
   static String? _token;
 
   static Future<String?> _read(String key) async {
+    final games = _storeFor(key);
     try {
-      return await store.read(key).timeout(_timeout);
+      final v = await games.read(key).timeout(_timeout);
+      // Saved before games moved to files: still found the old way.
+      if (v == null && !identical(games, store)) return await store.read(key).timeout(_timeout);
+      return v;
     } catch (_) {
       return null;
     }
   }
 
   static Future<void> _write(String key, String? value) async {
+    final games = _storeFor(key);
     try {
-      await store.write(key, value).timeout(_timeout);
+      await games.write(key, value).timeout(const Duration(seconds: 10));
     } catch (_) {}
+    // An old copy left in the settings would come back after this one is gone.
+    if (!identical(games, store)) store.write(key, null).catchError((_) {});
   }
 
   /// A random id for this phone, kept forever, so a host recognises it when
@@ -196,7 +259,10 @@ class SavedGames {
     try {
       final j = jsonDecode(text) as Map<String, Object?>;
       // Saves from an older version can't be replayed reliably.
-      if (!compatibleSaves.contains(j['v'])) return null;
+      if (!compatibleSaves.contains(j['v'])) {
+        loadError = 'saved by version ${j['v']}';
+        return null;
+      }
       final save = SavedGame.fromJson(j);
       // A game that has already been won is not one to continue, even if
       // the save that cleared it didn't get written in time.
@@ -205,7 +271,9 @@ class SavedGames {
         return null;
       }
       return save;
-    } catch (_) {
+    } catch (e) {
+      loadError = '$e';
+      note("couldn't load $key: $e");
       return null;
     }
   }
@@ -300,6 +368,27 @@ class SavedGames {
         }
       });
 
+  static const _notesKey = 'debug_notes';
+  static List<String>? _notes;
+
+  /// A short diary of what happened to online games on this phone (saved,
+  /// cleared, couldn't load), so a problem on a real phone can be seen.
+  static Future<void> note(String text) async {
+    final notes = _notes ??= [...?(await _read(_notesKey))?.split('\n').where((l) => l.isNotEmpty)];
+    final t = DateTime.now();
+    String two(int n) => n.toString().padLeft(2, '0');
+    notes.add('${two(t.day)}.${two(t.month)} ${two(t.hour)}:${two(t.minute)}:${two(t.second)} $text');
+    while (notes.length > 30) {
+      notes.removeAt(0);
+    }
+    await _write(_notesKey, notes.join('\n'));
+  }
+
+  static Future<List<String>> notes() async => _notes ??= [...?(await _read(_notesKey))?.split('\n').where((l) => l.isNotEmpty)];
+
+  /// Why the last saved game couldn't be loaded, if it couldn't.
+  static String? loadError;
+
   static const _hostedOnlineKey = 'hosted_online_game';
   static const _joinedOnlineKey = 'joined_online_game';
 
@@ -329,19 +418,16 @@ class SavedGames {
     }
     if (_lastOnline.containsKey(key) && _lastOnline[key] == text) return;
     try {
-      await store.write(key, text).timeout(_timeout);
+      await _storeFor(key).write(key, text).timeout(const Duration(seconds: 10));
       _lastOnline[key] = text;
     } catch (_) {
       _lastOnline.remove(key); // Try again with the next save.
     }
+    if (!identical(_storeFor(key), store)) store.write(key, null).catchError((_) {});
   }
 
   /// The online game this phone hosts (its moves are in [hosted]).
-  static Future<OnlineGame?> hostedOnline() async {
-    final g = await _onlineGame(_hostedOnlineKey);
-    if (g == null) return null;
-    return await hosted() == null ? null : g;
-  }
+  static Future<OnlineGame?> hostedOnline() => _onlineGame(_hostedOnlineKey);
 
   static Future<void> setHostedOnline(OnlineGame? g) => _setOnline(_hostedOnlineKey, g);
 

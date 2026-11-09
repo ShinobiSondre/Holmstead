@@ -74,6 +74,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
 
   /// The rejoin question pops up once each time the app starts.
   static bool _askedRejoin = false;
+  static bool _notedStart = false;
 
   // What the tour points at.
   final _tourTabs = List.generate(4, (_) => GlobalKey());
@@ -385,6 +386,10 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
     final joined = await SavedGames.lastJoined();
     final hostedOnline = await SavedGames.hostedOnline();
     final joinedOnline = await SavedGames.joinedOnline();
+    if (!_notedStart) {
+      _notedStart = true;
+      SavedGames.note('start: hosted room ${hostedOnline?.code ?? 'none'}${hostedOnline != null && hosted == null ? ' (moves missing: ${SavedGames.loadError})' : ''}, joined ${joinedOnline?.code ?? 'none'}');
+    }
     if (mounted) {
       setState(() {
         _localSave = local;
@@ -529,6 +534,12 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
   /// Back into an online game that's still going.
   void _rejoinOnline(OnlineGame g) {
     if (g.host) {
+      if (_hostedSave == null) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(tr("That game's moves couldn't be loaded: ${SavedGames.loadError ?? 'not saved'}",
+                'Trekkene i det spillet kunne ikke lastes: ${SavedGames.loadError ?? 'ikke lagret'}'))));
+        return;
+      }
       _resumeHosted();
     } else {
       _joinOnlineCode(g.code, password: g.password.isEmpty ? null : g.password);

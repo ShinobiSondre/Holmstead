@@ -17,6 +17,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   Sounds.instance.enable();
   SavedGames.store = PrefsStore();
+  SavedGames.gameStore = FileStore();
   ProfileFile.enabled = true;
   try {
     await PlacementHelp.instance.load();

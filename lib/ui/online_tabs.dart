@@ -169,7 +169,25 @@ class _RoomsTabState extends State<RoomsTab> {
       Row(children: [
         const Icon(Icons.public, color: Palette.oceanBottom),
         const SizedBox(width: 6),
-        Expanded(child: Text(tr('Open rooms', 'Åpne rom'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17))),
+        Expanded(
+          child: GestureDetector(
+            // A hidden diary of online games on this phone, for finding problems.
+            onLongPress: () async {
+              final notes = await SavedGames.notes();
+              if (!context.mounted) return;
+              showDialog<void>(
+                context: context,
+                builder: (c) => AlertDialog(
+                  title: const Text('Online game log'),
+                  content: SingleChildScrollView(
+                      child: SelectableText(notes.isEmpty ? 'Nothing yet.' : notes.reversed.join('\n'), style: const TextStyle(fontSize: 12))),
+                  actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
+                ),
+              );
+            },
+            child: Text(tr('Open rooms', 'Åpne rom'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
+          ),
+        ),
         IconButton(tooltip: tr('Refresh', 'Oppdater'), onPressed: _load, icon: const Icon(Icons.refresh)),
       ]),
       Text(tr('Tap a room to join. Rooms with a lock need a password.', 'Trykk på et rom for å bli med. Rom med lås krever passord.'),
