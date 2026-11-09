@@ -265,12 +265,9 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
         return box.localToGlobal(MatrixUtils.transformPoint(_zoom.value, geo.hexCenter(hex)));
       };
       final targets = c.targets;
-      if (_zoomedForPlacing && targets.vertices.isEmpty && targets.edges.isEmpty) {
-        _zoomedForPlacing = false;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _animateZoom(Matrix4.identity());
-        });
-      }
+      // After placing, the board stays zoomed in: the player zooms out
+      // themselves when they want to (pinch).
+      if (_zoomedForPlacing && targets.vertices.isEmpty && targets.edges.isEmpty) _zoomedForPlacing = false;
       if (c.effects.isNotEmpty && !_fx.isAnimating) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && !_fx.isAnimating) _fx.repeat();
