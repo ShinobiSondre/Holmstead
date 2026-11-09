@@ -148,6 +148,10 @@ class Game {
   int? lastSetupVertex;
   (int, int)? lastRoll;
   bool hasRolled = false;
+
+  /// The last robber (or pirate) move took a card at once (one player to
+  /// rob). That move then can't be taken back: it would mean a new draw.
+  bool robberStole = false;
   bool devCardPlayedThisTurn = false;
   final Map<int, int> pendingDiscards = {};
 
@@ -572,6 +576,7 @@ class Game {
       };
     }
     final sorted = victims.toList()..sort();
+    robberStole = sorted.length == 1;
     if (sorted.isEmpty) {
       phase = _resumePhase;
     } else if (sorted.length == 1) {

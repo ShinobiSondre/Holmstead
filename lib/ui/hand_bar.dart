@@ -532,7 +532,7 @@ class _Actions extends StatelessWidget {
         child: const Icon(GameIcons.dev, size: 24, color: Palette.devCard),
       ),
       _ActionButton(
-        tooltip: tr('Undo your last build or bank trade', 'Angre siste bygg eller bytte med banken'),
+        tooltip: tr('Undo your last move', 'Angre siste trekk'),
         enabled: c.canUndo,
         onTap: c.undo,
         onBlocked: c.explainUndo,

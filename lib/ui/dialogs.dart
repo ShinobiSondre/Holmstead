@@ -616,6 +616,12 @@ class StealOverlay extends StatelessWidget {
               onTap: () => c.act(g.currentPlayer, StealFrom(v)),
             ),
           ),
+        if (c.canUndo)
+          TextButton.icon(
+            onPressed: c.undo,
+            icon: const Icon(Icons.undo),
+            label: Text(tr('Move the robber again', 'Flytt røveren på nytt')),
+          ),
       ]),
     );
   }

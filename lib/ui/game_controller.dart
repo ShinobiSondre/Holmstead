@@ -1196,7 +1196,7 @@ class GameController extends ChangeNotifier {
   }
 
   void explainUndo() {
-    explain(tr('Nothing to undo', 'Ingenting å angre'), tr('You can take back your own builds, ship moves and bank trades from this turn. Dice rolls, development cards, the robber and trades with players stay done.', 'Du kan angre egne bygg, skipsflytt og bytter med banken denne turen. Terningkast, utviklingskort, røveren og bytter med spillere kan ikke angres.'));
+    explain(tr('Nothing to undo', 'Ingenting å angre'), tr('You can take back what you did this turn: builds, ship moves, bank trades, a knight, Road Building or Year of Plenty card, and where you put the robber. Dice rolls, buying cards, Monopoly, a card you stole and trades with players stay done.', 'Du kan angre det du har gjort denne turen: bygg, skipsflytt, bytter med banken, et ridder-, veibyggings- eller overflodskort, og hvor du satte røveren. Terningkast, kjøp av kort, monopol, et kort du stjal og bytter med spillere kan ikke angres.'));
   }
 
   void explainRoll() {
