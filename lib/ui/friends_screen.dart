@@ -5,6 +5,7 @@ import '../net/friends.dart';
 import '../net/push.dart';
 import 'i18n.dart';
 import 'palette.dart';
+import 'social.dart';
 
 Future<void> showFriends(BuildContext context, {String? inviteRoom}) =>
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => FriendsScreen(inviteRoom: inviteRoom)));
@@ -297,6 +298,15 @@ class _FriendsScreenState extends State<FriendsScreen> {
             ),
           ]),
           Text(tr('Friends add you with this code.', 'Venner legger deg til med denne koden.'), style: const TextStyle(color: Palette.inkSoft, fontSize: 12.5)),
+          const SizedBox(height: 8),
+          FilledButton.icon(
+            onPressed: () => Social.share(
+                context,
+                tr('Play Holmstead with me! Add me with my friend code ${Friends.pretty(code)}. Get the game: ${Social.storeLink}',
+                    'Spill Holmstead med meg! Legg meg til med vennekoden ${Friends.pretty(code)}. Last ned spillet: ${Social.storeLink}')),
+            icon: const Icon(Icons.share),
+            label: Text(tr('Share with a friend', 'Del med en venn'), style: const TextStyle(fontWeight: FontWeight.w800)),
+          ),
         ]),
       );
 }

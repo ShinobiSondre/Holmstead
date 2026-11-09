@@ -14,6 +14,7 @@ import '../engine/types.dart';
 import '../engine/undo.dart';
 import 'i18n.dart';
 import 'palette.dart';
+import 'social.dart';
 import 'sounds.dart';
 
 enum BuildMode {
@@ -561,6 +562,8 @@ class GameController extends ChangeNotifier {
         case GameWon(:final player):
           victoryAt = DateTime.now();
           victor = player;
+          // Someone on this phone won (not a bot): a happy moment to ask for a rating later.
+          if (!isBot(player) && (!isNetworked || player == localSeat)) Social.noteWin();
           pointsHistory.add([for (var p = 0; p < game.playerCount; p++) game.victoryPoints(p)]);
         case final Stolen st:
           final thief = st.thief, victim = st.victim;

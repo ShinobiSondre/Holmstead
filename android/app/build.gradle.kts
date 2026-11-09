@@ -91,4 +91,6 @@ flutter {
 dependencies {
     // FileProvider, for handing downloaded updates to the installer.
     implementation("androidx.core:core:1.13.1")
+    // Google Play's in-app rating card.
+    implementation("com.google.android.play:review:2.0.2")
 }

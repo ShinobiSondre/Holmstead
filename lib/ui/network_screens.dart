@@ -13,6 +13,7 @@ import '../engine/settings.dart';
 import 'how_to_play.dart';
 import 'lobby_widgets.dart';
 import 'palette.dart';
+import 'social.dart';
 import 'panels.dart';
 import 'photos.dart';
 import 'i18n.dart';
@@ -177,11 +178,28 @@ class _HostLobbyScreenState extends State<HostLobbyScreen> {
           const SizedBox(height: 8),
           ValueListenableBuilder<String?>(
             valueListenable: online.code,
-            builder: (context, code, _) => OutlinedButton.icon(
-              onPressed: code == null ? null : () => showFriends(context, inviteRoom: code),
-              icon: const Icon(Icons.group_add),
-              label: Text(tr('Invite friends', 'Inviter venner'), style: const TextStyle(fontWeight: FontWeight.w800)),
-            ),
+            builder: (context, code, _) => Row(children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: code == null ? null : () => showFriends(context, inviteRoom: code),
+                  icon: const Icon(Icons.group_add),
+                  label: FittedBox(child: Text(tr('Invite friends', 'Inviter venner'), style: const TextStyle(fontWeight: FontWeight.w800))),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: code == null
+                      ? null
+                      : () => Social.share(
+                          context,
+                          tr('Join my Holmstead game! Open the app, tap Join with code and type $code. No app yet? ${Social.storeLink}',
+                              'Bli med i Holmstead-spillet mitt! Åpne appen, trykk Bli med med kode og skriv $code. Har du ikke appen? ${Social.storeLink}')),
+                  icon: const Icon(Icons.share),
+                  label: FittedBox(child: Text(tr('Share code', 'Del koden'), style: const TextStyle(fontWeight: FontWeight.w800))),
+                ),
+              ),
+            ]),
           ),
         ]
         else

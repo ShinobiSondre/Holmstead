@@ -29,6 +29,7 @@ import 'panels.dart';
 import 'photos.dart';
 import 'placement_help.dart';
 import 'plus_screen.dart';
+import 'social.dart';
 import 'tutorial.dart';
 import 'friends_screen.dart';
 import 'online_tabs.dart';
@@ -690,6 +691,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
   /// Back from a game: the closing game writes its save a moment after the
   /// screen goes, so look again once that has happened.
   Future<void> _reloadAfterGame() async {
+    Social.maybeAskForReview();
     // The lobby may have changed the host settings.
     final profile = await ProfileFile.load();
     if (profile != null && mounted) {

@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import com.google.android.play.core.review.ReviewManagerFactory
 import java.io.File
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -60,6 +61,41 @@ class MainActivity : FlutterActivity() {
                             pending?.success(false)
                             pending = result
                             requestPermissions(bluetoothPermissions, REQUEST_CODE)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "holmstead/social")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    // The phone's share sheet: Messenger, SMS, Snapchat...
+                    "share" -> {
+                        try {
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, call.argument<String>("text"))
+                            }
+                            startActivity(Intent.createChooser(send, null))
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.success(false)
+                        }
+                    }
+                    // Google Play's own rating card, shown over the app. Play
+                    // decides whether it actually appears (it limits how often).
+                    "review" -> {
+                        try {
+                            val manager = ReviewManagerFactory.create(this)
+                            manager.requestReviewFlow().addOnCompleteListener { task ->
+                                if (task.isSuccessful) {
+                                    manager.launchReviewFlow(this, task.result).addOnCompleteListener { result.success(true) }
+                                } else {
+                                    result.success(false)
+                                }
+                            }
+                        } catch (e: Exception) {
+                            result.success(false)
                         }
                     }
                     else -> result.notImplemented()
