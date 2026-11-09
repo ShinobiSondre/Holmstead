@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hexlands/ui/tutorial.dart';
 import 'package:hexlands/net/transport.dart';
 import 'package:hexlands/ui/game_screen.dart';
 import 'package:hexlands/ui/network_screens.dart';
@@ -12,6 +13,8 @@ Future<void> settle(WidgetTester tester) async {
 }
 
 void main() {
+  tourOnFirstStart = false;
+
   testWidgets('host and joining phone go from lobby into the same game', (tester) async {
     tester.view.physicalSize = const Size(2 * 390 * 3, 844 * 3);
     tester.view.devicePixelRatio = 3;

@@ -29,6 +29,7 @@ import 'panels.dart';
 import 'photos.dart';
 import 'placement_help.dart';
 import 'plus_screen.dart';
+import 'tutorial.dart';
 import 'friends_screen.dart';
 import 'online_tabs.dart';
 import '../net/friends.dart';
@@ -72,6 +73,16 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
 
   /// The rejoin question pops up once each time the app starts.
   static bool _askedRejoin = false;
+
+  // What the tour points at.
+  final _tourTabs = List.generate(4, (_) => GlobalKey());
+  final _tourProfile = GlobalKey();
+  final _tourOnline = GlobalKey();
+  final _tourBluetooth = GlobalKey();
+  final _tourPassPlay = GlobalKey();
+  final _tourHowTo = GlobalKey();
+  final _tourPlus = GlobalKey();
+  final _tourButton = GlobalKey();
 
   /// Set once the remembered choices are filled in. Until then edits are
   /// the defaults being replaced, and saving them would wipe what was saved.
@@ -393,7 +404,8 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
     if (_askedRejoin) return;
     _askedRejoin = true;
     final g = _activeOnline.where((g) => !g.left).firstOrNull;
-    if (g == null || !mounted) return;
+    if (g == null) return _maybeTour();
+    if (!mounted) return;
     final go = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
@@ -414,6 +426,103 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
       ),
     );
     if (go == true && mounted) _rejoinOnline(g);
+  }
+
+  /// The first time the app opens, a tour of the home screen.
+  Future<void> _maybeTour() async {
+    if (!tourOnFirstStart) return;
+    final c = await SavedGames.choices();
+    if (c['tourDone'] == true) return;
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
+    await _tour();
+  }
+
+  Future<void> _tour() async {
+    setState(() => _tab = 0);
+    SavedGames.remember({'tourDone': true});
+    void tab(int i) {
+      if (mounted && _tab != i) setState(() => _tab = i);
+    }
+
+    await showTour(context, [
+      TourStep(
+        icon: Icons.waving_hand,
+        title: tr('Welcome to Holmstead!', 'Velkommen til Holmstead!'),
+        body: tr('Settle an island, trade with friends and build your way to victory. Here is a quick look around. Skip whenever you like.',
+            'Bosett en øy, bytt med venner og bygg deg til seier. Her er en rask omvisning. Hopp over når du vil.'),
+      ),
+      TourStep(
+        target: _tourProfile,
+        icon: Icons.account_circle,
+        title: tr('You', 'Deg'),
+        body: tr('Your name and picture, as the other players see them. Tap the circle to pick a photo and place it just right. With Plus, animated GIFs work too.',
+            'Navnet og bildet ditt, slik de andre ser dem. Trykk på sirkelen for å velge et bilde og plassere det. Med Plus kan du også bruke animerte GIF-er.'),
+      ),
+      TourStep(
+        target: _tourOnline,
+        icon: Icons.public,
+        title: tr('Play online', 'Spill på nett'),
+        body: tr('Host online to open a room with a 5-letter code. Friends anywhere join with the code, from the Rooms tab, or straight from your invite.',
+            'Vert på nett åpner et rom med en kode på 5 tegn. Venner hvor som helst blir med med koden, fra Rom-fanen eller rett fra invitasjonen din.'),
+      ),
+      TourStep(
+        target: _tourBluetooth,
+        icon: Icons.bluetooth,
+        title: tr('No internet? Use Bluetooth', 'Uten nett? Bruk Bluetooth'),
+        body: tr('On a plane, at the cabin or on a train: one phone hosts over Bluetooth and the others join. Phones close to each other play together with no signal at all.',
+            'På fly, på hytta eller på toget: én telefon er vert over Bluetooth, og de andre blir med. Telefoner som er nær hverandre spiller sammen helt uten dekning.'),
+      ),
+      TourStep(
+        target: _tourPassPlay,
+        icon: Icons.phone_android,
+        title: tr('One phone for everyone', 'Én telefon til alle'),
+        body: tr('Only one phone? Pass it around the table. You can add computer players here too, or play against them on your own.',
+            'Bare én telefon? Send den rundt bordet. Her kan du også legge til datamaskinspillere, eller spille mot dem alene.'),
+      ),
+      TourStep(
+        target: _tourTabs[1],
+        before: () => tab(0),
+        icon: Icons.public,
+        title: tr('Rooms', 'Rom'),
+        body: tr('Open online rooms you can join, and your own games still going, so you can jump back in if you closed the app.',
+            'Åpne rom på nett du kan bli med i, og dine egne spill som fortsatt pågår, så du kan hoppe inn igjen om du lukket appen.'),
+      ),
+      TourStep(
+        target: _tourTabs[2],
+        icon: Icons.people,
+        title: tr('Friends', 'Venner'),
+        body: tr('Share your friend code, add friends, and invite them to your games. Invites pop up as a notification even when their app is closed.',
+            'Del vennekoden din, legg til venner og inviter dem til spillene dine. Invitasjoner kommer som varsel selv når appen deres er lukket.'),
+      ),
+      TourStep(
+        target: _tourTabs[3],
+        icon: Icons.emoji_events,
+        title: tr('Ranking', 'Rangering'),
+        body: tr('Who has won the most online games: everyone, or just you and your friends.',
+            'Hvem som har vunnet flest spill på nett: alle, eller bare deg og vennene dine.'),
+      ),
+      TourStep(
+        target: _tourHowTo,
+        icon: Icons.menu_book,
+        title: tr('How to play', 'Slik spiller du'),
+        body: tr('New to the game? The rules and tips are here, any time. In a game, help is one tap away too.',
+            'Ny i spillet? Reglene og tipsene finner du her, når som helst. Inne i et spill er hjelpen også ett trykk unna.'),
+      ),
+      TourStep(
+        target: _tourPlus,
+        icon: Icons.auto_awesome,
+        title: tr('Holmstead Plus', 'Holmstead Plus'),
+        body: tr('Board themes, more colours, the map maker, animated pictures and effects everyone sees. One small payment, yours for good.',
+            'Brett-temaer, flere farger, kartlageren, animerte bilder og effekter alle ser. Én liten betaling, din for alltid.'),
+      ),
+      TourStep(
+        target: _tourButton,
+        icon: Icons.tour,
+        title: tr("That's it!", 'Det var det!'),
+        body: tr('Want the tour again? It is right here. Have fun!', 'Vil du se omvisningen igjen? Den er her. Lykke til!'),
+      ),
+    ]);
   }
 
   /// Back into an online game that's still going.
@@ -774,12 +883,22 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                     TextButton.icon(
+                      key: _tourHowTo,
                       style: TextButton.styleFrom(foregroundColor: Colors.white),
                       onPressed: () => showHowToPlay(context, settings: _settings, players: _count),
                       icon: const Icon(Icons.menu_book),
                       label: Text(tr('How to play', 'Slik spiller du'), style: TextStyle(fontWeight: FontWeight.w800)),
                     ),
-                    const AudioToggles(),
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      IconButton(
+                        key: _tourButton,
+                        tooltip: tr('Show me around', 'Vis meg rundt'),
+                        color: Colors.white,
+                        onPressed: _tour,
+                        icon: const Icon(Icons.tour),
+                      ),
+                      const AudioToggles(),
+                    ]),
                   ])),
                   // The logo, with Plus beside it when there's room (else under it).
                   Wrap(
@@ -790,6 +909,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
                     children: [
                       const HolmsteadLogo(),
                       AnimatedBuilder(
+                        key: _tourPlus,
                         animation: Plus.instance,
                         builder: (context, _) => SparklyPlusButton(owned: Plus.instance.owned, onTap: () => showPlusScreen(context)),
                       ),
@@ -818,6 +938,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
                   const SizedBox(height: 22),
                   // Pass and play is folded away until asked for; most games are nearby.
                   InkWell(
+                    key: _tourPassPlay,
                     borderRadius: BorderRadius.circular(10),
                     onTap: () => setState(() => _passAndPlayOpen = !_passAndPlayOpen),
                     child: Padding(
@@ -881,6 +1002,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
             final on = _tab == i;
             return Expanded(
               child: InkWell(
+                key: _tourTabs[i],
                 borderRadius: BorderRadius.circular(12),
                 onTap: () => setState(() => _tab = i),
                 child: AnimatedContainer(
@@ -1155,7 +1277,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
         Text(tr('Over Bluetooth with no internet, or online from anywhere with a code. Works between iPhone and Android.', 'Over Bluetooth uten internett, eller på nett fra hvor som helst med en kode. Virker mellom iPhone og Android.'),
             style: TextStyle(color: Palette.inkSoft)),
         const SizedBox(height: 10),
-        Row(children: [
+        Row(key: _tourProfile, children: [
           _PhotoButton(
             photo: _myPhoto,
             name: _myName.text,
@@ -1205,7 +1327,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
           ),
         const SizedBox(height: 10),
         // Online: the same game through the Holmstead server, from anywhere.
-        Row(children: [
+        Row(key: _tourOnline, children: [
           Expanded(
             child: FilledButton.icon(
               style: FilledButton.styleFrom(backgroundColor: Palette.accent, minimumSize: const Size(0, 46)),
@@ -1226,7 +1348,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
         ]),
         const SizedBox(height: 8),
         // Bluetooth: phones next to each other, no internet needed.
-        Row(children: [
+        Row(key: _tourBluetooth, children: [
           Expanded(
             child: OutlinedButton.icon(
               style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
