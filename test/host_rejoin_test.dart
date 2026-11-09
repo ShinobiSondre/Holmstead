@@ -5,6 +5,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hexlands/net/saved_games.dart';
 import 'package:hexlands/net/session.dart';
 import 'package:hexlands/net/transport.dart';
+import 'package:hexlands/engine/game.dart';
+import 'package:hexlands/engine/types.dart';
+import 'dart:math';
+
+import 'random_player.dart';
 
 /// An online room without the internet: it has a code and key at once.
 class FakeRoom implements RoomLink {
@@ -69,5 +74,24 @@ void main() {
     await again.close();
     await saved();
     expect(await SavedGames.hostedOnline(), isNull);
+  });
+
+  test('after many moves with a bot, the game still comes back', () async {
+    final host = HostSession(FakeRoom(), hostName: 'Me');
+    await host.open();
+    host.addBot();
+    final c = host.start();
+    final rng = Random(3);
+    var moves = 0;
+    for (var i = 0; i < 400 && c.game.phase != Phase.gameOver; i++) {
+      final (p, a) = randomMove(c.game, rng);
+      if (c.submit!(p, a) == null) moves++;
+    }
+    expect(moves, greaterThan(50));
+    await saved();
+    expect(await SavedGames.hosted(), isNotNull, reason: 'the moves can be replayed');
+    final g = await SavedGames.hostedOnline();
+    expect(g, isNotNull);
+    expect(g!.left, isFalse);
   });
 }
