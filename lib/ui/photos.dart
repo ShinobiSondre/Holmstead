@@ -1,10 +1,16 @@
 import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
+
+import 'gif_writer.dart';
+import 'i18n.dart';
+import 'photo_cropper.dart';
 
 /// Player pictures for the game on screen, by player name. Pictures are
 /// tiny JPEGs (96 x 96) sent as text, so they cross Bluetooth in a moment
@@ -82,71 +88,111 @@ String? sharedPhoto(String? photo, {required bool plus, String effect = 'orbit'}
 /// Whether [bytes] are a GIF (possibly animated).
 bool isGif(Uint8List bytes) => bytes.length > 6 && bytes[0] == 0x47 && bytes[1] == 0x49 && bytes[2] == 0x46;
 
-/// Lets the player pick a picture and shrinks it to a small square JPEG,
-/// returned as base64 text. Null if they cancelled or it couldn't be read.
-/// With [allowGif] (Plus), an animated GIF stays animated, made small.
-Future<String?> pickPhoto({bool camera = false, bool allowGif = false}) async {
+/// Lets the player pick a picture, place it in the circle, and turns it
+/// into a small square picture, returned as base64 text. Null if they
+/// cancelled or it couldn't be read. With [allowGif] (Plus), an animated
+/// GIF stays animated.
+Future<String?> pickPhoto(BuildContext context, {bool camera = false, bool allowGif = false}) async {
+  XFile? file;
   try {
-    final file = await ImagePicker().pickImage(
+    file = await ImagePicker().pickImage(
       source: camera ? ImageSource.camera : ImageSource.gallery,
       // GIFs are read whole (resizing here would flatten them).
-      maxWidth: allowGif ? null : 512,
-      maxHeight: allowGif ? null : 512,
-      imageQuality: allowGif ? null : 90,
+      maxWidth: allowGif ? null : 2048,
+      maxHeight: allowGif ? null : 2048,
+      imageQuality: allowGif ? null : 95,
     );
-    if (file == null) return null;
-    final bytes = await file.readAsBytes();
-    final small = await compute(allowGif && isGif(bytes) ? shrinkGif : shrinkPhoto, bytes);
-    return small == null ? null : base64Encode(small);
   } catch (_) {
     return null;
   }
-}
-
-/// Side of animated pictures: smaller, so they still cross Bluetooth quickly.
-const gifSize = 72;
-
-/// An animated GIF, cropped square and made small: at most 24 frames and
-/// about 80 KB (frames are skipped evenly to get there). A GIF that can't be
-/// made small enough, or can't be read, becomes a still picture.
-Uint8List? shrinkGif(Uint8List bytes) {
-  final img.Image? anim;
+  if (file == null || !context.mounted) return null;
+  final bytes = await file.readAsBytes();
+  if (!context.mounted) return null;
+  final crop = await cropPicture(context, bytes);
+  if (crop == null || !context.mounted) return null;
+  final nav = Navigator.of(context, rootNavigator: true);
+  showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => AlertDialog(
+      content: Row(children: [
+        const CircularProgressIndicator(),
+        const SizedBox(width: 18),
+        Expanded(child: Text(tr('Getting your picture ready...', 'Gjør klar bildet ditt...'))),
+      ]),
+    ),
+  );
   try {
-    anim = img.decodeGif(bytes);
+    final made = await makePicture(bytes, crop, animated: allowGif && isGif(bytes));
+    return made == null ? null : base64Encode(made);
   } catch (_) {
-    return shrinkPhoto(bytes);
+    return null;
+  } finally {
+    nav.pop();
   }
-  if (anim == null) return shrinkPhoto(bytes);
-  final count = anim.frames.length;
-  if (count <= 1) return shrinkPhoto(bytes);
-  // Each frame on its own (frame 0 would otherwise drag the whole animation along).
-  final small = <img.Image>[];
-  final every = (count / 48).ceil();
-  for (var i = 0; i < count; i += every) {
-    final f = anim.frames[i];
-    final one = img.Image.from(f, noAnimation: true);
-    small.add(img.copyResizeCropSquare(one, size: gifSize)..frameDuration = f.frameDuration * every);
-  }
-  for (final step in [1, 2, 3, 4, 6]) {
-    try {
-      final picked = <img.Image>[];
-      for (var i = 0; i < small.length && picked.length < 24; i += step) {
-        picked.add(img.Image.from(small[i], noAnimation: true)..frameDuration = max(20, small[i].frameDuration * step));
-      }
-      final out = picked.first;
-      out.frameType = img.FrameType.animation;
-      out.loopCount = 0;
-      for (final f in picked.skip(1)) {
-        out.addFrame(f);
-      }
-      final gif = img.encodeGif(out, samplingFactor: 20);
-      if (gif.length <= 80 * 1024 || step == 6) return gif.length <= 160 * 1024 ? Uint8List.fromList(gif) : shrinkPhoto(bytes);
-    } catch (_) {
-      break;
-    }
-  }
-  return shrinkPhoto(bytes);
 }
+
+/// Side of animated pictures at most (the same as still ones).
+const gifSize = photoSize;
+
+/// The player picture from [bytes]: the [crop] square (fractions of the
+/// picture's size) at [photoSize]. With [animated], a GIF stays a GIF,
+/// as smooth and big as fits; anything else becomes a JPEG.
+///
+/// The phone's own decoder reads the frames one by one, so big GIFs work
+/// and the frames come out exactly as they play.
+Future<Uint8List?> makePicture(Uint8List bytes, Rect crop, {bool animated = false, int maxFrames = 60}) async {
+  final codec = await ui.instantiateImageCodec(bytes);
+  try {
+    final n = codec.frameCount;
+    final keep = animated && n > 1 ? min(n, maxFrames) : 1;
+    final step = (n / keep).ceil();
+    final rgba = <Uint8List>[];
+    final times = <int>[];
+    for (var i = 0; i < n; i++) {
+      final f = await codec.getNextFrame();
+      // Browsers show a "0" frame time as a tenth of a second; so do we.
+      final ms = f.duration.inMilliseconds <= 10 ? 100 : f.duration.inMilliseconds;
+      if (i % step == 0) {
+        rgba.add(await _square(f.image, crop, photoSize));
+        times.add(ms);
+      } else {
+        times[times.length - 1] += ms;
+      }
+      f.image.dispose();
+      if (keep == 1) break;
+    }
+    if (rgba.length > 1) {
+      final gif = await compute(_bestGif, GifFrames(photoSize, rgba, times));
+      if (gif != null) return gif;
+    }
+    return _jpeg(rgba.first, photoSize);
+  } finally {
+    codec.dispose();
+  }
+}
+
+Uint8List? _bestGif(GifFrames f) => bestGif(f);
+
+/// The [crop] part of [image] drawn as a [size] square on white, as RGBA.
+Future<Uint8List> _square(ui.Image image, Rect crop, int size) async {
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder);
+  final out = Rect.fromLTWH(0, 0, size.toDouble(), size.toDouble());
+  canvas.drawRect(out, Paint()..color = Colors.white);
+  final w = image.width.toDouble(), h = image.height.toDouble();
+  final from = Rect.fromLTWH(crop.left * w, crop.top * h, crop.width * w, crop.height * h);
+  canvas.drawImageRect(image, from, out, Paint()..filterQuality = FilterQuality.medium);
+  final picture = recorder.endRecording();
+  final small = await picture.toImage(size, size);
+  picture.dispose();
+  final data = await small.toByteData(format: ui.ImageByteFormat.rawRgba);
+  small.dispose();
+  return data!.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+}
+
+Uint8List _jpeg(Uint8List rgba, int size) =>
+    img.encodeJpg(img.Image.fromBytes(width: size, height: size, bytes: rgba.buffer, bytesOffset: rgba.offsetInBytes, numChannels: 4), quality: 80);
 
 /// Crops the middle square and scales it down to [photoSize].
 Uint8List? shrinkPhoto(Uint8List bytes) {

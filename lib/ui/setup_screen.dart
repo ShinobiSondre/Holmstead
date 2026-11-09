@@ -1330,7 +1330,8 @@ class _PhotoButton extends StatelessWidget {
     );
     if (choice == null) return;
     if (choice == 'remove') return onChanged(null);
-    final picked = await pickPhoto(camera: choice == 'camera', allowGif: Plus.instance.owned);
+    if (!context.mounted) return;
+    final picked = await pickPhoto(context, camera: choice == 'camera', allowGif: Plus.instance.owned);
     if (picked != null) onChanged(picked);
   }
 
