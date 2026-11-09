@@ -37,6 +37,9 @@ void main() {
     expect((await SavedGames.choices())['tourDone'], isTrue, reason: 'it only shows once');
 
     // It can be watched again from the tour button.
+    // The tour scrolled the page; the button is at the top.
+    await tester.ensureVisible(find.byTooltip('Show me around'));
+    await settle(tester);
     await tester.tap(find.byTooltip('Show me around'));
     await settle(tester);
     expect(find.text('Welcome to Holmstead!'), findsOneWidget);
