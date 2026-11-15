@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hexlands/engine/actions.dart';
 import 'package:hexlands/engine/game.dart';
+import 'package:hexlands/engine/settings.dart';
 import 'package:hexlands/engine/bot.dart';
 import 'package:hexlands/net/protocol.dart';
 import 'package:hexlands/net/session.dart';
@@ -30,7 +31,7 @@ class FakeTable {
   Map<String, Object?> startFor(int i) => {
         't': 'start',
         'seed': seed,
-        'set': <String, Object?>{},
+        'set': const GameSettings().toJson(),
         'names': [for (final s in seats) s['name']],
         'colors': [for (var k = 0; k < seats.length; k++) k],
         'you': i,
@@ -67,7 +68,7 @@ class FakeTable {
             'names': [for (final s in seats) s['name']],
             'you': seatOf(o),
             'colors': [for (var k = 0; k < seats.length; k++) k],
-            'set': <String, Object?>{},
+            'set': const GameSettings().toJson(),
             'bots': bots,
             'owner': seats.indexWhere((s) => s['token'] == owner),
           });
