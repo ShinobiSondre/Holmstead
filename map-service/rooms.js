@@ -15,6 +15,8 @@
 // A host can give the room a name, a password, and list it publicly
 // (&room=<name>&pw=<password>&listed=1 on /host).
 
+import { Table } from './table.js';
+
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_PLAYERS = 8;
 const MAX_MESSAGE = 512 * 1024;
@@ -47,6 +49,17 @@ export async function roomsFetch(request, env) {
   const url = new URL(request.url);
   const room = (code) => env.ROOMS.get(env.ROOMS.idFromName(code));
   if (url.pathname === '/rooms') return lobby(env).fetch('https://lobby/list', { method: 'POST', body: '{}' });
+  // A game kept on the server (see table.js): made here, then joined by code.
+  if (url.pathname === '/create' && request.method === 'POST') {
+    const body = await request.text();
+    if (body.length > 64 * 1024) return new Response(JSON.stringify({ error: 'Too big' }), { status: 413 });
+    for (let i = 0; i < 6; i++) {
+      const code = code5();
+      const res = await room(code).fetch('https://room/create?code=' + code, { method: 'POST', body });
+      if (res.status !== 409) return res;
+    }
+    return new Response(JSON.stringify({ error: 'No free room code' }), { status: 503 });
+  }
   if (url.pathname === '/host') {
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
     // Coming back to the same room after the connection dropped.
@@ -74,6 +87,15 @@ export class Room {
   constructor(state, env) {
     this.state = state;
     this.env = env;
+    this.table = new Table(this);
+  }
+
+  async isTable() {
+    return (await this.state.storage.get('mode')) === 'table';
+  }
+
+  async announceDown(code) {
+    await tellLobby(this.env, 'down', { code });
   }
 
   host() {
@@ -86,6 +108,16 @@ export class Room {
 
   async fetch(request) {
     const url = new URL(request.url);
+    if (url.pathname === '/create') {
+      let body;
+      try {
+        body = JSON.parse(await request.text());
+      } catch {
+        return new Response(JSON.stringify({ error: 'Bad request' }), { status: 400 });
+      }
+      return this.table.create(body || {}, normalize(url.searchParams.get('code')));
+    }
+    if (await this.isTable()) return this.table.fetch(request, url);
     const upgrade = request.headers.get('Upgrade') === 'websocket';
 
     if (url.pathname === '/host') {
@@ -153,6 +185,7 @@ export class Room {
   async webSocketMessage(ws, message) {
     if (typeof message !== 'string' || message.length > MAX_MESSAGE) return;
     const tags = this.state.getTags(ws);
+    if (tags.includes('tp')) return this.table.message(ws, message);
     if (tags.includes('host')) {
       let m;
       try {
@@ -177,10 +210,12 @@ export class Room {
   }
 
   async webSocketClose(ws) {
+    if (this.state.getTags(ws).includes('tp')) return this.table.closed(ws);
     this.gone(ws);
   }
 
   async webSocketError(ws) {
+    if (this.state.getTags(ws).includes('tp')) return this.table.closed(ws);
     this.gone(ws);
   }
 
@@ -203,6 +238,13 @@ export class Room {
 
   /** Puts the room on the public Rooms list (or takes it off). */
   async announce() {
+    if (await this.isTable()) {
+      await this.table.load();
+      const row = this.table.listing();
+      const code = this.table.t?.code;
+      if (!code) return;
+      return row ? tellLobby(this.env, 'up', row) : tellLobby(this.env, 'down', { code });
+    }
     const s = await this.state.storage.get(['code', 'name', 'host', 'listed', 'started', 'pw']);
     const code = s.get('code');
     if (!code) return;
@@ -218,6 +260,7 @@ export class Room {
 
   // No host for 3 minutes: close the room.
   async alarm() {
+    if (await this.isTable()) return this.table.alarm();
     if (this.host()) return;
     const code = await this.state.storage.get('code');
     if (code) await tellLobby(this.env, 'down', { code });

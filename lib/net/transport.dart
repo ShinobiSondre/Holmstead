@@ -75,6 +75,10 @@ abstract class ClientLink {
   Future<void> close();
 }
 
+/// A link to an online game kept on the server (see map-service/table.js):
+/// phones check their own moves and number them.
+abstract class TableLink implements ClientLink {}
+
 /// Thrown by links with a message that can be shown to the player as is.
 class LinkException implements Exception {
   final String message;

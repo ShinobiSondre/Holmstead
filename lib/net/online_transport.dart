@@ -57,6 +57,46 @@ Future<List<OnlineRoom>> fetchRooms() async {
   }
 }
 
+/// Opens a new online game kept on the server and returns its code. The
+/// player then joins it like everyone else; [ownerToken] (their player
+/// token) lets them add computer players and start it.
+Future<String> createOnlineGame({
+  required String ownerToken,
+  required String hostName,
+  String? room,
+  String password = '',
+  bool listed = false,
+  required Map<String, Object?> settings,
+  bool tracker = false,
+}) async {
+  if (!Online.available) throw const LinkException('Online play is not switched on in this version yet.');
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+  try {
+    final req = await client.postUrl(Online._http('/create'));
+    req.headers.contentType = ContentType.json;
+    req.write(jsonEncode({
+      'owner': ownerToken,
+      'host': hostName,
+      'name': (room ?? '').trim().isEmpty ? hostName : room!.trim(),
+      if (password.isNotEmpty) 'pw': password,
+      'listed': listed,
+      'set': settings,
+      'tracker': tracker,
+    }));
+    final res = await req.close().timeout(const Duration(seconds: 12));
+    final j = jsonDecode(await res.transform(utf8.decoder).join()) as Map;
+    final code = j['code'];
+    if (res.statusCode != 200 || code is! String) throw LinkException('${j['error'] ?? 'The server said no.'}');
+    return code;
+  } on SocketException {
+    throw const LinkException("Couldn't reach the Holmstead server. Check your internet connection.");
+  } on TimeoutException {
+    throw const LinkException("The Holmstead server didn't answer. Try again.");
+  } finally {
+    client.close();
+  }
+}
+
 /// Hosting online. The room code shows in [code] once the relay has given one.
 class OnlineHostLink implements RoomLink {
   /// The room's name on the Rooms list, its password (empty: none), and
@@ -197,7 +237,7 @@ class OnlineHostLink implements RoomLink {
 
 /// Joining an online game by its code. "Scanning" looks the code up; the
 /// game shows as found once its host is online.
-class OnlineClientLink implements ClientLink {
+class OnlineClientLink implements TableLink {
   final String code;
   final String? password;
   OnlineClientLink(this.code, {this.password});

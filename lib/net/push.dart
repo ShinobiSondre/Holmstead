@@ -46,7 +46,8 @@ class Push {
 
   static void _open(RemoteMessage m) {
     final room = m.data['room'] as String?;
-    if (m.data['type'] == 'invite' && room != null) {
+    // An invite, or "your turn" in an online game: open that game.
+    if ((m.data['type'] == 'invite' || m.data['type'] == 'turn') && room != null) {
       final go = onInviteTapped;
       go == null ? _pendingRoom = room : go(room);
     } else if (m.data['type'] == 'friend') {

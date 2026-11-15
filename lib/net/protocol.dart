@@ -7,7 +7,7 @@ import '../engine/types.dart';
 
 /// Bumped whenever the messages change, so old and new app versions refuse
 /// to play together instead of drifting out of sync.
-const protocolVersion = 15;
+const protocolVersion = 16;
 
 /// How the phones keep one game in sync.
 ///
@@ -26,20 +26,35 @@ sealed class Message {
   static Message decode(String text) {
     final j = jsonDecode(text) as Map<String, Object?>;
     return switch (j['t']) {
-      'hello' => Hello(j['name'] as String, j['token'] as String, j['v'] as int, j['ph'] as String?),
+      'hello' => Hello(
+          j['name'] as String, j['token'] as String, j['v'] as int, j['ph'] as String?, j['fc'] as String?, j['fk'] as String?),
       'photo' => PlayerPhoto(j['name'] as String, j['ph'] as String?),
-      'want' => WantAction(actionFromJson(j['a'] as Map<String, Object?>)),
+      'want' => WantAction(actionFromJson(j['a'] as Map<String, Object?>),
+          player: j['p'] as int?,
+          at: j['n'] as int?,
+          digest: j['h'] as String?,
+          waiting: (j['w'] as List?)?.cast<int>(),
+          over: j['o'] == true),
       'resync' => const ResyncRequest(),
       'color' => PickColor(j['c'] as int),
       'hurry' => const HurryUp(),
       'emote' => Emote(j['e'] as int),
-      'undo' => const UndoRequest(),
+      'undo' => UndoRequest(at: j['n'] as int?),
+      'addbot' => const AddBot(),
+      'rmbot' => RemoveBot(j['i'] as int),
+      'go' => const BeginGame(),
+      'end' => const EndForAll(),
+      'away' => const Presence(away: true),
+      'here' => const Presence(away: false),
+      'keeper' => Keeper(j['on'] == true),
       'again' => const RematchRequest(),
       'lobby' => Lobby(
           [for (final n in j['names'] as List) n as String],
           j['you'] as int,
           colors: [for (final c in j['colors'] as List) c as int],
           settings: GameSettings.fromJson(j['set'] as Map<String, Object?>),
+          bots: [for (final b in j['bots'] as List? ?? const []) b as int],
+          owner: j['owner'] as int?,
         ),
       'hurried' => Hurried(j['from'] as int, j['to'] as int),
       'emoted' => Emoted(j['from'] as int, j['e'] as int),
@@ -51,6 +66,7 @@ sealed class Message {
           you: j['you'] as int,
           tracker: j['tracker'] as bool,
           log: [for (final e in j['log'] as List) LoggedAction.fromJson(e as List)],
+          bots: [for (final b in j['bots'] as List? ?? const []) b as int],
         ),
       'did' => Applied(j['n'] as int, LoggedAction.fromJson(j['a'] as List), j['h'] as String),
       'err' => ErrorMessage(j['m'] as String),
@@ -71,10 +87,21 @@ class Hello extends Message {
 
   /// The player's picture: a tiny JPEG as base64, or null.
   final String? photo;
-  const Hello(this.name, this.token, [this.version = protocolVersion, this.photo]);
+
+  /// Online games kept on the server: this player's friend code and its key,
+  /// so the server can send them a notification when it's their turn.
+  final String? friendCode, friendKey;
+  const Hello(this.name, this.token, [this.version = protocolVersion, this.photo, this.friendCode, this.friendKey]);
   @override
-  Map<String, Object?> toJson() =>
-      {'t': 'hello', 'name': name, 'token': token, 'v': version, if (photo != null) 'ph': photo};
+  Map<String, Object?> toJson() => {
+        't': 'hello',
+        'name': name,
+        'token': token,
+        'v': version,
+        if (photo != null) 'ph': photo,
+        if (friendCode != null) 'fc': friendCode,
+        if (friendKey != null) 'fk': friendKey,
+      };
 }
 
 /// A player's picture, sent once to each phone. Both ways: the host passes
@@ -89,9 +116,71 @@ class PlayerPhoto extends Message {
 
 class WantAction extends Message {
   final GameAction action;
-  const WantAction(this.action);
+
+  /// For a game kept on the server: whose move it is (a computer player's,
+  /// or this phone's), the move number it should get, the game's digest
+  /// after it, who has to act next, and whether it ended the game.
+  final int? player, at;
+  final String? digest;
+  final List<int>? waiting;
+  final bool over;
+  const WantAction(this.action, {this.player, this.at, this.digest, this.waiting, this.over = false});
   @override
-  Map<String, Object?> toJson() => {'t': 'want', 'a': actionToJson(action)};
+  Map<String, Object?> toJson() => {
+        't': 'want',
+        'a': actionToJson(action),
+        if (player != null) 'p': player,
+        if (at != null) 'n': at,
+        if (digest != null) 'h': digest,
+        if (waiting != null) 'w': waiting,
+        if (over) 'o': true,
+      };
+}
+
+/// Online games kept on the server: the room's creator adds a computer player.
+class AddBot extends Message {
+  const AddBot();
+  @override
+  Map<String, Object?> toJson() => {'t': 'addbot'};
+}
+
+/// The room's creator takes out the computer player in seat [index].
+class RemoveBot extends Message {
+  final int index;
+  const RemoveBot(this.index);
+  @override
+  Map<String, Object?> toJson() => {'t': 'rmbot', 'i': index};
+}
+
+/// The room's creator starts the game.
+class BeginGame extends Message {
+  const BeginGame();
+  @override
+  Map<String, Object?> toJson() => {'t': 'go'};
+}
+
+/// The room's creator ends the game for everyone.
+class EndForAll extends Message {
+  const EndForAll();
+  @override
+  Map<String, Object?> toJson() => {'t': 'end'};
+}
+
+/// The app went to the background ([away]) or came back: away players get a
+/// notification when it's their turn.
+class Presence extends Message {
+  final bool away;
+  const Presence({required this.away});
+  @override
+  Map<String, Object?> toJson() => {'t': away ? 'away' : 'here'};
+}
+
+/// The server picked this phone ([on]) to play the computer players.
+class Keeper extends Message {
+  final bool on;
+  const Keeper(this.on);
+  @override
+  Map<String, Object?> toJson() => {'t': 'keeper', 'on': on};
 }
 
 /// Picks this phone's color in the lobby. The host ignores colors already taken.
@@ -104,9 +193,12 @@ class PickColor extends Message {
 
 /// Asks the host to take back this phone's last move.
 class UndoRequest extends Message {
-  const UndoRequest();
+  /// The number of moves this phone has: the server only takes back the
+  /// move it means.
+  final int? at;
+  const UndoRequest({this.at});
   @override
-  Map<String, Object?> toJson() => {'t': 'undo'};
+  Map<String, Object?> toJson() => {'t': 'undo', if (at != null) 'n': at};
 }
 
 /// Nudges whoever's turn it is to hurry up.
@@ -140,10 +232,22 @@ class Lobby extends Message {
   final int you;
   final List<int> colors;
   final GameSettings settings;
-  const Lobby(this.names, this.you, {required this.colors, this.settings = const GameSettings()});
+
+  /// Seats played by the computer, and (on the server) the room's creator.
+  final List<int> bots;
+  final int? owner;
+  const Lobby(this.names, this.you,
+      {required this.colors, this.settings = const GameSettings(), this.bots = const [], this.owner});
   @override
-  Map<String, Object?> toJson() =>
-      {'t': 'lobby', 'names': names, 'you': you, 'colors': colors, 'set': settings.toJson()};
+  Map<String, Object?> toJson() => {
+        't': 'lobby',
+        'names': names,
+        'you': you,
+        'colors': colors,
+        'set': settings.toJson(),
+        if (bots.isNotEmpty) 'bots': bots,
+        if (owner != null) 'owner': owner,
+      };
 }
 
 /// Player [from] told player [to] to hurry up.
@@ -172,6 +276,9 @@ class StartGame extends Message {
   final int you;
   final bool tracker;
   final List<LoggedAction> log;
+
+  /// Seats played by the computer (games kept on the server: a phone runs them).
+  final List<int> bots;
   const StartGame({
     required this.seed,
     this.settings = const GameSettings(),
@@ -180,6 +287,7 @@ class StartGame extends Message {
     required this.you,
     required this.tracker,
     required this.log,
+    this.bots = const [],
   });
   @override
   Map<String, Object?> toJson() => {
@@ -191,6 +299,7 @@ class StartGame extends Message {
         'you': you,
         'tracker': tracker,
         'log': [for (final e in log) e.toJson()],
+        if (bots.isNotEmpty) 'bots': bots,
       };
 }
 

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener, AppLifecycleState;
 
 import '../engine/actions.dart';
 import '../engine/bot.dart';
@@ -523,8 +524,53 @@ class ClientSession extends ChangeNotifier {
   /// This player's picture, sent to the host when joining.
   final String? photo;
 
-  ClientSession(this.link, {required this.name, String? token, this.photo})
+  /// This player's friend code and key: in a game kept on the server, they
+  /// let it send a notification when it's this player's turn.
+  final String? friendCode, friendKey;
+
+  ClientSession(this.link, {required this.name, String? token, this.photo, this.friendCode, this.friendKey})
       : token = token ?? '${Random().nextInt(1 << 31)}-${DateTime.now().microsecondsSinceEpoch}';
+
+  /// An online game kept on the server (not a phone hosting over Bluetooth).
+  bool get onServer => link is TableLink;
+
+  /// Lobby: the computer players' seats, and the room's creator.
+  List<int> lobbyBots = [];
+  int? owner;
+  bool get isOwner => owner != null && owner == seat;
+
+  /// Whether the server picked this phone to play the computer players.
+  bool _keeper = false;
+
+  AppLifecycleListener? _life;
+
+  Hello get _hello => Hello(name, token, protocolVersion, photo, friendCode, friendKey);
+
+  /// Tells the server whether the player is looking (else: notify them).
+  void _watchPresence() {
+    if (!onServer || _life != null) return;
+    try {
+      _life = AppLifecycleListener(onStateChange: (state) {
+        if (_closed) return;
+        if (state == AppLifecycleState.resumed) {
+          link.send(const Presence(away: false).encode()).catchError((_) {});
+        } else if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+          link.send(const Presence(away: true).encode()).catchError((_) {});
+        }
+      });
+    } catch (_) {
+      // No app around it (tests).
+    }
+  }
+
+  /// The room's creator: computer players, starting, ending.
+  void addBot() => link.send(const AddBot().encode()).catchError((_) {});
+  void removeBot(int seat) => link.send(RemoveBot(seat).encode()).catchError((_) {});
+  void begin() => link.send(const BeginGame().encode()).catchError((_) {});
+  Future<void> endForAll() async {
+    await link.send(const EndForAll().encode()).catchError((_) {});
+    _saveOnline(null);
+  }
 
   Future<void> scan() async {
     if (_subs.isEmpty) {
@@ -536,6 +582,7 @@ class ClientSession extends ChangeNotifier {
         ..add(link.messages.listen(_onText))
         ..add(link.disconnected.listen((_) => _onDisconnected()));
     }
+    _watchPresence();
     stage = ClientStage.scanning;
     message = null;
     notifyListeners();
@@ -555,7 +602,7 @@ class ClientSession extends ChangeNotifier {
     await link.stopScan().catchError((_) {});
     try {
       await link.connect(game);
-      await link.send(Hello(name, token, protocolVersion, photo).encode());
+      await link.send(_hello.encode());
     } catch (e) {
       stage = ClientStage.scanning;
       message = tr("Couldn't connect: $e", "Kunne ikke koble til: $e");
@@ -573,13 +620,20 @@ class ClientSession extends ChangeNotifier {
       return;
     }
     switch (m) {
-      case Lobby(:final names, :final you, :final colors, settings: final lobbySettings):
+      case Lobby(:final names, :final you, :final colors, settings: final lobbySettings, :final bots, owner: final creator):
         lobby = names;
         lobbyColors = colors;
         settings = lobbySettings;
         seat = you;
+        lobbyBots = bots;
+        owner = creator;
         stage = ClientStage.lobby;
+        // A room kept on the server can be gone back to, lobby and all.
+        if (onServer) _saveOnline(false);
         notifyListeners();
+      case Keeper(:final on):
+        _keeper = on;
+        controller?.runBots = on;
       case StartGame():
         _rebuild(m);
       case Applied(:final index, :final entry, :final digest):
@@ -639,9 +693,11 @@ class ClientSession extends ChangeNotifier {
           if (c == null || me == null || _log.isEmpty || stage != ClientStage.playing) return false;
           return canUndoLast(c.game, me, (_log.last.player, _log.last.action));
         },
-        requestUndo: () => link.send(const UndoRequest().encode()).catchError((_) {}),
+        requestUndo: () => link.send(UndoRequest(at: _log.length).encode()).catchError((_) {}),
         trackerEnabled: s.tracker,
+        bots: {...s.bots},
       )
+        ..runBots = _keeper
         ..requestRematch = (() => link.send(const RematchRequest().encode()).catchError((_) {}))
         ..replaceGame(game);
     } else if (rematch) {
@@ -667,7 +723,13 @@ class ClientSession extends ChangeNotifier {
     if (index > _log.length) return _resync();
     final error = c.game.apply(entry.player, entry.action);
     _log.add(entry);
-    if (error != null || gameDigest(c.game) != digest) {
+    // On the server a move the rules turn down changes nothing, on every
+    // phone alike (phones check moves before sending, so it's rare).
+    if (error != null && onServer) {
+      c.changed();
+      return;
+    }
+    if (error != null || (digest.isNotEmpty && gameDigest(c.game) != digest)) {
       // Rebuilding from the host's log fixes a missed message. If the copies
       // still disagree after that, something deeper is wrong; say so.
       if (++_badResyncs > 2) {
@@ -698,8 +760,37 @@ class ClientSession extends ChangeNotifier {
 
   String? _submit(int player, GameAction action) {
     if (stage != ClientStage.playing) return 'Not connected to the host.';
+    if (onServer) {
+      // The server doesn't know the rules: check the move here, and send it
+      // with the move number it should get and what it leads to.
+      final copy = _copyOfGame();
+      if (copy == null) return 'Not connected to the game.';
+      final error = copy.apply(player, action);
+      if (error != null) return error;
+      link
+          .send(WantAction(action,
+                  player: player,
+                  at: _log.length,
+                  digest: gameDigest(copy),
+                  waiting: waitingOn(copy).toList(),
+                  over: copy.phase == Phase.gameOver)
+              .encode())
+          .catchError((_) {});
+      return null;
+    }
     link.send(WantAction(action).encode()).catchError((_) {});
     return null;
+  }
+
+  /// The game as the server has it, to try a move on.
+  Game? _copyOfGame() {
+    final s = _start;
+    if (s == null) return null;
+    final g = Game.create(playerNames: s.names, seed: s.seed, settings: s.settings);
+    for (final e in _log) {
+      g.apply(e.player, e.action);
+    }
+    return g;
   }
 
   Future<void> _onDisconnected() async {
@@ -734,7 +825,7 @@ class ClientSession extends ChangeNotifier {
         try {
           await link.connect(target);
           joined = target;
-          await link.send(Hello(name, token, protocolVersion, photo).encode());
+          await link.send(_hello.encode());
           return; // The host answers with the whole game, which ends reconnecting.
         } catch (_) {
           if (attempt % 3 == 2) {
@@ -785,6 +876,7 @@ class ClientSession extends ChangeNotifier {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    _life?.dispose();
     // Leaving a game that's still going: it can still be rejoined from Rooms.
     if (stage == ClientStage.playing || stage == ClientStage.reconnecting) {
       final over = controller?.game.phase == Phase.gameOver;

@@ -612,17 +612,24 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
     SavedGames.remember({'me': _myName.text});
     await _stopNearby();
     if (!mounted) return;
-    Navigator.of(context)
-        .push(MaterialPageRoute(
-          builder: (_) => HostLobbyScreen(
-            name: _nameForNearby,
-            tracker: false,
-            createLink: () => OnlineHostLink(room: room.name, password: room.password, listed: room.listed),
-            settings: _hostSettings ?? _settings,
-            photo: _netPhoto,
-          ),
-        ))
-        .then((_) => _reloadAfterGame());
+    // The game lives on the server, so nobody's phone has to stay open; the
+    // creator joins it like everyone else, and can add bots and start it.
+    final String code;
+    try {
+      code = await createOnlineGame(
+        ownerToken: await SavedGames.playerToken(),
+        hostName: _nameForNearby,
+        room: room.name,
+        password: room.password,
+        listed: room.listed,
+        settings: (_hostSettings ?? _settings).toJson(),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      return;
+    }
+    if (!mounted) return;
+    await _joinOnlineCode(code, password: room.password.isEmpty ? null : room.password);
   }
 
   /// Joins an online game straight away (from an invite).

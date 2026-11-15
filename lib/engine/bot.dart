@@ -31,6 +31,16 @@ int? actorNow(Game g) {
   };
 }
 
+/// Everyone the game is waiting for right now: whoever has to act, or
+/// everyone who still owes a discard or a gold pick.
+Set<int> waitingOn(Game g) {
+  if (g.phase == Phase.gameOver) return {};
+  if (g.phase == Phase.discard) return g.pendingDiscards.keys.toSet();
+  if (g.phase == Phase.goldPick) return g.pendingGold.keys.toSet();
+  final p = actorNow(g);
+  return {if (p != null) p};
+}
+
 int _pips(int? n) => n == null || n == 7 ? 0 : 6 - (7 - n).abs();
 
 /// The resource a hex gives (commodities aside), or null.

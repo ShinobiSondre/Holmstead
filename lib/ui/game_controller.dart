@@ -823,6 +823,16 @@ class GameController extends ChangeNotifier {
   final Set<int> bots;
   bool isBot(int p) => bots.contains(p);
 
+  /// Whether this phone moves for the computer players. In a game kept on
+  /// the server every phone knows the bots, but only one plays them.
+  bool _runBots = true;
+  bool get runBots => _runBots;
+  set runBots(bool on) {
+    if (_runBots == on) return;
+    _runBots = on;
+    if (on) _scheduleBot();
+  }
+
   final _botRng = Random();
   Timer? _botTimer;
   TradeOffer? _seenOffer;
@@ -837,7 +847,7 @@ class GameController extends ChangeNotifier {
 
   /// Who the computer has to move for next, and the moves to try.
   (int, List<GameAction>)? _botJob() {
-    if (bots.isEmpty || startingRoll != null || game.phase == Phase.gameOver) return null;
+    if (!_runBots || bots.isEmpty || startingRoll != null || game.phase == Phase.gameOver) return null;
     final offer = game.tradeOffer;
     if (!identical(offer, _seenOffer)) {
       _seenOffer = offer;

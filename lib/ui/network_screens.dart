@@ -8,6 +8,7 @@ import '../net/session.dart';
 import '../net/online_transport.dart';
 import '../net/transport.dart';
 import 'game_screen.dart';
+import '../net/friends.dart';
 import 'friends_screen.dart';
 import '../engine/settings.dart';
 import 'how_to_play.dart';
@@ -390,7 +391,8 @@ class _JoinScreenState extends State<JoinScreen> {
       // reclaim an old seat.
     }
     if (_disposed) return;
-    final session = ClientSession(widget.createLink(), name: widget.name, token: token, photo: widget.photo);
+    final session = ClientSession(widget.createLink(),
+        name: widget.name, token: token, photo: widget.photo, friendCode: Friends.instance.code, friendKey: Friends.instance.key);
     PhotoBook.instance.put(widget.name, widget.photo);
     session.addListener(_changed);
     setState(() {
@@ -510,14 +512,83 @@ class _JoinScreenState extends State<JoinScreen> {
         Text(_bluetoothHint, style: TextStyle(color: Palette.inkSoft, fontSize: 12.5)),
       ]);
 
+  late final _code = ValueNotifier<String?>(widget.onlineCode);
+
   Widget _lobby(ClientSession s) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (s.onServer && widget.onlineCode != null) ...[
+          _OnlineCode(_code, onRetry: () {}),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () => showFriends(context, inviteRoom: widget.onlineCode),
+                icon: const Icon(Icons.group_add),
+                label: FittedBox(child: Text(tr('Invite friends', 'Inviter venner'), style: const TextStyle(fontWeight: FontWeight.w800))),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () => Social.share(
+                    context,
+                    tr('Join my Holmstead game! Open the app, tap Join with code and type ${widget.onlineCode}. No app yet? ${Social.storeLink}',
+                        'Bli med i Holmstead-spillet mitt! Åpne appen, trykk Bli med med kode og skriv ${widget.onlineCode}. Har du ikke appen? ${Social.storeLink}')),
+                icon: const Icon(Icons.share),
+                label: FittedBox(child: Text(tr('Share code', 'Del koden'), style: const TextStyle(fontWeight: FontWeight.w800))),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 14),
+        ],
         Text(tr('Joined "${s.joined?.name}"', 'Med i «${s.joined?.name}»'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
         const SizedBox(height: 4),
-        Text(tr('Waiting for the host to start the game...', 'Venter på at verten starter spillet...'), style: TextStyle(color: Palette.inkSoft)),
+        Text(
+            s.isOwner
+                ? tr('Add computer players if you like, and start when everyone is here. Nobody has to keep the app open while playing: you get a notification when it is your turn.',
+                    'Legg til datamaskinspillere om du vil, og start når alle er her. Ingen må ha appen åpen mens dere spiller: du får et varsel når det er din tur.')
+                : tr('Waiting for the host to start the game...', 'Venter på at verten starter spillet...'),
+            style: TextStyle(color: Palette.inkSoft)),
         const Divider(height: 26),
         for (var i = 0; i < s.lobby.length; i++)
-          _seatRow(s.lobby[i], Palette.playerChoices[i < s.lobbyColors.length ? s.lobbyColors[i] : i],
-              note: i == s.seat ? tr('you', 'deg') : (i == 0 ? tr('host', 'vert') : null)),
+          Row(children: [
+            Expanded(
+              child: _seatRow(s.lobby[i], Palette.playerChoices[i < s.lobbyColors.length ? s.lobbyColors[i] : i],
+                  note: i == s.seat
+                      ? tr('you', 'deg')
+                      : s.lobbyBots.contains(i)
+                          ? tr('computer', 'datamaskin')
+                          : (i == (s.owner ?? 0) ? tr('host', 'vert') : null)),
+            ),
+            if (s.isOwner && s.lobbyBots.contains(i))
+              IconButton(
+                tooltip: tr('Remove', 'Fjern'),
+                onPressed: () => s.removeBot(i),
+                icon: const Icon(Icons.close, color: Palette.inkSoft),
+              ),
+          ]),
+        if (s.isOwner && s.lobby.length < maxPlayers)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: s.addBot,
+              icon: const Icon(Icons.smart_toy),
+              label: Text(tr('Add a computer player', 'Legg til en datamaskinspiller')),
+            ),
+          ),
+        if (s.isOwner) ...[
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 50,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: Palette.accent),
+              onPressed: s.lobby.length >= 2 ? s.begin : null,
+              icon: const Icon(Icons.play_arrow),
+              label: Text(
+                  s.lobby.length >= 2 ? tr('Start the game', 'Start spillet') : tr('Waiting for another player...', 'Venter på en spiller til...'),
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            ),
+          ),
+        ],
         if (s.seat != null && s.seat! < s.lobbyColors.length) ...[
           const Divider(height: 26),
           Text(tr('Your color', 'Fargen din'), style: TextStyle(fontWeight: FontWeight.w800)),

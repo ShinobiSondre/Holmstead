@@ -166,6 +166,29 @@ export async function friendsFetch(request, env, ctx) {
   return json({ error: 'Not found' }, 404);
 }
 
+/** Sends player [code] a notification, if they let Holmstead notify them. */
+export async function notifyCode(env, code, title, body, data) {
+  try {
+    const r = await call(env, code, 'tokenfor', { system: true });
+    if (r.status !== 200 || !r.data.push) return false;
+    return await push(env, r.data.push, title, body, data);
+  } catch {
+    return false;
+  }
+}
+
+/** The friend code, if [key] really is that player's secret key. */
+export async function verifyFriend(env, code, key) {
+  const c = cleanCode(code);
+  if (!c || typeof key !== 'string') return null;
+  try {
+    const r = await call(env, c, 'whoami', { code: c, key });
+    return r.status === 200 ? c : null;
+  } catch {
+    return null;
+  }
+}
+
 function relay(r) {
   return json(r.data, r.status);
 }
@@ -287,6 +310,8 @@ export class Player {
       case 'whoami':
         return json({ name: p.name, friends: Object.keys(p.friends) });
       case 'pushtoken':
+        return json({ push: p.push || null });
+      case 'tokenfor':
         return json({ push: p.push || null });
       case 'result': {
         // One result every few minutes at most: no game is quicker.

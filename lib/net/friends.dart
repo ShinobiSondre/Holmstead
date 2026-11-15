@@ -31,6 +31,9 @@ class Friends extends ChangeNotifier with WidgetsBindingObserver {
 
   String? code;
   String? _key;
+
+  /// This phone's secret key for its friend code.
+  String? get key => _key;
   String _name = '';
   String? _push;
 
