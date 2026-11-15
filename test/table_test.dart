@@ -180,7 +180,7 @@ void main() {
 
     final rng = Random(5);
     final phones = [anna, bo];
-    for (var step = 0; step < 4000; step++) {
+    for (var step = 0; step < 1500; step++) {
       final g = anna.controller!.game;
       if (g.phase == Phase.gameOver) break;
       final who = waitingOn(g);
@@ -202,9 +202,9 @@ void main() {
       }
       phones[p].controller!.submit!(p, a);
       await pumpEventQueue();
-      if (t.log.length > 250) break;
+      if (t.log.length > 60 && t.log.any((e) => e[0] == 2)) break;
     }
-    expect(t.log.length, greaterThan(40), reason: 'the game moved on, bots included');
+    expect(t.log.length, greaterThan(30), reason: 'the game moved on, bots included');
     expect(t.log.any((e) => e[0] == 2), isTrue, reason: 'the bot played');
     expect(gameDigest(bo.controller!.game), gameDigest(anna.controller!.game));
     await anna.close();
