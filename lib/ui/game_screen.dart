@@ -22,6 +22,7 @@ import 'placement_help.dart';
 import 'sounds.dart';
 import 'splash_layer.dart';
 import 'stats.dart';
+import 'friends_screen.dart';
 import 'i18n.dart';
 
 /// Who is leaving decides what leaving means.
@@ -44,7 +45,10 @@ class GameScreen extends StatefulWidget {
   /// is true when the host chose to end the game instead of pausing it.
   final Future<void> Function(bool endForAll)? onLeave;
 
-  const GameScreen({super.key, required this.controller, this.leaveStyle = LeaveStyle.local, this.onLeave});
+  /// An online game's room code: shows a button to invite friends (back) in.
+  final String? inviteRoom;
+
+  const GameScreen({super.key, required this.controller, this.leaveStyle = LeaveStyle.local, this.onLeave, this.inviteRoom});
 
   @override
   State<GameScreen> createState() => _GameScreenState();
@@ -330,6 +334,15 @@ class _GameScreenState extends State<GameScreen> {
                     icon: Icon(PlacementHelp.instance.value ? Icons.lightbulb : Icons.lightbulb_outline),
                   ),
                 ),
+                if (widget.inviteRoom != null)
+                  _RoundButton(
+                    child: IconButton(
+                      tooltip: tr('Invite friends back into this game', 'Inviter venner tilbake til spillet'),
+                      color: Colors.white,
+                      onPressed: () => showFriends(context, inviteRoom: widget.inviteRoom),
+                      icon: const Icon(Icons.group_add),
+                    ),
+                  ),
                 _RoundButton(
                   child: IconButton(
                     tooltip: tr('Send an emoji', 'Send en emoji'),

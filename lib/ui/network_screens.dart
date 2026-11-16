@@ -424,6 +424,7 @@ class _JoinScreenState extends State<JoinScreen> {
           controller: session.controller!,
           leaveStyle: LeaveStyle.joined,
           onLeave: (_) => session.close(),
+          inviteRoom: session.onServer ? widget.onlineCode : null,
         ),
       ));
       return;
