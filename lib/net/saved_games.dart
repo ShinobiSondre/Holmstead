@@ -208,6 +208,8 @@ class SavedGames {
     'joined_online_game',
     'debug_notes',
     _flagsKey,
+    // Who this phone is in online games: losing it means losing your seat.
+    _tokenKey,
   };
 
   static KeyValueStore _storeFor(String key) => _gameKeys.contains(key) ? gameStore ?? store : store;

@@ -339,6 +339,23 @@ export class Table {
     if (!token || token === 'bot') return;
     let i = this.t.seats.findIndex((s) => s.token === token && !s.bot);
     if (i < 0) {
+      // A phone that lost its player ID (a reinstall, lost storage) gets its
+      // seat back by name, if that seat is empty right now.
+      const name = clean(m.name, 24).toLowerCase();
+      const empty = this.t.seats.map((s, j) => j).filter((j) => {
+        const s = this.t.seats[j];
+        return !s.bot && s.name.toLowerCase() === name && !this.socketsFor(s.token).length;
+      });
+      if (name && empty.length === 1) {
+        i = empty[0];
+        const old = this.t.seats[i].token;
+        this.t.seats[i].token = token;
+        if (this.t.owner === old) this.t.owner = token;
+        const ph = this.photos.get(old);
+        if (ph) this.photos.set(token, ph);
+      }
+    }
+    if (i < 0) {
       if (this.t.started) return this.send(ws, { t: 'refuse', m: 'That game has already started.' });
       if (this.t.seats.length >= MAX_PLAYERS) return this.send(ws, { t: 'refuse', m: 'That game is full.' });
       this.t.seats.push({ name: this.uniqueName(clean(m.name, 24)), token, color: this.freeColor(), bot: false });
