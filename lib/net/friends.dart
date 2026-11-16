@@ -145,6 +145,8 @@ class Friends extends ChangeNotifier with WidgetsBindingObserver {
           GameInvite('${(e as Map)['from']}', '${e['name']}', '${e['room']}', DateTime.fromMillisecondsSinceEpoch((e['at'] as num).toInt())),
       ];
       error = null;
+      // Invites to the game this phone is already in are done with.
+      invites.where((i) => i.room.toUpperCase() == _inRoom).toList().forEach(dismiss);
       for (final i in invites) {
         // Each invite pops up once; inviting again to the same room is a new invite.
         if (_seen.add('${i.room}@${i.at.millisecondsSinceEpoch}')) fresh = i;
@@ -193,6 +195,20 @@ class Friends extends ChangeNotifier with WidgetsBindingObserver {
     try {
       await _post('dismiss', {..._me, 'room': i.room});
     } catch (_) {}
+  }
+
+  /// The online game this phone joined last: its invites don't pop up.
+  String? _inRoom;
+
+  /// This phone is going into online game [room] (however it got there: an
+  /// invite, a notification, the Rooms list or a code): its invites are done.
+  void joining(String room) {
+    _inRoom = room.toUpperCase();
+    if (fresh?.room.toUpperCase() == _inRoom) fresh = null;
+    for (final i in invites.where((i) => i.room.toUpperCase() == _inRoom).toList()) {
+      dismiss(i);
+    }
+    notifyListeners();
   }
 
   void clearFresh() {

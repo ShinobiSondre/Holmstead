@@ -636,6 +636,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
   Future<void> _joinOnlineCode(String code, {String? password}) async {
     final clean = Online.cleanCode(code);
     if (clean == null || !mounted) return;
+    Friends.instance.joining(clean);
     // Back to the home screen first, if a game or menu is open.
     Navigator.of(context).popUntil((r) => r.isFirst);
     SavedGames.remember({'me': _myName.text});
@@ -685,6 +686,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('A code is 5 letters or digits.', 'En kode er 5 bokstaver eller tall.'))));
       return;
     }
+    Friends.instance.joining(clean);
     SavedGames.remember({'me': _myName.text});
     await _stopNearby();
     if (!mounted) return;
