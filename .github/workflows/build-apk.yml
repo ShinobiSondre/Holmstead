@@ -161,11 +161,15 @@ jobs:
 
       - name: Keep the Play Store bundle
         if: env.HAS_UPLOAD_KEY == 'true'
+        # GitHub's artifact storage can fill up; that must never stop the
+        # phones' update below. Bundles are kept a week (download what you
+        # need for Play Console from the latest build).
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: holmstead-play-${{ github.run_number }}
           path: holmstead-play-${{ github.run_number }}.aab
-          retention-days: 30
+          retention-days: 7
 
       - name: Check the APK is signed with the right key
         run: |
