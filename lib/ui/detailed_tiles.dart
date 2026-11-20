@@ -8,8 +8,9 @@ import '../net/saved_games.dart';
 import '../store/plus.dart';
 import 'palette.dart';
 
-/// Holmstead Plus: detailed tiles that live. Trees sway, sheep wander and
-/// graze, wheat waves in the wind, the kiln smokes, snow glints and a
+/// Holmstead Plus: detailed tiles that live. Forests bend in passing gusts
+/// and birds take off, sheep wander and graze, wheat waves, the brickworks'
+/// kiln burns and smokes while workers dig and wheel clay, snow glints and a
 /// tumbleweed rolls through the desert. On by default for Plus players.
 class TileStyle extends ValueNotifier<bool> {
   TileStyle() : super(true);
@@ -133,55 +134,175 @@ class DetailedTiles {
     }
   }
 
+  // The clay tile is drawn on a 150-pixel design (q = r / 150): red hills with
+  // layered strata, a quarry face, a path down to the brickyard and a brick
+  // beehive kiln with a tall chimney.
+  static const _kiln = Offset(78, 66);
+  static const _pathA = Offset(-78, -12), _pathC = Offset(-40, 40), _pathB = Offset(8, 66);
+
   static void _hills(Canvas canvas, double r, double k, Random rng, Color base) {
-    final shades = [_dark(base, 0.08), _light(base, 0.12), _dark(base, 0.16)];
-    for (var i = 0; i < 7; i++) {
-      final y = -r + i * 26 * k + (rng.nextDouble() * 8 - 4) * k;
-      final band = Path()
-        ..moveTo(-r, y + 14 * k)
-        ..quadraticBezierTo(-r / 2, y - 10 * k, 0, y + 6 * k)
-        ..quadraticBezierTo(r / 2, y + 22 * k, r, y + 2 * k)
-        ..lineTo(r, y + 30 * k)
-        ..lineTo(-r, y + 30 * k)
-        ..close();
-      canvas.drawPath(band, Paint()..color = shades[i % 3].withValues(alpha: 0.85));
-    }
-    // The clay pit.
-    canvas.drawOval(Rect.fromCenter(center: Offset(-18 * k, -22 * k), width: 44 * k, height: 22 * k), Paint()..color = _dark(base, 0.35));
-    canvas.drawOval(Rect.fromCenter(center: Offset(-18 * k, -24 * k), width: 36 * k, height: 16 * k), Paint()..color = _dark(base, 0.45));
-    // Brick stacks.
-    final brick = Paint()..color = const Color(0xFFA63E1F);
-    final edge = Paint()
-      ..color = const Color(0xFF5C1E0C)
+    final q = r / 150;
+    Offset o(double x, double y) => Offset(x * q, y * q);
+    Paint fill(Color c) => Paint()..color = c;
+    Paint line(Color c, double w) => Paint()
+      ..color = c
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.8 * k;
-    for (final (bx, by) in const [(22.0, -30.0), (34.0, 22.0), (-40.0, 30.0)]) {
-      canvas.drawOval(Rect.fromCenter(center: Offset((bx + 12) * k, (by + 15) * k), width: 30 * k, height: 8 * k),
-          Paint()..color = const Color(0xFF3A140A).withValues(alpha: 0.35));
-      for (var row = 0; row < 3; row++) {
-        for (var col = 0; col < 3 - row; col++) {
-          final rect = RRect.fromRectAndRadius(
-              Rect.fromLTWH((bx + col * 8 + row * 4) * k, (by + 8 - row * 5) * k, 7.5 * k, 4.5 * k), Radius.circular(0.8 * k));
-          canvas.drawRRect(rect, brick);
-          canvas.drawRRect(rect, edge);
+      ..strokeWidth = w * q;
+
+    // Rolling hills of clay, lit from the top left, with strata.
+    for (final (dx, dy, rx, ry) in const [(-60.0, -70.0, 110.0, 60.0), (70.0, -85.0, 95.0, 52.0), (-100.0, 30.0, 72.0, 46.0), (15.0, -25.0, 80.0, 38.0)]) {
+      final rect = Rect.fromCenter(center: o(dx, dy), width: 2 * rx * q, height: 2 * ry * q);
+      canvas.drawOval(
+          rect,
+          Paint()
+            ..shader = ui.Gradient.radial(o(dx - rx * 0.3, dy - ry * 0.4), rx * 0.8 * q, [_light(base, 0.22), base, _dark(base, 0.2)], [0, 0.6, 1]));
+      for (var i = 1; i <= 3; i++) {
+        final y = dy + i * ry * 0.22;
+        canvas.drawPath(
+            Path()
+              ..moveTo((dx - rx * 0.85) * q, y * q)
+              ..quadraticBezierTo(dx * q, (y - ry * 0.25) * q, (dx + rx * 0.85) * q, y * q),
+            line(const Color(0xFF8F3C1C).withValues(alpha: 0.35), 1.6));
+      }
+    }
+    // The cart path from the quarry down to the yard, and the dug clay.
+    canvas.drawPath(
+        Path()
+          ..moveTo(_pathA.dx * q, _pathA.dy * q)
+          ..quadraticBezierTo(_pathC.dx * q, _pathC.dy * q, _pathB.dx * q, _pathB.dy * q),
+        line(const Color(0xFFE3B48A).withValues(alpha: 0.85), 12)..strokeCap = StrokeCap.round);
+    canvas.drawOval(Rect.fromCenter(center: o(-84, -14), width: 40 * q, height: 16 * q), fill(const Color(0xFF8F3C1C)));
+    canvas.drawOval(Rect.fromCenter(center: o(-86, -17), width: 28 * q, height: 10 * q), fill(const Color(0xFFB5532B)));
+    // The brickyard and stacks of fired bricks.
+    canvas.drawOval(Rect.fromCenter(center: o(40, 72), width: 184 * q, height: 72 * q), fill(const Color(0xFFD9A77A)));
+    void bricks(double x, double y, int cols, int rows) {
+      const w = 9.0, h = 5.0;
+      canvas.drawOval(Rect.fromCenter(center: o(x + cols * w / 2 + 3, y + h + 3), width: (cols * w + 8) * q, height: 8 * q),
+          fill(const Color(0xFF3A140A).withValues(alpha: 0.3)));
+      for (var row = 0; row < rows; row++) {
+        for (var c = 0; c < cols - row; c++) {
+          final rr = RRect.fromRectAndRadius(Rect.fromLTWH((x + c * w + row * w / 2) * q, (y - row * (h - 0.5)) * q, (w - 1) * q, h * q), Radius.circular(q));
+          canvas.drawRRect(rr, fill(const Color(0xFFA63E1F)));
+          canvas.drawRRect(rr, line(const Color(0xFF5C1E0C), 0.8));
         }
       }
     }
-    // The kiln (its fire flickers; see _moving).
-    final kiln = Path()
-      ..moveTo(2 * k, 44 * k)
-      ..lineTo(2 * k, 26 * k)
-      ..quadraticBezierTo(12 * k, 14 * k, 22 * k, 26 * k)
-      ..lineTo(22 * k, 44 * k)
-      ..close();
-    canvas.drawShadow(kiln, Colors.black, 2 * k, false);
-    canvas.drawPath(kiln, Paint()..color = const Color(0xFF8A4A2A));
+
+    bricks(-50, 66, 6, 3);
+    bricks(-15, 92, 5, 2);
+    _drawKiln(canvas, q);
+    // The quarry face, showing the clay's layers.
+    canvas.drawPath(Path()..addPolygon([o(-130, -20), o(-118, -60), o(-50, -66), o(-36, -18)], true), fill(const Color(0xFF9E4422)));
+    const bands = [Color(0xFFB5532B), Color(0xFFD9895A), Color(0xFFA84826), Color(0xFFE0A070), Color(0xFFB85A30), Color(0xFF9E4422)];
+    for (var i = 0; i < bands.length; i++) {
+      canvas.drawRect(Rect.fromLTWH((-122 + i * 1.5) * q, (-60 + i * 7) * q, (78 - i * 1.5) * q, 7 * q), fill(bands[i]));
+    }
+  }
+
+  static void _drawKiln(Canvas canvas, double q) {
+    final kx = _kiln.dx, ky = _kiln.dy;
+    const w = 28.0, h = 46.0;
+    Offset o(double x, double y) => Offset(x * q, y * q);
+    Paint fill(Color c) => Paint()..color = c;
+    Paint line(Color c, double sw) => Paint()
+      ..color = c
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = sw * q;
+    const mortar = Color(0xFF3E1A0A);
+
+    canvas.drawOval(Rect.fromCenter(center: o(kx + 6, ky + 4), width: 2 * (w + 14) * q, height: 18 * q), fill(const Color(0xFF3A140A).withValues(alpha: 0.35)));
+    // Stone footing.
+    final foot = Path()..addPolygon([o(kx - w - 4, ky), o(kx + w + 4, ky), o(kx + w + 2, ky - 7), o(kx - w - 2, ky - 7)], true);
+    canvas.drawPath(foot, fill(const Color(0xFF8C8173)));
+    canvas.drawPath(foot, line(const Color(0xFF4A4038), 1));
+    for (var i = 0; i < 7; i++) {
+      final x = kx - w - 2 + i * (2 * w + 4) / 7;
+      canvas.drawLine(o(x, ky - 7), o(x + 1, ky), line(const Color(0xFF5A5048), 0.8));
+    }
+    // The chimney, behind the dome.
+    final cx0 = kx + 16, top = ky - h - 30;
+    final chim = Path()..addPolygon([o(cx0 - 7, ky - 20), o(cx0 - 5, top), o(cx0 + 5, top), o(cx0 + 7, ky - 20)], true);
     canvas.drawPath(
-        kiln,
+        chim,
         Paint()
-          ..color = const Color(0xFF4A2210)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.2 * k);
+          ..shader = ui.Gradient.linear(o(cx0 - 7, 0), o(cx0 + 7, 0), const [Color(0xFFB0603A), Color(0xFF8A4424), Color(0xFF5E2A14)], const [0, 0.6, 1]));
+    canvas.drawPath(chim, line(mortar, 1.2));
+    for (var j = 1; j <= 8; j++) {
+      final y = ky - 20 - j * (ky - 20 - top) / 9;
+      canvas.drawLine(o(cx0 - 6.6 + j * 0.2, y), o(cx0 + 6.6 - j * 0.2, y), line(mortar.withValues(alpha: 0.45), 0.7));
+    }
+    final cap = Rect.fromLTWH((cx0 - 7.5) * q, (top - 4) * q, 15 * q, 4.5 * q);
+    canvas.drawRect(cap, fill(const Color(0xFF6E3018)));
+    canvas.drawRect(cap, line(mortar, 1));
+    canvas.drawOval(Rect.fromCenter(center: o(cx0, top - 4), width: 10 * q, height: 3.2 * q), fill(const Color(0xFF1A0A04)));
+    // The brick dome.
+    final dome = Path()
+      ..moveTo((kx - w) * q, (ky - 7) * q)
+      ..lineTo((kx - w) * q, (ky - 14) * q)
+      ..cubicTo((kx - w) * q, (ky - h - 8) * q, (kx + w) * q, (ky - h - 8) * q, (kx + w) * q, (ky - 14) * q)
+      ..lineTo((kx + w) * q, (ky - 7) * q)
+      ..close();
+    canvas.drawPath(
+        dome,
+        Paint()
+          ..shader = ui.Gradient.radial(o(kx - w * 0.3, ky - h * 0.7), 2 * w * 0.9 * q, const [Color(0xFFC9764A), Color(0xFF9E4F2C), Color(0xFF6E3018)], const [0, 0.55, 1]));
+    canvas.save();
+    canvas.clipPath(dome);
+    for (var j = 1; j <= 6; j++) {
+      final f = j / 7, yy = ky - 10 - f * (h - 2), half = w * 1.05;
+      canvas.drawPath(
+          Path()
+            ..moveTo((kx - half) * q, (yy + 3) * q)
+            ..quadraticBezierTo(kx * q, (yy - 2) * q, (kx + half) * q, (yy + 3) * q),
+          line(mortar.withValues(alpha: 0.4), 0.9));
+      const n = 5;
+      for (var i = 0; i < n; i++) {
+        final x = kx - half + (i + (j.isOdd ? 0.5 : 0)) * 2 * half / n;
+        final d = (x - kx).abs() / w;
+        canvas.drawLine(o(x, yy - 0.5 + d * 3), o(x, yy + 3 + d * 2), line(mortar.withValues(alpha: 0.25), 0.7));
+      }
+    }
+    canvas.drawPath(
+        Path()
+          ..moveTo((kx - w * 0.7) * q, (ky - 24) * q)
+          ..quadraticBezierTo((kx - w * 0.55) * q, (ky - h + 2) * q, (kx - w * 0.1) * q, (ky - h - 1) * q),
+        line(const Color(0xFFF2B488).withValues(alpha: 0.55), 2.5)..strokeCap = StrokeCap.round);
+    canvas.restore();
+    canvas.drawPath(dome, line(mortar, 1.5));
+    // The arched firebox (its fire burns in _clayWorks).
+    const aw = 10.0;
+    final ac = ky - 14;
+    final arch = Path()
+      ..moveTo((kx - aw) * q, (ky - 7) * q)
+      ..lineTo((kx - aw) * q, ac * q)
+      ..arcToPoint(o(kx + aw, ac), radius: Radius.circular(aw * q))
+      ..lineTo((kx + aw) * q, (ky - 7) * q)
+      ..close();
+    canvas.drawPath(
+        arch,
+        Paint()
+          ..shader = ui.Gradient.radial(o(kx, ky - 12), 14 * q, const [Color(0xFFFFF2A8), Color(0xFFFFB13B), Color(0xFFC2410C)], const [0, 0.4, 1]));
+    for (var i = 0; i < 7; i++) {
+      final a = pi + i * pi / 6;
+      canvas.drawLine(o(kx + aw * cos(a), ac + aw * sin(a)), o(kx + (aw + 4) * cos(a), ac + (aw + 4) * sin(a)), line(mortar, 0.9));
+    }
+    canvas.drawPath(
+        Path()
+          ..moveTo((kx - aw - 4) * q, (ky - 7) * q)
+          ..lineTo((kx - aw - 4) * q, ac * q)
+          ..arcToPoint(o(kx + aw + 4, ac), radius: Radius.circular((aw + 4) * q))
+          ..lineTo((kx + aw + 4) * q, (ky - 7) * q),
+        line(mortar, 1.3));
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH((kx - 7) * q, (ky - 10) * q, 14 * q, 3 * q), Radius.circular(1.5 * q)), fill(const Color(0xFF3A1A08)));
+    // Firewood stacked beside it.
+    for (var row = 0; row < 3; row++) {
+      for (var c = 0; c < 3 - row; c++) {
+        final at = o(kx - w - 18 + c * 6 + row * 3, ky - 3 - row * 5);
+        canvas.drawCircle(at, 2.8 * q, fill(const Color(0xFFB98552)));
+        canvas.drawCircle(at, 2.8 * q, line(const Color(0xFF5A3A1C), 0.8));
+        canvas.drawCircle(at, q, fill(const Color(0xFF7A5530)));
+      }
+    }
   }
 
   static void _mountains(Canvas canvas, double r, double k, Color base) {
@@ -292,7 +413,7 @@ class DetailedTiles {
       case Terrain.forest:
         _trees(canvas, id, r, k, time, base);
       case Terrain.hills:
-        _smoke(canvas, id, k, time);
+        _clayWorks(canvas, id, r / 150, time);
       case Terrain.mountains:
         _glints(canvas, id, r, k, time);
       case Terrain.pasture:
@@ -335,37 +456,162 @@ class DetailedTiles {
       for (var i = 0; i < 30; i++)
         (rng.nextDouble() * 1.7 * r - 0.85 * r, rng.nextDouble() * 1.65 * r - 0.8 * r, 0.8 + rng.nextDouble() * 0.45, rng.nextDouble() * 6.28)
     ]..sort((a, b) => a.$2.compareTo(b.$2));
-    final dark = _dark(base, 0.3), mid = base, light = _light(base, 0.2);
+    // Sunlight drifting over the canopy.
+    final sun = Paint()
+      ..color = const Color(0xFFFFF6C0).withValues(alpha: 0.10)
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, 4 * k);
+    for (var i = 0; i < 2; i++) {
+      final at = Offset(sin(time * 0.21 + i * 2 + id) * r * 0.6, cos(time * 0.17 + i * 3) * r * 0.5);
+      canvas.drawOval(Rect.fromCenter(center: at, width: r, height: r * 0.7), sun);
+    }
+    // A gust sweeps across; trees near it bend further.
+    final gustX = ((time * 0.18 + id * 0.4) % 1.8 - 0.4) * 2 * r - r;
+    final fronts = [Paint()..color = base, Paint()..color = _light(base, 0.1), Paint()..color = _light(base, 0.22)];
+    final sides = [Paint()..color = _dark(base, 0.3), Paint()..color = _dark(base, 0.22), Paint()..color = _dark(base, 0.12)];
     final shadow = Paint()..color = const Color(0xFF0B2A12).withValues(alpha: 0.35);
     final trunk = Paint()..color = const Color(0xFF5A3A1C);
+    // Three tiers per tree: bottom, half width, top, and the tier's number.
+    const tiers = [(0.0, 8.0, -9.0, 0), (-6.0, 6.6, -15.0, 1), (-12.0, 5.0, -21.0, 2)];
     for (final (x, y, s, phase) in trees) {
       final kk = k * s;
+      final d = (x - gustX) / (26 * k);
+      final g = 1 + 2.2 * exp(-d * d);
       canvas.drawOval(Rect.fromCenter(center: Offset(x + 3 * kk, y + 9 * kk), width: 16 * kk, height: 6 * kk), shadow);
       canvas.drawRect(Rect.fromLTWH(x - 1.2 * kk, y + 2 * kk, 2.4 * kk, 6 * kk), trunk);
-      // The crown leans with the wind, from its foot.
-      canvas.save();
-      canvas.translate(x, y + 3 * kk);
-      canvas.skew(sin(time * 1.6 + phase) * 0.07 + 0.02, 0);
-      Path tri(double top, double half, double bottom, bool rightOnly) => Path()
-        ..addPolygon([Offset(0, top), Offset(half, bottom), Offset(rightOnly ? 0 : -half, bottom)], true);
-      canvas.drawPath(tri(-17 * kk, 8 * kk, 0, false), Paint()..color = mid);
-      canvas.drawPath(tri(-17 * kk, 8 * kk, 0, true), Paint()..color = dark);
-      canvas.drawPath(tri(-22 * kk, 6 * kk, -8 * kk, false), Paint()..color = light);
-      canvas.drawPath(tri(-22 * kk, 6 * kk, -8 * kk, true), Paint()..color = mid);
-      canvas.restore();
+      // The higher the tier, the further and a little later it bends.
+      for (final (bot, half, top, n) in tiers) {
+        final lag = sin(time * 1.5 + phase - n * 0.35) * 0.045 * g + 0.025 * g;
+        canvas.save();
+        canvas.translate(x + lag * n * 4 * kk, y + 3 * kk + bot * kk);
+        canvas.skew(lag * (1 + n * 0.5), 0);
+        final h = (top - bot) * kk, w = half * kk;
+        canvas.drawPath(Path()..addPolygon([Offset(0, h), Offset(w, 0), Offset(-w, 0)], true), fronts[n]);
+        canvas.drawPath(Path()..addPolygon([Offset(0, h), Offset(w, 0), Offset.zero], true), sides[n]);
+        canvas.restore();
+      }
+    }
+    // Now and then a few birds take off and fly away.
+    final p = (time * 0.07 + id * 0.5) % 1.0;
+    if (p < 0.35) {
+      final q = p / 0.35;
+      final wing = Paint()
+        ..color = const Color(0xFF222222).withValues(alpha: min(1.0, (1 - q) * 2))
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.1 * k;
+      for (var b = 0; b < 4; b++) {
+        final bx = (-10 + b * 7 + q * 60 + sin(b) * 4) * k, by = (-10 - q * 70 - b * 3) * k;
+        final flap = sin(time * 14 + b * 1.3) * 2.5 * k;
+        canvas.drawPath(
+            Path()
+              ..moveTo(bx - 4 * k, by - flap)
+              ..quadraticBezierTo(bx - 2 * k, by - 2 * k, bx, by)
+              ..quadraticBezierTo(bx + 2 * k, by - 2 * k, bx + 4 * k, by - flap),
+            wing);
+      }
     }
   }
 
-  static void _smoke(Canvas canvas, int id, double k, double time) {
-    // The kiln's fire flickers, and smoke curls up from its top.
-    final flicker = 0.75 + 0.25 * sin(time * 9 + id) * sin(time * 5.3);
-    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(8 * k, 34 * k, 8 * k, 10 * k), Radius.circular(4 * k)),
-        Paint()..color = Color.lerp(const Color(0xFFFF7A1A), const Color(0xFFFFD27A), flicker)!);
+  static void _clayWorks(Canvas canvas, int id, double q, double time) {
+    final t = time + id * 2.7;
+    final kx = _kiln.dx, ky = _kiln.dy;
+    Offset o(double x, double y) => Offset(x * q, y * q);
+    // The fire flickers and lights the ground in front of the kiln.
+    final fl = 0.6 + 0.4 * (sin(t * 7.3) * sin(t * 4.1 + 1)).abs();
+    canvas.drawOval(Rect.fromCenter(center: o(kx, ky - 3), width: 52 * q, height: 20 * q),
+        Paint()..color = const Color(0xFFFFB13B).withValues(alpha: 0.35 * fl));
+    final h1 = 6 + 4 * fl, h2 = 7 + 5 * sin(t * 5.7 + 2).abs();
+    canvas.drawPath(
+        Path()
+          ..moveTo((kx - 6) * q, (ky - 10) * q)
+          ..quadraticBezierTo((kx - 4) * q, (ky - 10 - h1) * q, (kx - 1) * q, (ky - 12) * q)
+          ..quadraticBezierTo((kx + 2) * q, (ky - 10 - h2) * q, (kx + 6) * q, (ky - 10) * q)
+          ..close(),
+        Paint()..color = const Color(0xF2FFE27A));
     for (var i = 0; i < 5; i++) {
-      final p = (time * 0.3 + i / 5 + id * 0.13) % 1.0;
-      final at = Offset(12 * k + sin(p * 4 + i) * 4 * k, 15 * k - p * 42 * k);
-      canvas.drawCircle(at, (3 + p * 7) * k, Paint()..color = const Color(0xFFE8E2DC).withValues(alpha: 0.5 * (1 - p)));
+      final p = (t * 0.8 + i * 0.21) % 1.0;
+      if (p >= 0.6) continue;
+      final s = p / 0.6;
+      canvas.drawCircle(o(kx + sin(i * 2.1 + s * 5) * 5, ky - 14 - s * 16), 1.2 * q, Paint()..color = const Color(0xFFFFD27A).withValues(alpha: 1 - s));
     }
+    // Smoke from the chimney: dark at first, lighter and wider as it drifts off.
+    final chx = kx + 16, chy = ky - 82;
+    for (var i = 0; i < 10; i++) {
+      final p = (t * 0.2 + i / 10) % 1.0;
+      final c = Color.fromARGB(255, (90 + 150 * p).round(), (85 + 145 * p).round(), (80 + 140 * p).round());
+      canvas.drawCircle(o(chx + p * 45 + sin(p * 6 + i) * 4, chy - p * 80), (3.5 + p * 13) * q,
+          Paint()..color = c.withValues(alpha: 0.6 * pow(1 - p, 1.2).toDouble()));
+    }
+    // A worker wheels clay down to the yard, then walks the empty barrow back.
+    final cyc = (t * 0.09) % 1.0;
+    final going = cyc < 0.5;
+    final u = going ? cyc / 0.5 : 1 - (cyc - 0.5) / 0.5;
+    final e = u * u * (3 - 2 * u);
+    final pos = _pathA * ((1 - e) * (1 - e)) + _pathC * (2 * (1 - e) * e) + _pathB * (e * e);
+    final step = sin(t * 9) * 1.6;
+    final dirt = Paint()..color = const Color(0xFF3A140A).withValues(alpha: 0.3);
+    Paint stroke(Color c, double w) => Paint()
+      ..color = c
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w;
+    canvas.save();
+    canvas.translate(pos.dx * q, (pos.dy - 5) * q);
+    canvas.scale(1.8 * q * (going ? 1 : -1), 1.8 * q);
+    canvas.drawOval(Rect.fromCenter(center: const Offset(0, 5), width: 14, height: 3.2), dirt);
+    canvas.drawCircle(const Offset(7, 3.5), 1.8, Paint()..color = const Color(0xFF333333));
+    final tub = Path()..addPolygon(const [Offset(2, 0), Offset(10, 0), Offset(8, 3), Offset(3, 3)], true);
+    canvas.drawPath(tub, Paint()..color = const Color(0xFF6B7B8A));
+    canvas.drawPath(tub, stroke(const Color(0xFF333333), 0.5));
+    if (going) canvas.drawOval(Rect.fromCenter(center: const Offset(6, -0.5), width: 7.6, height: 3.2), Paint()..color = const Color(0xFFB5532B));
+    canvas.drawLine(const Offset(2, 1), const Offset(-2, -1), stroke(const Color(0xFF5A3A1C), 0.9));
+    _worker(canvas, const Offset(-3, 0), step, const Color(0xFF2F6FDE), stroke);
+    canvas.drawPath(
+        Path()
+          ..moveTo(-4.6, -7.6)
+          ..quadraticBezierTo(-2.6, -10, -0.6, -7.6)
+          ..close(),
+        Paint()..color = const Color(0xFFC9A227));
+    canvas.restore();
+    // Another swings a pick at the quarry face; dust puffs up on each strike.
+    final sw = (t * 0.7) % 1.0;
+    final ang = (-60 + 95 * (sw < 0.8 ? sw / 0.8 : 1 - (sw - 0.8) / 0.2)) * pi / 180;
+    const px = -95.0, py = -14.0;
+    canvas.save();
+    canvas.translate(px * q, py * q);
+    canvas.scale(1.8 * q);
+    canvas.drawOval(Rect.fromCenter(center: const Offset(0, 5), width: 8, height: 2.4), dirt);
+    _worker(canvas, Offset.zero, 1.5, const Color(0xFFC0392B), stroke, still: true);
+    canvas.translate(0, -3);
+    canvas.rotate(ang);
+    canvas.drawLine(Offset.zero, const Offset(0, -8), stroke(const Color(0xFF6B4524), 1));
+    canvas.drawPath(
+        Path()
+          ..moveTo(-3, -8)
+          ..quadraticBezierTo(0, -9.5, 3, -8),
+        stroke(const Color(0xFF777777), 1.3));
+    canvas.restore();
+    if (sw < 0.2) {
+      final s = sw / 0.2;
+      for (var i = 0; i < 4; i++) {
+        canvas.drawCircle(o(px - 14 + i * 5 + s * 6, py - 18 - s * 12), (2 + s * 6) * q, Paint()..color = const Color(0xFFE0A070).withValues(alpha: 0.5 * (1 - s)));
+      }
+    }
+  }
+
+  /// A small figure standing at [at] (feet at y = 5): legs, shirt, head.
+  static void _worker(Canvas canvas, Offset at, double step, Color shirt, Paint Function(Color, double) stroke, {bool still = false}) {
+    final legs = stroke(const Color(0xFF3B3B5C), 1.3);
+    final x = at.dx;
+    if (still) {
+      canvas.drawLine(Offset(x, 1), Offset(x - step, 5), legs);
+      canvas.drawLine(Offset(x, 1), Offset(x + step, 5), legs);
+      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x - 1.7, -5, 3.4, 6.5), const Radius.circular(1)), Paint()..color = shirt);
+      canvas.drawCircle(Offset(x, -6.8), 1.9, Paint()..color = const Color(0xFFF1C9A5));
+      return;
+    }
+    canvas.drawLine(Offset(x, 1), Offset(x - 1 + step, 5), legs);
+    canvas.drawLine(Offset(x, 1), Offset(x - step, 5), legs);
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x - 1.6, -5, 3.4, 6.5), const Radius.circular(1)), Paint()..color = shirt);
+    canvas.drawCircle(Offset(x + 0.4, -6.8), 1.9, Paint()..color = const Color(0xFFF1C9A5));
   }
 
   static void _glints(Canvas canvas, int id, double r, double k, double time) {
