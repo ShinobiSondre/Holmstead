@@ -134,6 +134,20 @@ class PlusScreen extends StatelessWidget {
               },
             ),
           ),
+          ValueListenableBuilder<bool>(
+            valueListenable: TileStyle.instance,
+            builder: (context, on, _) => ValueListenableBuilder<bool>(
+              valueListenable: TileStyle.moving,
+              builder: (context, moving, _) => SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                secondary: const Icon(Icons.animation, color: Palette.accent),
+                title: Text(tr('Tile animations', 'Animasjoner på rutene'), style: const TextStyle(fontWeight: FontWeight.w800)),
+                subtitle: Text(tr('Off: the detailed tiles stay still.', 'Av: de detaljerte rutene står stille.')),
+                value: moving,
+                onChanged: on && plus.owned ? (v) => TileStyle.instance.setMoving(v) : null,
+              ),
+            ),
+          ),
           const SizedBox(height: 8),
           Wrap(spacing: 10, runSpacing: 10, children: [
             for (final t in Themes.all) _ThemeCard(t),

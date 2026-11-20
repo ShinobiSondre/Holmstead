@@ -19,14 +19,25 @@ class TileStyle extends ValueNotifier<bool> {
   /// Whether the board draws detailed tiles right now.
   static bool get on => instance.value && Plus.instance.owned;
 
+  /// Whether the detailed tiles move. Off, they are drawn as still pictures.
+  static final moving = ValueNotifier<bool>(true);
+
   Future<void> load() async {
-    final v = (await SavedGames.flags())['detailedTiles'];
+    final flags = await SavedGames.flags();
+    final v = flags['detailedTiles'];
     if (v is bool) value = v;
+    final m = flags['tileAnimations'];
+    if (m is bool) moving.value = m;
   }
 
   void set(bool on) {
     value = on;
     SavedGames.setFlags({'detailedTiles': on});
+  }
+
+  void setMoving(bool on) {
+    moving.value = on;
+    SavedGames.setFlags({'tileAnimations': on});
   }
 }
 
@@ -45,6 +56,8 @@ class DetailedTiles {
   /// Tile [id] of terrain [t], centred at [c] with radius [r] and clipped
   /// to [hex]. [time] in seconds; [base] is the terrain's (theme) color.
   static void paint(Canvas canvas, int id, Terrain t, Path hex, Offset c, double r, double time, Color base) {
+    // Still tiles: a fixed moment in each tile's life (workers mid-path, smoke up).
+    if (!TileStyle.moving.value) time = 4.0;
     if ((r - _size).abs() > 0.01) {
       for (final p in _still.values) {
         p.dispose();
