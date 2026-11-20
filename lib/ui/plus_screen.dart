@@ -9,6 +9,7 @@ import 'map_maker.dart';
 import 'plus_effects.dart';
 import 'palette.dart';
 import 'themes.dart';
+import 'detailed_tiles.dart';
 
 /// Opens the Holmstead Plus page: what it unlocks, buy and restore, and the
 /// board themes.
@@ -66,6 +67,7 @@ class PlusScreen extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           _perk(Icons.auto_awesome, tr('Picture effects', 'Bildeeffekter'), tr('Eight animated effects round your picture, and animated GIFs. Everyone in your games sees them.', 'Åtte animerte effekter rundt bildet ditt, og animerte GIF-er. Alle i spillene dine ser dem.')),
+          _perk(Icons.forest, tr('Living, detailed tiles', 'Levende, detaljerte ruter'), tr('Swaying forests, wandering sheep, waving wheat, a smoking kiln and snowy peaks.', 'Skog som svaier, sauer som vandrer, korn som bølger, en rykende teglovn og snødekte fjell.')),
           _perk(Icons.palette, tr('Board themes', 'Brettemaer'), tr('Autumn, Winter, Volcano, Candy and Tropics.', 'Høst, Vinter, Vulkan, Godteri og Tropene.')),
           _perk(Icons.color_lens, tr('18 more player colors', '18 flere spillerfarger'), tr('Pink, teal, gold, black, navy and more.', 'Rosa, turkis, gull, svart, marine og flere.')),
           _perk(Icons.edit_location_alt, tr('Map maker', 'Kartlager'), tr('Draw your own islands and play them with anyone.', 'Tegn dine egne øyer og spill dem med hvem som helst.')),
@@ -117,6 +119,21 @@ class PlusScreen extends StatelessWidget {
           ]),
           const SizedBox(height: 18),
           Text(tr('Board theme', 'Bretttema'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
+          const SizedBox(height: 4),
+          ValueListenableBuilder<bool>(
+            valueListenable: TileStyle.instance,
+            builder: (context, on, _) => SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              secondary: const Icon(Icons.forest, color: Palette.accent),
+              title: Text(tr('Living, detailed tiles', 'Levende, detaljerte ruter'), style: const TextStyle(fontWeight: FontWeight.w800)),
+              subtitle: Text(tr('Trees sway, sheep wander, wheat waves. Works with every theme.', 'Trær svaier, sauer vandrer, kornet bølger. Virker med alle temaer.')),
+              value: on && plus.owned,
+              onChanged: (v) async {
+                if (!await requirePlus(context, tr('Detailed tiles', 'Detaljerte ruter'))) return;
+                TileStyle.instance.set(v);
+              },
+            ),
+          ),
           const SizedBox(height: 8),
           Wrap(spacing: 10, runSpacing: 10, children: [
             for (final t in Themes.all) _ThemeCard(t),

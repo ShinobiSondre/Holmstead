@@ -8,6 +8,7 @@ import '../engine/board.dart';
 import '../engine/game.dart';
 import '../engine/types.dart';
 import 'game_controller.dart';
+import 'detailed_tiles.dart';
 import 'palette.dart';
 import 'pieces.dart';
 import '../engine/strategy.dart';
@@ -471,19 +472,33 @@ class _BoardPainter extends CustomPainter {
     }
     final rolledTotal = rolled == null ? null : rolled.$1 + rolled.$2;
 
+    // Holmstead Plus: detailed tiles where trees sway and sheep wander.
+    final detailed = TileStyle.on;
     for (final h in board.hexes) {
       if (h.isSea || game.fog.contains(h.id)) continue;
       final path = geo.hexPath(h, 0.97);
       final color = Palette.terrain(h.terrain);
-      canvas.drawPath(path, Paint()..color = color);
-      canvas.drawPath(
-          path,
-          Paint()
-            ..color = Palette.darker(color, 0.25)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = u * 0.05);
       final center = geo.hexCenter(h.id);
-      if (h.terrain == Terrain.pasture) {
+      if (detailed && DetailedTiles.supports(h.terrain)) {
+        DetailedTiles.paint(canvas, h.id, h.terrain, path, center, u, now, color);
+        canvas.drawPath(
+            path,
+            Paint()
+              ..color = const Color(0xFF3B2A14).withValues(alpha: 0.45)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = u * 0.03);
+      } else {
+        canvas.drawPath(path, Paint()..color = color);
+        canvas.drawPath(
+            path,
+            Paint()
+              ..color = Palette.darker(color, 0.25)
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = u * 0.05);
+      }
+      if (detailed && DetailedTiles.supports(h.terrain)) {
+        // The tile shows what it gives; no symbol needed.
+      } else if (h.terrain == Terrain.pasture) {
         PiecePainter.sheep(canvas, center - Offset(0, u * 0.5), u * 0.46, Palette.darker(color, 0.3).withValues(alpha: 0.75));
       } else {
         PiecePainter.icon(canvas, GameIcons.terrain(h.terrain), center - Offset(0, u * 0.5), u * 0.42,
