@@ -1,5 +1,5 @@
 # Builds the Android app in the cloud every time code is pushed to main,
-# runs the tests first, and publishes the APK as a GitHub release so it can
+# runs the tests alongside, and publishes the APK as a GitHub release so it can
 # be downloaded straight onto the phone.
 name: Build APK
 
@@ -10,12 +10,66 @@ on:
 
 permissions:
   contents: write # needed to publish releases
+  actions: read # to see whether the tests passed
 
 concurrency:
   group: build-apk
   cancel-in-progress: true
 
 jobs:
+  # The tests run in their own job, at the same time as the build, so they
+  # add no waiting. The build only publishes once they have passed.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      # Tests only run when the Dart code or tests changed since the last time
+      # they all passed. A small marker is saved under a key made from those
+      # files; if the marker is found, nothing they cover has changed.
+      - name: Have these exact files passed the tests before?
+        id: tested
+        uses: actions/cache/restore@v4
+        with:
+          path: .tests-passed
+          key: tests-passed-${{ hashFiles('lib/**', 'test/**', 'pubspec.yaml', 'pubspec.lock') }}
+          lookup-only: true
+
+      - name: Run the tests
+        if: steps.tested.outputs.cache-hit != 'true'
+        run: |
+          set +e
+          flutter test --reporter expanded 2>&1 | tee test-output.txt
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            # Put the failures where they can be read without the full log.
+            msg=$(grep -E -A12 '\[E\]' test-output.txt | head -60 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
+            echo "::error title=Failing tests::$msg"
+          fi
+          exit $status
+
+      - name: Remember that these files passed
+        if: steps.tested.outputs.cache-hit != 'true'
+        run: echo ok > .tests-passed
+
+      - if: steps.tested.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .tests-passed
+          key: tests-passed-${{ hashFiles('lib/**', 'test/**', 'pubspec.yaml', 'pubspec.lock') }}
+
+      - name: Tests skipped
+        if: steps.tested.outputs.cache-hit == 'true'
+        run: echo "No Dart code or tests changed since they last passed - skipping them."
+
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -108,68 +162,11 @@ jobs:
           fi
       - run: flutter pub get
 
-      # Tests only run when the Dart code or tests changed since the last time
-      # they all passed. A small marker is saved under a key made from those
-      # files; if the marker is found, nothing they cover has changed.
-      - name: Have these exact files passed the tests before?
-        id: tested
-        uses: actions/cache/restore@v4
-        with:
-          path: .tests-passed
-          key: tests-passed-${{ hashFiles('lib/**', 'test/**', 'pubspec.yaml', 'pubspec.lock') }}
-          lookup-only: true
-
-      - name: Run the tests
-        if: steps.tested.outputs.cache-hit != 'true'
-        run: |
-          set +e
-          flutter test --reporter expanded 2>&1 | tee test-output.txt
-          status=${PIPESTATUS[0]}
-          if [ "$status" -ne 0 ]; then
-            # Put the failures where they can be read without the full log.
-            msg=$(grep -E -A12 '\[E\]' test-output.txt | head -60 | sed ':a;N;$!ba;s/%/%25/g;s/\r//g;s/\n/%0A/g')
-            echo "::error title=Failing tests::$msg"
-          fi
-          exit $status
-
-      - name: Remember that these files passed
-        if: steps.tested.outputs.cache-hit != 'true'
-        run: echo ok > .tests-passed
-
-      - if: steps.tested.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: .tests-passed
-          key: tests-passed-${{ hashFiles('lib/**', 'test/**', 'pubspec.yaml', 'pubspec.lock') }}
-
-      - name: Tests skipped
-        if: steps.tested.outputs.cache-hit == 'true'
-        run: echo "No Dart code or tests changed since they last passed - skipping them."
 
       # The build number is the run number, so the app can tell which build is newer.
       # Only the 64-bit ARM part is kept: that is every recent phone, and it
       # makes the download a third of the size.
       - run: flutter build apk --release --build-number=${{ github.run_number }} --target-platform android-arm64 --dart-define=MAP_API=${{ vars.MAP_API }}
-
-      # The Play Store bundle: Play's own updates, no self-updater. Only made
-      # once the upload key is set, since Play won't take a debug-signed one.
-      - name: Build the Play Store bundle
-        if: env.HAS_UPLOAD_KEY == 'true'
-        run: |
-          HEXLANDS_STORE=play flutter build appbundle --release --build-number=${{ github.run_number }} --dart-define=STORE=play --dart-define=MAP_API=${{ vars.MAP_API }}
-          cp build/app/outputs/bundle/release/app-release.aab holmstead-play-${{ github.run_number }}.aab
-
-      - name: Keep the Play Store bundle
-        if: env.HAS_UPLOAD_KEY == 'true'
-        # GitHub's artifact storage can fill up; that must never stop the
-        # phones' update below. Bundles are kept a week (download what you
-        # need for Play Console from the latest build).
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: holmstead-play-${{ github.run_number }}
-          path: holmstead-play-${{ github.run_number }}.aab
-          retention-days: 7
 
       - name: Check the APK is signed with the right key
         run: |
@@ -183,6 +180,22 @@ jobs:
 
       - name: Name the APK after the build
         run: cp build/app/outputs/flutter-apk/app-release.apk hexlands-build-${{ github.run_number }}.apk
+
+      # Publish only once the tests (running alongside) have passed.
+      - name: Wait for the tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 120); do
+            result=$(gh api repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/jobs --jq '.jobs[] | select(.name == "test") | .conclusion')
+            if [ -n "$result" ] && [ "$result" != "null" ]; then break; fi
+            sleep 10
+          done
+          echo "Tests: $result"
+          if [ "$result" != "success" ]; then
+            echo "::error::The tests did not pass, so this build is not published."
+            exit 1
+          fi
 
       - name: Publish as the latest release
         uses: softprops/action-gh-release@v2
