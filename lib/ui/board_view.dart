@@ -9,6 +9,7 @@ import '../engine/game.dart';
 import '../engine/types.dart';
 import 'game_controller.dart';
 import 'detailed_tiles.dart';
+import 'weather.dart';
 import 'palette.dart';
 import 'pieces.dart';
 import '../engine/strategy.dart';
@@ -505,6 +506,24 @@ class _BoardPainter extends CustomPainter {
             Palette.darker(color, 0.3).withValues(alpha: 0.7));
       }
 
+    }
+
+    // Holmstead Plus: weather over the island, under the numbers and pieces.
+    if (Weather.on) {
+      final land = Path();
+      final spots = <Offset>[];
+      for (final h in board.hexes) {
+        if (h.isSea || game.fog.contains(h.id)) continue;
+        land.addPath(geo.hexPath(h, 1.13), Offset.zero);
+        spots.add(geo.hexCenter(h.id));
+      }
+      Weather.paint(canvas, land, spots, u, now);
+    }
+
+    for (final h in board.hexes) {
+      if (h.isSea || game.fog.contains(h.id)) continue;
+      final path = geo.hexPath(h, 0.97);
+      final center = geo.hexCenter(h.id);
       if (h.number != null) _drawToken(canvas, center + Offset(0, u * 0.08), h.number!);
       if (h.terrain == Terrain.lake) {
         PiecePainter.text(canvas, '2 3 11 12', center + Offset(0, u * 0.12),

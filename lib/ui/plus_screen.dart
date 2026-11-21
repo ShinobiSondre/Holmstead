@@ -10,6 +10,7 @@ import 'plus_effects.dart';
 import 'palette.dart';
 import 'themes.dart';
 import 'detailed_tiles.dart';
+import 'weather.dart';
 
 /// Opens the Holmstead Plus page: what it unlocks, buy and restore, and the
 /// board themes.
@@ -221,7 +222,7 @@ class SkinsPicker extends StatelessWidget {
   Widget build(BuildContext context) {
     final plus = Plus.instance;
     return AnimatedBuilder(
-      animation: Listenable.merge([plus, Themes.instance, TileStyle.instance, TileStyle.moving]),
+      animation: Listenable.merge([plus, Themes.instance, TileStyle.instance, TileStyle.moving, Weather.instance]),
       builder: (context, _) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
@@ -245,6 +246,24 @@ class SkinsPicker extends StatelessWidget {
         const SizedBox(height: 8),
         Wrap(spacing: 10, runSpacing: 10, children: [
           for (final t in Themes.all) _ThemeCard(t),
+        ]),
+        const SizedBox(height: 16),
+        Text(tr('Weather', 'Vær'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+        Text(tr('Over the island, under the numbers and pieces. Only on this phone.', 'Over øya, under tallene og brikkene. Bare på denne telefonen.'),
+            style: const TextStyle(color: Palette.inkSoft)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final k in WeatherKind.values)
+            ChoiceChip(
+              key: ValueKey('weather-${k.name}'),
+              avatar: Icon(weatherIcon(k), size: 18),
+              label: Text(weatherName(k)),
+              selected: plus.owned ? Weather.instance.value == k : k == WeatherKind.off,
+              onSelected: (_) async {
+                if (k != WeatherKind.off && !await requirePlus(context, tr('Weather', 'Vær'))) return;
+                Weather.instance.set(k);
+              },
+            ),
         ]),
       ]),
     );

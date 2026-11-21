@@ -10,6 +10,7 @@ import 'ui/sounds.dart';
 import 'ui/updater.dart';
 import 'ui/themes.dart';
 import 'ui/detailed_tiles.dart';
+import 'ui/weather.dart';
 import 'store/plus.dart';
 import 'ui/friends_screen.dart';
 import 'net/push.dart';
@@ -28,6 +29,9 @@ Future<void> main() async {
   } catch (_) {}
   try {
     await TileStyle.instance.load();
+  } catch (_) {}
+  try {
+    await Weather.instance.load();
   } catch (_) {}
   try {
     await Language.instance.load(WidgetsBinding.instance.platformDispatcher.locale.languageCode);
