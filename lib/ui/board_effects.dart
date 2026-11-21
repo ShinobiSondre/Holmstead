@@ -93,11 +93,8 @@ class _EffectsPainter extends CustomPainter {
             Paint()..color = Colors.black.withValues(alpha: 0.3 * g));
         final p = at - Offset(0, u * 1.4 * (1 - g));
         final size = u * 0.2 * (1.35 - 0.35 * g);
-        if (e.piece == PieceKind.city) {
-          PiecePainter.city(canvas, p, size, color);
-        } else {
-          PiecePainter.settlement(canvas, p, size, color);
-        }
+        DetailedPieces.building(canvas, p, u, size, color, e.piece == PieceKind.city ? Building.city : Building.settlement,
+            DateTime.now().millisecondsSinceEpoch / 1000.0);
     }
   }
 

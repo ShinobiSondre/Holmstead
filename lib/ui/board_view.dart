@@ -9,6 +9,7 @@ import '../engine/game.dart';
 import '../engine/types.dart';
 import 'game_controller.dart';
 import 'detailed_tiles.dart';
+import 'detailed_pieces.dart';
 import 'weather.dart';
 import 'palette.dart';
 import 'pieces.dart';
@@ -559,7 +560,13 @@ class _BoardPainter extends CustomPainter {
     for (final e in board.edges) {
       final falling = _arriving(EffectKind.build, (f) => f.edge == e.id && f.piece != null, BoardEffect.landing);
       final owner = game.edgeOwner[e.id];
-      if (owner != null && !falling) PiecePainter.road(canvas, geo.vertex(e.a), geo.vertex(e.b), u * 0.15, colors[owner]);
+      if (owner != null && !falling) {
+        if (DetailedPieces.on) {
+          DetailedPieces.road(canvas, e.id, geo.vertex(e.a), geo.vertex(e.b), colors[owner]);
+        } else {
+          PiecePainter.road(canvas, geo.vertex(e.a), geo.vertex(e.b), u * 0.15, colors[owner]);
+        }
+      }
       final captain = game.shipOwner[e.id];
       if (captain != null && !falling) {
         final a = geo.vertex(e.a), b = geo.vertex(e.b);
@@ -585,6 +592,9 @@ class _BoardPainter extends CustomPainter {
       }
     }
 
+    // Now and then a horse and cart drives out along a player's roads.
+    if (DetailedPieces.on) DetailedPieces.carts(canvas, game, geo.vertex, colors, u, now);
+
     _drawCaravans(canvas);
     _drawBarbarians(canvas);
 
@@ -604,11 +614,7 @@ class _BoardPainter extends CustomPainter {
       if (owner == null) continue;
       if (_arriving(EffectKind.build, (f) => f.vertex == v && f.piece != null, BoardEffect.landing)) continue;
       final at = geo.vertex(v);
-      if (game.vertexBuilding[v] == Building.city) {
-        PiecePainter.city(canvas, at, u * 0.2, colors[owner]);
-      } else {
-        PiecePainter.settlement(canvas, at, u * 0.2, colors[owner]);
-      }
+      DetailedPieces.building(canvas, at, u, u * 0.2, colors[owner], game.vertexBuilding[v] ?? Building.settlement, now);
     }
     if (ck != null) {
       for (final MapEntry(key: t, value: v) in ck.metropolis.entries) {
