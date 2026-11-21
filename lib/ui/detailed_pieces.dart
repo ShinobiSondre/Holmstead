@@ -40,11 +40,14 @@ class DetailedPieces {
 
   static double _time(double now) => TileStyle.moving.value ? now : 4.0;
 
+  /// How much bigger than the 80-point design the pieces are drawn.
+  static const _houseScale = 1.35, _roadWidth = 1.4, _cartScale = 1.3;
+
   // --- Houses --------------------------------------------------------------------
 
   /// A farmstead at vertex [c]; [u] is the tile size.
   static void settlement(Canvas canvas, Offset c, double u, Color color, double now) {
-    final k = u / 80;
+    final k = u / 80 * _houseScale;
     canvas.save();
     canvas.translate(c.dx, c.dy);
     canvas.scale(k);
@@ -56,7 +59,7 @@ class DetailedPieces {
 
   /// A city at vertex [c]: a long hall and a tower with a flag.
   static void city(Canvas canvas, Offset c, double u, Color color, double now) {
-    final k = u / 80;
+    final k = u / 80 * _houseScale;
     canvas.save();
     canvas.translate(c.dx, c.dy);
     canvas.scale(k);
@@ -166,7 +169,7 @@ class DetailedPieces {
     canvas.save();
     canvas.translate(a.dx, a.dy);
     canvas.rotate(atan2(d.dy, d.dx));
-    canvas.scale(k);
+    canvas.scale(k, k * _roadWidth);
     canvas.drawPicture(_cached('r${edge % 64}:${color.toARGB32()}', (cv) => _road(cv, edge, color)));
     canvas.restore();
   }
@@ -179,7 +182,7 @@ class DetailedPieces {
     canvas.save();
     canvas.translate(a.dx, a.dy);
     canvas.rotate(atan2(d.dy, d.dx));
-    canvas.scale(scale);
+    canvas.scale(scale, scale * _roadWidth);
     canvas.clipRect(Rect.fromLTRB(-10, -12, 80 * k, 12));
     canvas.drawPicture(_cached('r${edge % 64}:${color.toARGB32()}', (cv) => _road(cv, edge, color)));
     canvas.restore();
@@ -286,7 +289,7 @@ class DetailedPieces {
         if (left <= len) {
           final pos = Offset.lerp(pts[i], pts[i + 1], left / len)!;
           final d = pts[i + 1] - pts[i];
-          _cart(canvas, pos - Offset(0, k), atan2(d.dy, d.dx), k, colors[p], now * 9 + p);
+          _cart(canvas, pos - Offset(0, k), atan2(d.dy, d.dx), k * _cartScale, colors[p], now * 9 + p);
           break;
         }
         left -= len;
