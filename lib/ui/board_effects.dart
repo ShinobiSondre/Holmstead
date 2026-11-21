@@ -77,8 +77,13 @@ class _EffectsPainter extends CustomPainter {
       case PieceKind.road:
         final edge = c.game.board.edges[e.edge!];
         final a = geo.vertex(edge.a), b = geo.vertex(edge.b);
-        final tip = Offset.lerp(a, b, Curves.easeOut.transform(k))!;
-        PiecePainter.road(canvas, a, tip, u * 0.15, color);
+        final grow = Curves.easeOut.transform(k);
+        final tip = Offset.lerp(a, b, grow)!;
+        if (DetailedPieces.on) {
+          DetailedPieces.roadGrowing(canvas, e.edge!, a, b, color, grow);
+        } else {
+          PiecePainter.road(canvas, a, tip, u * 0.15, color);
+        }
         canvas.drawCircle(tip, u * 0.12, Paint()..color = Colors.white.withValues(alpha: 0.7));
         return;
       case PieceKind.ship:

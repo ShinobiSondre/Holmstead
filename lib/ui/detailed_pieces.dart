@@ -171,6 +171,20 @@ class DetailedPieces {
     canvas.restore();
   }
 
+  /// A road being laid: the fenced gravel road appears from [a] towards [b],
+  /// [k] of the way (0 to 1).
+  static void roadGrowing(Canvas canvas, int edge, Offset a, Offset b, Color color, double k) {
+    final d = b - a;
+    final scale = d.distance / 80;
+    canvas.save();
+    canvas.translate(a.dx, a.dy);
+    canvas.rotate(atan2(d.dy, d.dx));
+    canvas.scale(scale);
+    canvas.clipRect(Rect.fromLTRB(-10, -12, 80 * k, 12));
+    canvas.drawPicture(_cached('r${edge % 64}:${color.toARGB32()}', (cv) => _road(cv, edge, color)));
+    canvas.restore();
+  }
+
   /// The road from (0, 0) to (80, 0).
   static void _road(Canvas canvas, int edge, Color c) {
     final l = _line(c);
@@ -216,6 +230,22 @@ class DetailedPieces {
   /// one of their houses along their roads, and back home.
   static void carts(Canvas canvas, Game game, Offset Function(int vertex) at, List<Color> colors, double u, double now) {
     if (!TileStyle.moving.value) return;
+    // Decoration only: if anything goes wrong here, the houses, cities and
+    // everything else on the board must still be drawn.
+    canvas.save();
+    try {
+      _carts(canvas, game, at, colors, u, now);
+    } catch (e, st) {
+      cartTrouble = true;
+      debugPrint('Carts: $e\n$st');
+    }
+    canvas.restore();
+  }
+
+  /// Set if drawing the carts ever failed (for the tests).
+  static bool cartTrouble = false;
+
+  static void _carts(Canvas canvas, Game game, Offset Function(int vertex) at, List<Color> colors, double u, double now) {
     final board = game.board;
     final k = u / 80;
     const period = 90.0, speed = 14.0;
@@ -248,7 +278,7 @@ class DetailedPieces {
       }
       if (route.length < 2) continue;
       // Back home unless the trip ended at one of the player's houses.
-      if (game.vertexOwner[route.last] != p) route.addAll(route.reversed.skip(1));
+      if (game.vertexOwner[route.last] != p) route.addAll(route.reversed.skip(1).toList());
       final pts = [for (final v in route) at(v)];
       var left = into * speed * k;
       for (var i = 0; i + 1 < pts.length; i++) {

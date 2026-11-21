@@ -32,6 +32,13 @@ void main() {
     }
     g.vertexOwner[v] = 0;
     g.vertexBuilding[v] = Building.city;
+    // Player 1: a house and a single road ending nowhere, so the cart has to
+    // turn round and come home (this once broke the drawing of every house).
+    final far = g.board.vertices.lastWhere((x) => x.isLand && g.vertexOwner[x.id] == null);
+    g.vertexOwner[far.id] = 1;
+    g.vertexBuilding[far.id] = Building.settlement;
+    final lone = g.board.edges.firstWhere((e) => e.isRoadEdge && (e.a == far.id || e.b == far.id) && g.edgeOwner[e.id] == null);
+    g.edgeOwner[lone.id] = 1;
     expect(DetailedPieces.on, isTrue);
 
     // The carts, at many moments: setting out, on the way, home again.
@@ -40,12 +47,14 @@ void main() {
       DetailedPieces.carts(Canvas(rec), g, (i) => Offset(g.board.vertices[i].x * 40, g.board.vertices[i].y * 40), c.pieceColors, 40, t);
       rec.endRecording().dispose();
     }
+    expect(DetailedPieces.cartTrouble, isFalse);
 
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: BoardView(controller: c))));
     for (var i = 0; i < 20; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(tester.takeException(), isNull);
+    expect(DetailedPieces.cartTrouble, isFalse);
     await tester.pumpWidget(const SizedBox());
   });
 }
