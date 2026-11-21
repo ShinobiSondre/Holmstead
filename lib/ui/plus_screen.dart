@@ -120,38 +120,7 @@ class PlusScreen extends StatelessWidget {
           const SizedBox(height: 18),
           Text(tr('Board theme', 'Bretttema'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
           const SizedBox(height: 4),
-          ValueListenableBuilder<bool>(
-            valueListenable: TileStyle.instance,
-            builder: (context, on, _) => SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              secondary: const Icon(Icons.forest, color: Palette.accent),
-              title: Text(tr('Living, detailed tiles', 'Levende, detaljerte ruter'), style: const TextStyle(fontWeight: FontWeight.w800)),
-              subtitle: Text(tr('Trees sway, sheep wander, wheat waves. Works with every theme.', 'Trær svaier, sauer vandrer, kornet bølger. Virker med alle temaer.')),
-              value: on && plus.owned,
-              onChanged: (v) async {
-                if (!await requirePlus(context, tr('Detailed tiles', 'Detaljerte ruter'))) return;
-                TileStyle.instance.set(v);
-              },
-            ),
-          ),
-          ValueListenableBuilder<bool>(
-            valueListenable: TileStyle.instance,
-            builder: (context, on, _) => ValueListenableBuilder<bool>(
-              valueListenable: TileStyle.moving,
-              builder: (context, moving, _) => SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                secondary: const Icon(Icons.animation, color: Palette.accent),
-                title: Text(tr('Tile animations', 'Animasjoner på rutene'), style: const TextStyle(fontWeight: FontWeight.w800)),
-                subtitle: Text(tr('Off: the detailed tiles stay still.', 'Av: de detaljerte rutene står stille.')),
-                value: moving,
-                onChanged: on && plus.owned ? (v) => TileStyle.instance.setMoving(v) : null,
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Wrap(spacing: 10, runSpacing: 10, children: [
-            for (final t in Themes.all) _ThemeCard(t),
-          ]),
+          const SkinsPicker(),
           const SizedBox(height: 24),
         ]),
       ),
@@ -242,6 +211,66 @@ class _EffectCard extends StatelessWidget {
     );
   }
 }
+
+/// The skins: detailed tiles, their animations and the board theme. On the
+/// Plus page, and in a sheet from the game so they can be changed mid-game.
+class SkinsPicker extends StatelessWidget {
+  const SkinsPicker({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final plus = Plus.instance;
+    return AnimatedBuilder(
+      animation: Listenable.merge([plus, Themes.instance, TileStyle.instance, TileStyle.moving]),
+      builder: (context, _) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          secondary: const Icon(Icons.forest, color: Palette.accent),
+          title: Text(tr('Living, detailed tiles', 'Levende, detaljerte ruter'), style: const TextStyle(fontWeight: FontWeight.w800)),
+          subtitle: Text(tr('Trees sway, sheep wander, wheat waves. Works with every theme.', 'Trær svaier, sauer vandrer, kornet bølger. Virker med alle temaer.')),
+          value: TileStyle.instance.value && plus.owned,
+          onChanged: (v) async {
+            if (!await requirePlus(context, tr('Detailed tiles', 'Detaljerte ruter'))) return;
+            TileStyle.instance.set(v);
+          },
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          secondary: const Icon(Icons.animation, color: Palette.accent),
+          title: Text(tr('Tile animations', 'Animasjoner på rutene'), style: const TextStyle(fontWeight: FontWeight.w800)),
+          subtitle: Text(tr('Off: the detailed tiles stay still.', 'Av: de detaljerte rutene står stille.')),
+          value: TileStyle.moving.value,
+          onChanged: TileStyle.instance.value && plus.owned ? (v) => TileStyle.instance.setMoving(v) : null,
+        ),
+        const SizedBox(height: 8),
+        Wrap(spacing: 10, runSpacing: 10, children: [
+          for (final t in Themes.all) _ThemeCard(t),
+        ]),
+      ]),
+    );
+  }
+}
+
+/// The skins in a sheet over the game.
+Future<void> showSkins(BuildContext context) => showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Palette.panel,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+      builder: (context) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.8),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              Text(tr('Skins', 'Utseende'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 20)),
+              const SizedBox(height: 4),
+              const SkinsPicker(),
+            ]),
+          ),
+        ),
+      ),
+    );
 
 class _ThemeCard extends StatelessWidget {
   final BoardTheme theme;

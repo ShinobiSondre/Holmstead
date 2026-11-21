@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../net/friends.dart';
@@ -19,6 +21,7 @@ import 'pieces.dart';
 import 'recap.dart';
 import '../net/profile_file.dart';
 import 'placement_help.dart';
+import 'plus_screen.dart';
 import 'sounds.dart';
 import 'splash_layer.dart';
 import 'stats.dart';
@@ -289,6 +292,133 @@ class _GameScreenState extends State<GameScreen> {
     ]);
   }
 
+  /// The round buttons over the board. As many as fit are shown; on a narrow
+  /// upright screen (a Galaxy Z Flip, say) the rest go in a "More" menu, so
+  /// none are pushed off the edge.
+  Widget _topButtons() => LayoutBuilder(builder: (context, box) {
+        final s = Sounds.instance;
+        final help = PlacementHelp.instance.value;
+        final items = <_TopItem>[
+          _TopItem(
+            rank: 0,
+            button: IconButton(
+              tooltip: tr('Leave the game', 'Gå ut av spillet'),
+              color: Colors.white,
+              onPressed: _confirmLeave,
+              icon: const Icon(Icons.logout),
+            ),
+            entries: () => [(Icons.logout, tr('Leave the game', 'Gå ut av spillet'), _confirmLeave)],
+          ),
+          _TopItem(
+            rank: 6,
+            button: IconButton(
+              tooltip: tr('Statistics', 'Statistikk'),
+              color: Colors.white,
+              onPressed: () => showStats(context, c),
+              icon: const Icon(Icons.bar_chart),
+            ),
+            entries: () => [(Icons.bar_chart, tr('Statistics', 'Statistikk'), () => showStats(context, c))],
+          ),
+          _TopItem(
+            rank: 7,
+            button: HowToPlayButton(settings: c.game.settings, players: c.game.playerCount),
+            entries: () => [
+              (Icons.help_outline, tr('How to play', 'Slik spiller du'), () => showHowToPlay(context, settings: c.game.settings, players: c.game.playerCount))
+            ],
+          ),
+          _TopItem(
+            rank: 1,
+            button: IconButton(
+              tooltip: tr('Placement help: show the best spots', 'Plasseringshjelp: vis de beste stedene'),
+              color: help ? Palette.gold : Colors.white,
+              onPressed: () => setState(PlacementHelp.instance.toggle),
+              icon: Icon(help ? Icons.lightbulb : Icons.lightbulb_outline),
+            ),
+            entries: () => [
+              (help ? Icons.lightbulb : Icons.lightbulb_outline, help ? tr('Placement help off', 'Plasseringshjelp av') : tr('Placement help on', 'Plasseringshjelp på'),
+                  () => setState(PlacementHelp.instance.toggle))
+            ],
+          ),
+          if (widget.inviteRoom != null)
+            _TopItem(
+              rank: 2,
+              button: IconButton(
+                tooltip: tr('Invite friends back into this game', 'Inviter venner tilbake til spillet'),
+                color: Colors.white,
+                onPressed: () => showFriends(context, inviteRoom: widget.inviteRoom),
+                icon: const Icon(Icons.group_add),
+              ),
+              entries: () => [(Icons.group_add, tr('Invite friends', 'Inviter venner'), () => showFriends(context, inviteRoom: widget.inviteRoom))],
+            ),
+          _TopItem(
+            rank: 3,
+            button: IconButton(
+              tooltip: tr('Send an emoji', 'Send en emoji'),
+              color: Colors.white,
+              onPressed: () => showEmojiPicker(context, c),
+              icon: const Icon(Icons.emoji_emotions),
+            ),
+            entries: () => [(Icons.emoji_emotions, tr('Send an emoji', 'Send en emoji'), () => showEmojiPicker(context, c))],
+          ),
+          _TopItem(
+            rank: 5,
+            button: IconButton(
+              tooltip: tr('Skins: board theme and tiles', 'Utseende: bretttema og ruter'),
+              color: Colors.white,
+              onPressed: () => showSkins(context),
+              icon: const Icon(Icons.palette),
+            ),
+            entries: () => [(Icons.palette, tr('Skins', 'Utseende'), () => showSkins(context))],
+          ),
+          // On the right: language, and one sound button.
+          _TopItem(
+            rank: 8,
+            right: true,
+            button: const _LanguageButton(),
+            entries: () => [
+              (Icons.translate, Language.instance.norwegian ? 'Language: English' : 'Språk: norsk',
+                  () => Language.instance.set(Language.instance.norwegian ? Lang.en : Lang.no))
+            ],
+          ),
+          _TopItem(
+            rank: 4,
+            right: true,
+            button: const _SoundMenuButton(),
+            entries: () => [
+              (s.musicOn ? Icons.music_off : Icons.music_note, s.musicOn ? tr('Music off', 'Musikk av') : tr('Music on', 'Musikk på'), s.toggleMusic),
+              if (s.musicOn) (Icons.skip_next, tr('Next song', 'Neste sang'), s.nextSong),
+              (s.effectsOn ? Icons.volume_off : Icons.volume_up, s.effectsOn ? tr('Sounds off', 'Lyder av') : tr('Sounds on', 'Lyder på'), s.toggleEffects),
+            ],
+          ),
+        ];
+        // Each round button takes 48 + 4 points.
+        final room = (box.maxWidth / 52).floor();
+        final ranked = [...items]..sort((a, b) => a.rank.compareTo(b.rank));
+        final shown = items.length <= room ? items.toSet() : ranked.take(max(1, room - 1)).toSet();
+        final folded = [for (final i in ranked) if (!shown.contains(i)) i];
+        return Row(children: [
+          for (final i in items)
+            if (!i.right && shown.contains(i)) _RoundButton(child: i.button),
+          const Spacer(),
+          for (final i in items)
+            if (i.right && shown.contains(i)) _RoundButton(child: i.button),
+          if (folded.isNotEmpty)
+            _RoundButton(
+              child: PopupMenuButton<VoidCallback>(
+                key: const ValueKey('more-buttons'),
+                tooltip: tr('More', 'Mer'),
+                icon: const Icon(Icons.more_vert, color: Colors.white),
+                onSelected: (f) => f(),
+                itemBuilder: (context) => [
+                  for (final i in folded)
+                    for (final (icon, label, action) in i.entries())
+                      PopupMenuItem(value: action, child: ListTile(leading: Icon(icon), title: Text(label))),
+                ],
+              ),
+            ),
+        ]);
+      });
+
   /// Whether the board is zoomed in: the instruction then fades away.
   final _boardZoomed = ValueNotifier(false);
 
@@ -308,55 +438,7 @@ class _GameScreenState extends State<GameScreen> {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 2, 4, 0),
-              child: Row(children: [
-                _RoundButton(
-                  child: IconButton(
-                    tooltip: tr('Leave the game', 'Gå ut av spillet'),
-                    color: Colors.white,
-                    onPressed: _confirmLeave,
-                    icon: const Icon(Icons.logout),
-                  ),
-                ),
-                _RoundButton(
-                  child: IconButton(
-                    tooltip: tr('Statistics', 'Statistikk'),
-                    color: Colors.white,
-                    onPressed: () => showStats(context, c),
-                    icon: const Icon(Icons.bar_chart),
-                  ),
-                ),
-                _RoundButton(child: HowToPlayButton(settings: c.game.settings, players: c.game.playerCount)),
-                _RoundButton(
-                  child: IconButton(
-                    tooltip: tr('Placement help: show the best spots', 'Plasseringshjelp: vis de beste stedene'),
-                    color: PlacementHelp.instance.value ? Palette.gold : Colors.white,
-                    onPressed: () => setState(PlacementHelp.instance.toggle),
-                    icon: Icon(PlacementHelp.instance.value ? Icons.lightbulb : Icons.lightbulb_outline),
-                  ),
-                ),
-                if (widget.inviteRoom != null)
-                  _RoundButton(
-                    child: IconButton(
-                      tooltip: tr('Invite friends back into this game', 'Inviter venner tilbake til spillet'),
-                      color: Colors.white,
-                      onPressed: () => showFriends(context, inviteRoom: widget.inviteRoom),
-                      icon: const Icon(Icons.group_add),
-                    ),
-                  ),
-                _RoundButton(
-                  child: IconButton(
-                    tooltip: tr('Send an emoji', 'Send en emoji'),
-                    color: Colors.white,
-                    onPressed: () => showEmojiPicker(context, c),
-                    icon: const Icon(Icons.emoji_emotions),
-                  ),
-                ),
-                const Spacer(),
-                // Full-size like the buttons on the left: language, and one
-                // sound button with music, next song and sound effects.
-                const _RoundButton(child: _LanguageButton()),
-                const _RoundButton(child: _SoundMenuButton()),
-              ]),
+              child: _topButtons(),
             ),
             // Taps go through the instruction to the board underneath.
             IgnorePointer(
@@ -434,6 +516,16 @@ class _EventDie extends StatelessWidget {
       ),
     );
   }
+}
+
+/// One of the round buttons over the board. [rank]: the lower, the longer it
+/// stays out when room is short. [entries]: what it does from the "More" menu.
+class _TopItem {
+  final int rank;
+  final bool right;
+  final Widget button;
+  final List<(IconData, String, VoidCallback)> Function() entries;
+  const _TopItem({required this.rank, required this.button, required this.entries, this.right = false});
 }
 
 /// A soft dark circle behind a floating button, so it shows on any tile.
