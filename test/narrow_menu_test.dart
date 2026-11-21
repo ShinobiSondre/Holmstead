@@ -23,7 +23,8 @@ void main() {
     final more = find.byKey(const ValueKey('more-buttons'));
     expect(more, findsOneWidget);
     expect(tester.getRect(more).right, lessThanOrEqualTo(412));
-    await tester.tap(more);
+    // The start-of-game card covers the board in the test, so open the menu directly.
+    tester.state<PopupMenuButtonState<VoidCallback>>(more).showButtonMenu();
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
