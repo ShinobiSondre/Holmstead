@@ -227,6 +227,107 @@ class DetailedPieces {
     }
   }
 
+  /// Which way a ship on the edge from [a] to [b] sails: along the edge, and
+  /// on an upright edge, left or right by the edge, for variety.
+  static int shipFace(Offset a, Offset b, int edge) {
+    final dx = b.dx - a.dx;
+    if (dx.abs() < (b - a).distance * 0.2) return edge.isEven ? 1 : -1;
+    return dx > 0 ? 1 : -1;
+  }
+
+  // --- Ships --------------------------------------------------------------------
+
+  /// A Viking longship on the middle of a sea edge, seen from the side:
+  /// shields and a striped sail in the player's color, oars rowing, the sail
+  /// filling, rocking on the waves. [face]: 1 sails right, -1 left.
+  static void ship(Canvas canvas, Offset at, double u, Color c, double now, {int face = 1, int seed = 0}) {
+    final k = u / 80;
+    final t = _time(now);
+    final ph = seed * 2.1;
+    final l = _line(c);
+    canvas.save();
+    canvas.translate(at.dx, at.dy);
+    canvas.scale(k);
+    // Rings on the water round the hull, and its shadow.
+    for (var i = 0; i < 2; i++) {
+      final p = (t * 0.5 + i / 2 + seed * 0.3) % 1.0;
+      canvas.drawOval(Rect.fromCenter(center: const Offset(0, 2), width: 2 * (16 + p * 10), height: 2 * (3 + p * 2)),
+          _stroke(Colors.white.withValues(alpha: 0.5 * (1 - p)), 0.8));
+    }
+    canvas.drawOval(Rect.fromCenter(center: const Offset(0, 1.5), width: 34, height: 6), _fill(const Color(0xFF0B2A4A).withValues(alpha: 0.35)));
+    canvas.scale(face.toDouble(), 1);
+    canvas.translate(0, sin(t * 1.6 + ph));
+    canvas.rotate(sin(t * 1.3 + ph) * 3 * pi / 180);
+    // Oars, rowing.
+    const wood = Color(0xFF8A6238);
+    for (var i = 0; i < 5; i++) {
+      canvas.save();
+      canvas.translate(-10 + i * 5.0, -2);
+      canvas.rotate((30 + sin(t * 3 + ph) * 18) * pi / 180);
+      canvas.drawLine(Offset.zero, const Offset(0, 9), _stroke(wood, 0.9));
+      canvas.drawOval(Rect.fromCenter(center: const Offset(0, 9), width: 1.8, height: 3.6), _fill(wood));
+      canvas.restore();
+    }
+    // The hull: long and low, a dragon's head at the bow, a curl at the stern.
+    final hull = Path()
+      ..moveTo(-17, -3)
+      ..quadraticBezierTo(-20, -7, -22, -13)
+      ..quadraticBezierTo(-20, -12, -19, -9)
+      ..quadraticBezierTo(-17, -5, -14, -4)
+      ..lineTo(14, -4)
+      ..quadraticBezierTo(18, -6, 20, -11)
+      ..lineTo(22, -16)
+      ..quadraticBezierTo(25, -15, 23, -12)
+      ..quadraticBezierTo(21, -6, 17, -1)
+      ..quadraticBezierTo(8, 2, 0, 2)
+      ..quadraticBezierTo(-10, 2, -17, -3)
+      ..close();
+    canvas.drawPath(hull, _fill(const Color(0xFF7A4A24)));
+    canvas.drawPath(hull, _stroke(const Color(0xFF3A2210), 0.8));
+    canvas.drawPath(
+        Path()
+          ..moveTo(-16, -2)
+          ..quadraticBezierTo(0, 1, 16, -2),
+        _stroke(const Color(0xFF3A2210), 0.5));
+    canvas.drawCircle(const Offset(23.4, -14.4), 0.7, _fill(const Color(0xFFFFD27A)));
+    // Shields along the side.
+    for (var i = 0; i < 6; i++) {
+      final o = Offset(-11 + i * 4.4, -4.2);
+      canvas.drawCircle(o, 1.9, _fill(i.isEven ? c : const Color(0xFFF1E4C8)));
+      canvas.drawCircle(o, 1.9, _stroke(l, 0.5));
+      canvas.drawCircle(o, 0.5, _fill(const Color(0xFF555555)));
+    }
+    // Mast, yard and the striped square sail, filling with the wind.
+    const mast = Color(0xFF5A3A1C);
+    canvas.drawLine(const Offset(0, -4), const Offset(0, -30), _stroke(mast, 1.2));
+    canvas.drawLine(const Offset(-11, -27), const Offset(11, -27), _stroke(mast, 1));
+    final b = sin(t * 2.1 + ph) * 1.2;
+    final sail = Path()
+      ..moveTo(-11, -27)
+      ..lineTo(11, -27)
+      ..quadraticBezierTo(12.5 + b, -18, 11, -10)
+      ..lineTo(-11, -10)
+      ..quadraticBezierTo(-9.5 + b, -18, -11, -27)
+      ..close();
+    canvas.drawPath(sail, _fill(const Color(0xFFF1E4C8)));
+    canvas.save();
+    canvas.clipPath(sail);
+    for (var i = 0; i < 5; i++) {
+      canvas.drawRect(Rect.fromLTWH(-11 + i * 4.4, -28, 2.2, 19), _fill(c));
+    }
+    canvas.restore();
+    canvas.drawPath(sail, _stroke(l, 0.6));
+    final f = sin(t * 6 + ph);
+    canvas.drawPath(
+        Path()
+          ..moveTo(0, -30)
+          ..lineTo(6, -29 + f)
+          ..lineTo(0, -28)
+          ..close(),
+        _fill(c));
+    canvas.restore();
+  }
+
   // --- Carts ---------------------------------------------------------------------
 
   /// Every minute and a half or so, a player's horse and cart drives out from

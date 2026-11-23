@@ -91,7 +91,12 @@ class _EffectsPainter extends CustomPainter {
         final a = geo.vertex(edge.a), b = geo.vertex(edge.b);
         canvas.drawOval(Rect.fromCenter(center: at, width: u * 0.5 * g, height: u * 0.18 * g),
             Paint()..color = Colors.black.withValues(alpha: 0.25 * g));
-        PiecePainter.ship(canvas, at - Offset(0, u * 1.2 * (1 - g)), atan2(b.dy - a.dy, b.dx - a.dx), u * 0.28 * (1.3 - 0.3 * g), color);
+        if (DetailedPieces.on) {
+          DetailedPieces.ship(canvas, at - Offset(0, u * 1.2 * (1 - g)), u * (1.3 - 0.3 * g), color,
+              DateTime.now().millisecondsSinceEpoch / 1000.0, face: DetailedPieces.shipFace(a, b, e.edge!), seed: e.edge!);
+        } else {
+          PiecePainter.ship(canvas, at - Offset(0, u * 1.2 * (1 - g)), atan2(b.dy - a.dy, b.dx - a.dx), u * 0.28 * (1.3 - 0.3 * g), color);
+        }
         return;
       default:
         canvas.drawOval(Rect.fromCenter(center: at + Offset(0, u * 0.12), width: u * 0.5 * g, height: u * 0.16 * g),

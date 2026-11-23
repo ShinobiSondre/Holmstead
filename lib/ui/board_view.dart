@@ -570,7 +570,11 @@ class _BoardPainter extends CustomPainter {
       final captain = game.shipOwner[e.id];
       if (captain != null && !falling) {
         final a = geo.vertex(e.a), b = geo.vertex(e.b);
-        PiecePainter.ship(canvas, Offset.lerp(a, b, 0.5)!, atan2(b.dy - a.dy, b.dx - a.dx), u * 0.28, colors[captain]);
+        if (DetailedPieces.on) {
+          DetailedPieces.ship(canvas, Offset.lerp(a, b, 0.5)!, u, colors[captain], now, face: DetailedPieces.shipFace(a, b, e.id), seed: e.id);
+        } else {
+          PiecePainter.ship(canvas, Offset.lerp(a, b, 0.5)!, atan2(b.dy - a.dy, b.dx - a.dx), u * 0.28, colors[captain]);
+        }
       }
     }
 

@@ -39,6 +39,9 @@ void main() {
     g.vertexBuilding[far.id] = Building.settlement;
     final lone = g.board.edges.firstWhere((e) => e.isRoadEdge && (e.a == far.id || e.b == far.id) && g.edgeOwner[e.id] == null);
     g.edgeOwner[lone.id] = 1;
+    // A ship of player 1 on a coast edge.
+    final coast = g.board.edges.where((e) => e.isShipEdge && g.edgeOwner[e.id] == null);
+    if (coast.isNotEmpty) g.shipOwner[coast.first.id] = 1;
     expect(DetailedPieces.on, isTrue);
 
     // The carts, at many moments: setting out, on the way, home again.
@@ -48,6 +51,16 @@ void main() {
       rec.endRecording().dispose();
     }
     expect(DetailedPieces.cartTrouble, isFalse);
+    // Longships, both ways, at many moments.
+    for (var t = 0.0; t < 20; t += 0.3) {
+      final rec = ui.PictureRecorder();
+      final canvas = Canvas(rec);
+      DetailedPieces.ship(canvas, const Offset(100, 100), 60, const Color(0xFFE0443E), t, face: 1, seed: 3);
+      DetailedPieces.ship(canvas, const Offset(200, 100), 60, const Color(0xFF2F6FDE), t, face: -1, seed: 4);
+      rec.endRecording().dispose();
+    }
+    expect(DetailedPieces.shipFace(Offset.zero, const Offset(10, 6), 0), 1);
+    expect(DetailedPieces.shipFace(Offset.zero, const Offset(-10, 6), 0), -1);
 
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: BoardView(controller: c))));
     for (var i = 0; i < 20; i++) {
