@@ -12,7 +12,7 @@
 // away, and that phone gets the whole game again.
 //
 // Messages are the app's own protocol (see lib/net/protocol.dart):
-//   phone -> server: hello, color, want, resync, undo, again, hurry, emote,
+//   phone -> server: hello, color, settings, want, resync, undo, again, hurry, emote,
 //                    away, here, and from the room's creator: addbot, rmbot, go, end
 //   server -> phone: lobby, start, did, photo, hurried, emoted, err, refuse,
 //                    bye, keeper
@@ -231,6 +231,15 @@ export class Table {
         await this.save();
         return this.tellLobby();
       }
+      case 'settings': {
+        // The room's creator changes the rules before the game starts.
+        if (!owner || this.t.started || !m.set || typeof m.set !== 'object' || Array.isArray(m.set)) return;
+        if (JSON.stringify(m.set).length > 20000) return;
+        this.t.set = m.set;
+        await this.save();
+        await this.touch();
+        return this.tellLobby();
+      }
       case 'addbot': {
         if (!owner || this.t.started || this.t.seats.length >= MAX_PLAYERS) return;
         const used = new Set(this.t.seats.map((s) => s.name));
@@ -291,10 +300,16 @@ export class Table {
       }
       case 'hurry': {
         if (!this.t.started || this.t.over) return;
-        const to = this.t.wait.find((w) => w !== i && !this.t.seats[w]?.bot);
+        // Who to hurry: who the sender's phone sees the game waiting for (the
+        // server only learns that after a move, so not at the start, after an
+        // undo or a rematch), else who the last move said.
+        const human = (w) => Number.isInteger(w) && w !== i && w >= 0 && w < this.t.seats.length && !this.t.seats[w].bot;
+        const said = Array.isArray(m.w) ? m.w.filter(human) : [];
+        const to = said.length ? said[0] : this.t.wait.find(human);
         if (to === undefined) return;
         const now = Date.now();
-        if (now - (this.lastHurry.get(i) || 0) < 20000) return;
+        // A little under the app's own 15 seconds, so a hurry it allows is never dropped.
+        if (now - (this.lastHurry.get(i) || 0) < 12000) return;
         this.lastHurry.set(i, now);
         this.everyone({ t: 'hurried', from: i, to });
         const them = this.t.seats[to];

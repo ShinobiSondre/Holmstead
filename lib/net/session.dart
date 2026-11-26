@@ -565,6 +565,14 @@ class ClientSession extends ChangeNotifier {
 
   /// The room's creator: computer players, starting, ending.
   void addBot() => link.send(const AddBot().encode()).catchError((_) {});
+
+  /// The room's creator changes the settings; the server sends the lobby back.
+  void changeSettings(GameSettings s) {
+    if (!isOwner || !s.isValid || s == settings) return;
+    settings = s;
+    notifyListeners();
+    link.send(ChangeSettings(s).encode()).catchError((_) {});
+  }
   void removeBot(int seat) => link.send(RemoveBot(seat).encode()).catchError((_) {});
   void begin() => link.send(const BeginGame().encode()).catchError((_) {});
   Future<void> endForAll() async {
@@ -686,7 +694,10 @@ class ClientSession extends ChangeNotifier {
         settings: s.settings,
         localSeat: s.you,
         submit: _submit,
-        requestHurry: () => link.send(const HurryUp().encode()).catchError((_) {}),
+        requestHurry: () {
+          final g = controller?.game;
+          link.send(HurryUp(waiting: g == null ? null : waitingOn(g).toList()).encode()).catchError((_) {});
+        },
         requestEmote: (e) => link.send(Emote(e).encode()).catchError((_) {}),
         canUndoRemote: () {
           final c = controller, me = seat;

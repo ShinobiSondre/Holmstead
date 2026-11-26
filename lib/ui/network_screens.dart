@@ -601,7 +601,18 @@ class _JoinScreenState extends State<JoinScreen> {
           ),
         ],
         const Divider(height: 26),
-        Text(tr('Game settings (the host picks these)', 'Spillinnstillinger (verten velger)'), style: TextStyle(fontWeight: FontWeight.w800)),
-        SettingsEditor(value: s.settings),
+        Text(s.isOwner ? tr('Game settings', 'Spillinnstillinger') : tr('Game settings (the host picks these)', 'Spillinnstillinger (verten velger)'),
+            style: const TextStyle(fontWeight: FontWeight.w800)),
+        SettingsEditor(
+          value: s.settings,
+          onChanged: s.isOwner
+              ? (v) {
+                  s.changeSettings(v);
+                  SavedGames.remember({'settings': v.toJson()});
+                  // Kept with the name and picture, for next time this phone hosts.
+                  ProfileFile.update({'hostSettings': v.toJson()});
+                }
+              : null,
+        ),
       ]);
 }

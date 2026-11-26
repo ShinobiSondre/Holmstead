@@ -37,10 +37,11 @@ sealed class Message {
           over: j['o'] == true),
       'resync' => const ResyncRequest(),
       'color' => PickColor(j['c'] as int),
-      'hurry' => const HurryUp(),
+      'hurry' => HurryUp(waiting: (j['w'] as List?)?.cast<int>()),
       'emote' => Emote(j['e'] as int),
       'undo' => UndoRequest(at: j['n'] as int?),
       'addbot' => const AddBot(),
+      'settings' => ChangeSettings(GameSettings.fromJson(j['set'] as Map<String, Object?>)),
       'rmbot' => RemoveBot(j['i'] as int),
       'go' => const BeginGame(),
       'end' => const EndForAll(),
@@ -137,6 +138,15 @@ class WantAction extends Message {
       };
 }
 
+/// Online games kept on the server: the room's creator changes the game
+/// settings in the lobby.
+class ChangeSettings extends Message {
+  final GameSettings settings;
+  const ChangeSettings(this.settings);
+  @override
+  Map<String, Object?> toJson() => {'t': 'settings', 'set': settings.toJson()};
+}
+
 /// Online games kept on the server: the room's creator adds a computer player.
 class AddBot extends Message {
   const AddBot();
@@ -201,11 +211,13 @@ class UndoRequest extends Message {
   Map<String, Object?> toJson() => {'t': 'undo', if (at != null) 'n': at};
 }
 
-/// Nudges whoever's turn it is to hurry up.
+/// Nudges whoever's turn it is to hurry up. [waiting]: who the sender's
+/// phone sees the game waiting for (the server knows nothing of the rules).
 class HurryUp extends Message {
-  const HurryUp();
+  final List<int>? waiting;
+  const HurryUp({this.waiting});
   @override
-  Map<String, Object?> toJson() => {'t': 'hurry'};
+  Map<String, Object?> toJson() => {'t': 'hurry', if (waiting != null) 'w': waiting};
 }
 
 /// An emoji from this player, for the host to pass on to everyone.

@@ -10,6 +10,7 @@ import 'package:hexlands/engine/bot.dart';
 import 'package:hexlands/net/protocol.dart';
 import 'package:hexlands/net/session.dart';
 import 'package:hexlands/net/transport.dart';
+import 'package:hexlands/ui/game_controller.dart';
 
 import 'random_player.dart';
 
@@ -24,6 +25,8 @@ class FakeTable {
   int seed = 7;
   final pushed = <int>[];
   List<int> wait = [];
+  Map<String, Object?> set = const GameSettings().toJson();
+  final hurried = <(int, int)>[];
 
   int seatOf(FakeLink l) => seats.indexWhere((s) => s['token'] == l.token && s['bot'] != true);
   List<int> get bots => [for (var i = 0; i < seats.length; i++) if (seats[i]['bot'] == true) i];
@@ -31,7 +34,7 @@ class FakeTable {
   Map<String, Object?> startFor(int i) => {
         't': 'start',
         'seed': seed,
-        'set': const GameSettings().toJson(),
+        'set': set,
         'names': [for (final s in seats) s['name']],
         'colors': [for (var k = 0; k < seats.length; k++) k],
         'you': i,
@@ -54,6 +57,20 @@ class FakeTable {
     }
   }
 
+  void lobby() {
+    for (final o in links.where((o) => o.token != null)) {
+      to(o, {
+        't': 'lobby',
+        'names': [for (final s in seats) s['name']],
+        'you': seatOf(o),
+        'colors': [for (var k = 0; k < seats.length; k++) k],
+        'set': set,
+        'bots': bots,
+        'owner': seats.indexWhere((s) => s['token'] == owner),
+      });
+    }
+  }
+
   void receive(FakeLink l, String text) {
     final m = jsonDecode(text) as Map<String, Object?>;
     if (m['t'] == 'hello') {
@@ -62,17 +79,7 @@ class FakeTable {
       if (started) {
         to(l, startFor(seatOf(l)));
       } else {
-        for (final o in links.where((o) => o.token != null)) {
-          to(o, {
-            't': 'lobby',
-            'names': [for (final s in seats) s['name']],
-            'you': seatOf(o),
-            'colors': [for (var k = 0; k < seats.length; k++) k],
-            'set': const GameSettings().toJson(),
-            'bots': bots,
-            'owner': seats.indexWhere((s) => s['token'] == owner),
-          });
-        }
+        lobby();
       }
       keeper();
       return;
@@ -113,6 +120,16 @@ class FakeTable {
         }
       case 'resync':
         to(l, startFor(i));
+      case 'settings':
+        if (l.token != owner || started) return;
+        set = Map<String, Object?>.from(m['set'] as Map);
+        lobby();
+      case 'hurry':
+        final said = (m['w'] as List?)?.cast<int>() ?? const <int>[];
+        final who = (said.isNotEmpty ? said : wait).where((w) => w != i && seats[w]['bot'] != true);
+        if (!started || who.isEmpty) return;
+        hurried.add((i, who.first));
+        all({'t': 'hurried', 'from': i, 'to': who.first});
       case 'away':
         l.away = true;
         keeper();
@@ -160,6 +177,54 @@ Future<ClientSession> joinAs(FakeTable t, String name, String token) async {
 }
 
 void main() {
+  test('the room\'s creator changes the settings in the lobby; the others see them, the game uses them', () async {
+    final t = FakeTable();
+    final anna = await joinAs(t, 'Anna', 'A');
+    final bo = await joinAs(t, 'Bo', 'B');
+    final rules = const GameSettings().copyWith(pointsToWin: 12);
+    expect(rules.isValid, isTrue);
+    bo.changeSettings(rules);
+    await pumpEventQueue();
+    expect(anna.settings.pointsToWin, isNot(12), reason: 'only the room\'s creator picks the rules');
+    anna.changeSettings(rules);
+    await pumpEventQueue();
+    expect(anna.settings.pointsToWin, 12);
+    expect(bo.settings.pointsToWin, 12);
+    anna.begin();
+    await pumpEventQueue();
+    expect(bo.controller!.game.settings.pointsToWin, 12);
+  });
+
+  test('hurry up reaches the player whose turn it is', () async {
+    final t = FakeTable();
+    final anna = await joinAs(t, 'Anna', 'A');
+    final bo = await joinAs(t, 'Bo', 'B');
+    anna.begin();
+    await pumpEventQueue();
+    anna.controller!.dismissStartingRoll();
+    bo.controller!.dismissStartingRoll();
+    await pumpEventQueue();
+    // Whoever is waited on is told by the other.
+    final g = anna.controller!.game;
+    final turn = waitingOn(g).first;
+    final waiter = turn == anna.seat ? bo : anna;
+    final mover = turn == anna.seat ? anna : bo;
+    expect(waiter.controller!.canHurry, isTrue);
+    expect(mover.controller!.canHurry, isFalse);
+    waiter.controller!.hurry();
+    await pumpEventQueue();
+    expect(t.hurried, [(waiter.seat!, mover.seat!)]);
+    var told = false;
+    for (var k = 0; k < 6 && mover.controller!.splash != null; k++) {
+      if (mover.controller!.splash is HurrySplash) {
+        told = true;
+        break;
+      }
+      mover.controller!.dismissSplash();
+    }
+    expect(told, isTrue, reason: 'the player whose turn it is sees "hurry up"');
+  });
+
   test('a game kept on the server: two phones and a bot play it through, in step', () async {
     final t = FakeTable();
     final anna = await joinAs(t, 'Anna', 'A');
