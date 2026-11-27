@@ -1,0 +1,42 @@
+# Builds the Mac app and publishes it as a zip on the releases repo, next to
+# the Android builds but never as the "latest" release (the phones' updater
+# reads that). Started by hand from the Actions tab: Mac build time costs more.
+name: Build Mac app
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build macos --release --build-number=${{ github.run_number }} --dart-define=MAP_API=${{ vars.MAP_API }}
+      - name: Zip the app
+        run: |
+          app=$(ls -d build/macos/Build/Products/Release/*.app | head -1)
+          echo "Built $app"
+          ditto -c -k --sequesterRsrc --keepParent "$app" Holmstead-mac-${{ github.run_number }}.zip
+          ls -la Holmstead-mac-*.zip
+      - name: Publish
+        uses: softprops/action-gh-release@v2
+        with:
+          repository: ShinobiSondre/Hexlands-releases
+          token: ${{ env.RELEASES_TOKEN }}
+          tag_name: mac-${{ github.run_number }}
+          name: Holmstead for Mac ${{ github.run_number }}
+          body: The Mac app. Unzip, move Holmstead to Applications, and the first time right-click it and choose Open.
+          files: Holmstead-mac-${{ github.run_number }}.zip
+          prerelease: true
+          make_latest: false
