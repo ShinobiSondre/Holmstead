@@ -127,13 +127,14 @@ class Updater extends ChangeNotifier with WidgetsBindingObserver {
   /// this kind of computer, or null.
   Future<(int, String, int, String)?> _latestRelease() => _mac ? _latestMac() : _latestAndroid();
 
-  /// Mac builds are published as "mac-N" releases (never "latest", which is
-  /// the phones'), each with a zip of the app.
+  /// Each Mac build is published as "mac-N", and also replaces the zip on
+  /// the one "mac-latest" release (named "Holmstead for Mac N"), which is the
+  /// one read here (never "latest": that is the phones').
   Future<(int, String, int, String)?> _latestMac() async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
     try {
       final req = await client
-          .getUrl(Uri.parse('https://api.github.com/repos/$updateRepo/releases?per_page=40'))
+          .getUrl(Uri.parse('https://api.github.com/repos/$updateRepo/releases/tags/mac-latest'))
           .timeout(const Duration(seconds: 5));
       req.headers
         ..set(HttpHeaders.acceptHeader, 'application/vnd.github+json')
@@ -141,18 +142,12 @@ class Updater extends ChangeNotifier with WidgetsBindingObserver {
       final res = await req.close().timeout(const Duration(seconds: 6));
       if (res.statusCode != 200) return null;
       final body = await res.transform(utf8.decoder).join().timeout(const Duration(seconds: 8));
-      (int, String, int, String)? best;
-      for (final r in (jsonDecode(body) as List).cast<Map<String, dynamic>>()) {
-        final tag = RegExp(r'^mac-(\d+)$').firstMatch('${r['tag_name']}');
-        if (tag == null) continue;
-        final zip = (r['assets'] as List).cast<Map<String, dynamic>>().where((a) => '${a['name']}'.endsWith('.zip')).firstOrNull;
-        if (zip == null) continue;
-        final n = int.parse(tag.group(1)!);
-        if (best == null || n > best.$1) {
-          best = (n, '${zip['browser_download_url']}', (zip['size'] as num).toInt(), '${r['body'] ?? ''}'.split('\n').first.trim());
-        }
-      }
-      return best;
+      final r = jsonDecode(body) as Map<String, dynamic>;
+      final n = RegExp(r'Mac (\d+)').firstMatch('${r['name']}');
+      if (n == null) return null;
+      final zip = (r['assets'] as List).cast<Map<String, dynamic>>().where((a) => '${a['name']}'.endsWith('.zip')).firstOrNull;
+      if (zip == null) return null;
+      return (int.parse(n.group(1)!), '${zip['browser_download_url']}', (zip['size'] as num).toInt(), '${r['body'] ?? ''}'.split('\n').first.trim());
     } finally {
       client.close(force: true);
     }

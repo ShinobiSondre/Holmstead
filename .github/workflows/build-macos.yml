@@ -25,7 +25,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          last=$(gh api repos/ShinobiSondre/Hexlands-releases/releases --jq '[.[] | select(.tag_name | startswith("mac-"))][0].body // ""')
+          last=$(gh api repos/ShinobiSondre/Hexlands-releases/releases/tags/mac-latest --jq '.body // ""' 2>/dev/null || true)
           if [ "${{ github.event_name }}" = "schedule" ] && echo "$last" | grep -q "${GITHUB_SHA::7}"; then
             echo "Nothing new since the last Mac build."
             echo "skip=true" >> "$GITHUB_OUTPUT"
@@ -48,7 +48,8 @@ jobs:
           app=$(ls -d build/macos/Build/Products/Release/*.app | head -1)
           echo "Built $app"
           ditto -c -k --sequesterRsrc --keepParent "$app" Holmstead-mac-${{ github.run_number }}.zip
-          ls -la Holmstead-mac-*.zip
+          cp Holmstead-mac-${{ github.run_number }}.zip Holmstead-mac.zip
+          ls -la Holmstead-mac*.zip
       - name: Publish
         if: steps.new.outputs.skip != 'true'
         uses: softprops/action-gh-release@v2
@@ -60,5 +61,21 @@ jobs:
           body: |
             The Mac app (${{ github.sha }}). Unzip and move Holmstead to Applications. The first time, macOS asks: open System Settings > Privacy & Security and choose Open Anyway. After that it updates itself.
           files: Holmstead-mac-${{ github.run_number }}.zip
+          prerelease: true
+          make_latest: false
+
+      # The one release the Mac app looks at: its zip is replaced every time.
+      - name: Publish as the newest Mac app
+        if: steps.new.outputs.skip != 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          repository: ShinobiSondre/Hexlands-releases
+          token: ${{ env.RELEASES_TOKEN }}
+          tag_name: mac-latest
+          name: Holmstead for Mac ${{ github.run_number }}
+          body: |
+            The newest Mac app (${{ github.sha }}). Unzip and move Holmstead to Applications. The first time, macOS asks: open System Settings > Privacy & Security and choose Open Anyway. After that it updates itself.
+          files: Holmstead-mac.zip
+          overwrite_files: true
           prerelease: true
           make_latest: false
