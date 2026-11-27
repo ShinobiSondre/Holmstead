@@ -82,7 +82,10 @@ class PlayerPanel extends StatelessWidget {
   final GameController controller;
   final int player;
   final bool compact;
-  const PlayerPanel({super.key, required this.controller, required this.player, this.compact = false});
+
+  /// Smallest: picture, points and cards in hand, for tiny screens.
+  final bool mini;
+  const PlayerPanel({super.key, required this.controller, required this.player, this.compact = false, this.mini = false});
 
   @override
   Widget build(BuildContext context) {
@@ -94,6 +97,33 @@ class PlayerPanel extends StatelessWidget {
     final vp = g.victoryPoints(player, includeHidden: player == viewer && !controller.needsHandoff);
     final hasArmy = g.largestArmyHolder == player;
     final hasRoad = g.longestRoadHolder == player;
+
+    if (mini) {
+      final cards = controller.shownCardCount(player);
+      final tooMany = cards > g.discardLimit(player);
+      return AnimatedContainer(
+        duration: const Duration(milliseconds: 250),
+        padding: const EdgeInsets.fromLTRB(3, 3, 7, 3),
+        decoration: BoxDecoration(
+          color: Palette.panel,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: isTurn ? Palette.darker(color, 0.1) : Palette.panelBorder, width: isTurn ? 3 : 1),
+          boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 3, offset: Offset(0, 1))],
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          PlayerAvatar(pl.name, color, size: 28),
+          const SizedBox(width: 5),
+          Text('$vp', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15, color: Palette.ink)),
+          const SizedBox(width: 5),
+          Icon(GameIcons.cards, size: 13, color: tooMany ? Palette.tokenRed : Palette.inkSoft),
+          Text('$cards', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: tooMany ? Palette.tokenRed : Palette.ink)),
+          if (hasArmy || hasRoad) ...[
+            const SizedBox(width: 3),
+            Icon(Icons.emoji_events, size: 13, color: Palette.gold),
+          ],
+        ]),
+      );
+    }
 
     final ck = g.ck;
     final stats = Wrap(spacing: 8, runSpacing: 2, children: [

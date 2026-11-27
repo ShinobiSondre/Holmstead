@@ -75,11 +75,11 @@ GameController game(int players, {int moves = 0, GameMode mode = GameMode.origin
 void main() {
   for (final MapEntry(key: phone, value: size) in sizes.entries) {
     testWidgets('$phone: home', (tester) async {
-      await shoot(tester, '$phone-home', size, () => const MaterialApp(home: SetupScreen()));
+      await shoot(tester, '$phone-home', size, () => const MaterialApp(debugShowCheckedModeBanner: false, home: SetupScreen()));
     }, skip: !_on);
 
     testWidgets('$phone: home, scrolled down', (tester) async {
-      await shoot(tester, '$phone-home-down', size, () => const MaterialApp(home: SetupScreen()), then: () async {
+      await shoot(tester, '$phone-home-down', size, () => const MaterialApp(debugShowCheckedModeBanner: false, home: SetupScreen()), then: () async {
         await tester.drag(find.byType(Scrollable).first, const Offset(0, -600));
         await tester.pump(const Duration(milliseconds: 500));
       });
@@ -87,13 +87,13 @@ void main() {
 
     for (final (n, moves) in const [(2, 0), (4, 120), (6, 200)]) {
       testWidgets('$phone: game, $n players', (tester) async {
-        await shoot(tester, '$phone-game-$n', size, () => MaterialApp(home: GameScreen(controller: game(n, moves: moves))));
+        await shoot(tester, '$phone-game-$n', size, () => MaterialApp(debugShowCheckedModeBanner: false, home: GameScreen(controller: game(n, moves: moves))));
       }, skip: !_on);
     }
 
     testWidgets('$phone: Plus page', (tester) async {
       Plus.instance.ownedForTests = true;
-      await shoot(tester, '$phone-plus', size, () => const MaterialApp(home: PlusScreen()));
+      await shoot(tester, '$phone-plus', size, () => const MaterialApp(debugShowCheckedModeBanner: false, home: PlusScreen()));
       Plus.instance.ownedForTests = false;
     }, skip: !_on);
   }

@@ -208,7 +208,11 @@ class _GameScreenState extends State<GameScreen> {
                   // narrow cover screen to its nearly square inner screen, get
                   // the stacked layout, which gives the board the most room.
                   final wide = box.maxWidth > box.maxHeight * 1.05 && box.maxWidth >= 640;
-                  return wide ? _wideLayout(box) : _tallLayout(box);
+                  if (wide) return _wideLayout(box);
+                  // Small, nearly square screens (a Galaxy Z Flip's outer
+                  // screen): slim player chips, the board, a compact hand.
+                  if (box.maxHeight < 620) return _tinyLayout(box);
+                  return _tallLayout(box);
                 }),
               ),
               if (overlay != null) Positioned.fill(child: overlay),
@@ -419,14 +423,82 @@ class _GameScreenState extends State<GameScreen> {
         ]);
       });
 
+  /// Tiny screens: a row of player chips (tap for the full boxes, the bank
+  /// and the log), the board, and a compact hand.
+  Widget _tinyLayout(BoxConstraints box) {
+    final n = c.game.playerCount;
+    return Column(children: [
+      SizedBox(
+        height: 44,
+        child: Row(children: [
+          Expanded(
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(6, 5, 6, 3),
+              children: [
+                for (var p = 0; p < n; p++)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 5),
+                    child: GestureDetector(
+                      onTap: _showTable,
+                      child: PlayerPanel(key: _panelKeys[p], controller: c, player: p, mini: true),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: _RoundButton(
+              child: IconButton(
+                key: _bankKey,
+                tooltip: tr('Bank, players and game log', 'Bank, spillere og spillogg'),
+                color: Colors.white,
+                visualDensity: VisualDensity.compact,
+                onPressed: _showTable,
+                icon: const Icon(Icons.account_balance),
+              ),
+            ),
+          ),
+        ]),
+      ),
+      Expanded(child: _boardArea(tiny: true)),
+      HandBar(controller: c, compact: true),
+    ]);
+  }
+
+  /// The bank, every player's full box and the game log, in a sheet.
+  void _showTable() => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Palette.panel,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+        builder: (context) => SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.9),
+            child: AnimatedBuilder(
+              animation: c,
+              builder: (context, _) => ListView(padding: const EdgeInsets.all(10), shrinkWrap: true, children: [
+                FittedBox(fit: BoxFit.scaleDown, child: BankPanel(controller: c, cardWidth: 18)),
+                for (var p = 0; p < c.game.playerCount; p++)
+                  Padding(padding: const EdgeInsets.only(top: 6), child: PlayerPanel(controller: c, player: p, compact: true)),
+                const SizedBox(height: 8),
+                SizedBox(height: 260, child: PanelBox(padding: EdgeInsets.zero, child: GameLog(controller: c))),
+              ]),
+            ),
+          ),
+        ),
+      );
+
   /// Whether the board is zoomed in: the instruction then fades away.
   final _boardZoomed = ValueNotifier(false);
 
   /// The board fills the whole area. The buttons and the instruction float
   /// on top; the board leaves room for them when shown whole, and when zoomed
   /// in it reaches all the way to the top while the instruction fades out.
-  Widget _boardArea() {
-    final topRoom = 100.0 + (c.game.isKnights ? 52 : 0);
+  Widget _boardArea({bool tiny = false}) {
+    // On tiny screens the instruction floats over the board's edge.
+    final topRoom = (tiny ? 56.0 : 100.0) + (c.game.isKnights ? 52 : 0);
     return Stack(children: [
         Positioned.fill(
           child: BoardView(controller: c, fitInsets: EdgeInsets.only(top: topRoom - 8), zoomed: _boardZoomed),

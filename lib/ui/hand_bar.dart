@@ -21,7 +21,11 @@ import 'sounds.dart';
 class HandBar extends StatelessWidget {
   final GameController controller;
   final bool stacked;
-  const HandBar({super.key, required this.controller, this.stacked = false});
+
+  /// Small screens (a Galaxy Z Flip's outer screen): cards over one row of
+  /// buttons that scrolls sideways, with less padding.
+  final bool compact;
+  const HandBar({super.key, required this.controller, this.stacked = false, this.compact = false});
 
   @override
   Widget build(BuildContext context) {
@@ -33,10 +37,16 @@ class HandBar extends StatelessWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
         boxShadow: [BoxShadow(color: Colors.black38, blurRadius: 8, offset: Offset(0, -2))],
       ),
-      padding: const EdgeInsets.fromLTRB(10, 12, 10, 8),
+      padding: compact ? const EdgeInsets.fromLTRB(6, 4, 6, 4) : const EdgeInsets.fromLTRB(10, 12, 10, 8),
       child: SafeArea(
         top: false,
-        child: stacked
+        child: compact
+            ? Column(mainAxisSize: MainAxisSize.min, children: [
+                hand,
+                const SizedBox(height: 4),
+                SingleChildScrollView(scrollDirection: Axis.horizontal, child: actions),
+              ])
+            : stacked
             ? Column(mainAxisSize: MainAxisSize.min, children: [hand, const SizedBox(height: 10), actions])
             : Row(children: [Expanded(child: hand), const SizedBox(width: 10), actions]),
       ),
