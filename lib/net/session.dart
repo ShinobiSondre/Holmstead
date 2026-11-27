@@ -14,6 +14,7 @@ import '../ui/game_controller.dart';
 import '../ui/i18n.dart';
 import '../ui/palette.dart';
 import '../ui/photos.dart';
+import 'desktop_notify.dart';
 import 'online_transport.dart';
 import 'protocol.dart';
 import 'saved_games.dart';
@@ -650,6 +651,10 @@ class ClientSession extends ChangeNotifier {
         PhotoBook.instance.put(who, data);
       case Hurried(:final from, :final to):
         controller?.onHurried(from, to);
+        if (to == seat && controller != null) {
+          final who = controller!.nameOf(from);
+          DesktopNotify.show(tr('$who says hurry up!', '$who ber deg skynde deg!'), tr("It's your turn.", 'Det er din tur.'), id: 'turn');
+        }
       case Emoted(:final from, :final emoji):
         controller?.onEmote(from, emoji);
       case ErrorMessage(message: final text):
@@ -732,6 +737,8 @@ class ClientSession extends ChangeNotifier {
     final c = controller;
     if (c == null || _resyncing || index < _log.length) return;
     if (index > _log.length) return _resync();
+    final me = seat;
+    final wasWaiting = me != null && waitingOn(c.game).contains(me);
     final error = c.game.apply(entry.player, entry.action);
     _log.add(entry);
     // On the server a move the rules turn down changes nothing, on every
@@ -753,6 +760,11 @@ class ClientSession extends ChangeNotifier {
     if (c.game.phase == Phase.gameOver) {
       SavedGames.setLastJoined(null).catchError((_) {});
       _saveOnline(null);
+    }
+    // On the Mac, a notification if it just became this player's turn.
+    if (me != null && !wasWaiting && waitingOn(c.game).contains(me)) {
+      final where = joined?.name;
+      DesktopNotify.show(tr('Your turn', 'Din tur'), where == null ? tr('Holmstead is waiting for you.', 'Holmstead venter på deg.') : tr('In $where', 'I $where'), id: 'turn');
     }
     c.changed();
   }

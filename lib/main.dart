@@ -14,6 +14,7 @@ import 'ui/weather.dart';
 import 'store/plus.dart';
 import 'ui/friends_screen.dart';
 import 'net/push.dart';
+import 'net/desktop_notify.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -37,6 +38,8 @@ Future<void> main() async {
     await Language.instance.load(WidgetsBinding.instance.platformDispatcher.locale.languageCode);
   } catch (_) {}
   runApp(const HolmsteadApp());
+  // On the Mac: its own notifications while it runs in the background.
+  DesktopNotify.start();
   // Holmstead Plus: what was bought, and the store's price.
   Plus.instance.start();
   // Invite notifications (once Firebase is set up).

@@ -61,7 +61,12 @@ class Updater extends ChangeNotifier with WidgetsBindingObserver {
   /// Play, so they never update themselves.
   static const store = String.fromEnvironment('STORE');
 
-  static bool get supported => !kIsWeb && Platform.isAndroid && store != 'play';
+  /// The Mac app's build number (set by the Mac build); 0 in builds made by hand.
+  static const macBuild = int.fromEnvironment('MAC_BUILD');
+
+  static bool get _mac => !kIsWeb && Platform.isMacOS;
+
+  static bool get supported => !kIsWeb && ((Platform.isAndroid && store != 'play') || (Platform.isMacOS && macBuild > 0));
 
   void _set(UpdateStage s) {
     stage = s;
@@ -74,10 +79,14 @@ class Updater extends ChangeNotifier with WidgetsBindingObserver {
     _started = true;
     WidgetsBinding.instance.addObserver(this);
     Timer.periodic(_every, (_) => check());
-    try {
-      currentBuild = await _channel.invokeMethod<int>('buildNumber') ?? 0;
-    } catch (_) {
-      return;
+    if (_mac) {
+      currentBuild = macBuild;
+    } else {
+      try {
+        currentBuild = await _channel.invokeMethod<int>('buildNumber') ?? 0;
+      } catch (_) {
+        return;
+      }
     }
     await check();
   }
@@ -114,8 +123,42 @@ class Updater extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  /// (build number, APK url, APK size, notes) of the newest release, or null.
-  Future<(int, String, int, String)?> _latestRelease() async {
+  /// (build number, download url, size, notes) of the newest release for
+  /// this kind of computer, or null.
+  Future<(int, String, int, String)?> _latestRelease() => _mac ? _latestMac() : _latestAndroid();
+
+  /// Mac builds are published as "mac-N" releases (never "latest", which is
+  /// the phones'), each with a zip of the app.
+  Future<(int, String, int, String)?> _latestMac() async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
+    try {
+      final req = await client
+          .getUrl(Uri.parse('https://api.github.com/repos/$updateRepo/releases?per_page=40'))
+          .timeout(const Duration(seconds: 5));
+      req.headers
+        ..set(HttpHeaders.acceptHeader, 'application/vnd.github+json')
+        ..set(HttpHeaders.userAgentHeader, 'Holmstead');
+      final res = await req.close().timeout(const Duration(seconds: 6));
+      if (res.statusCode != 200) return null;
+      final body = await res.transform(utf8.decoder).join().timeout(const Duration(seconds: 8));
+      (int, String, int, String)? best;
+      for (final r in (jsonDecode(body) as List).cast<Map<String, dynamic>>()) {
+        final tag = RegExp(r'^mac-(\d+)$').firstMatch('${r['tag_name']}');
+        if (tag == null) continue;
+        final zip = (r['assets'] as List).cast<Map<String, dynamic>>().where((a) => '${a['name']}'.endsWith('.zip')).firstOrNull;
+        if (zip == null) continue;
+        final n = int.parse(tag.group(1)!);
+        if (best == null || n > best.$1) {
+          best = (n, '${zip['browser_download_url']}', (zip['size'] as num).toInt(), '${r['body'] ?? ''}'.split('\n').first.trim());
+        }
+      }
+      return best;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<(int, String, int, String)?> _latestAndroid() async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
     try {
       final req = await client
@@ -141,9 +184,15 @@ class Updater extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> _download(String url, int size) async {
-    final folder = await _channel.invokeMethod<String>('updateFolder');
+    final String? folder;
+    if (_mac) {
+      final dir = Directory('${Directory.systemTemp.path}/holmstead-update')..createSync(recursive: true);
+      folder = dir.path;
+    } else {
+      folder = await _channel.invokeMethod<String>('updateFolder');
+    }
     if (folder == null) return;
-    final file = File('$folder/hexlands-build-$newBuild.apk');
+    final file = File(_mac ? '$folder/Holmstead-mac-$newBuild.zip' : '$folder/hexlands-build-$newBuild.apk');
     // Old downloads are no use any more.
     for (final f in Directory(folder).listSync()) {
       if (f.path != file.path) {
@@ -205,6 +254,11 @@ class Updater extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> _install(String path) async {
     _apkPath = path;
+    if (_mac) {
+      // Downloaded: the player picks when to restart into it.
+      _set(UpdateStage.ready);
+      return;
+    }
     final allowed = await _channel.invokeMethod<bool>('canInstall') ?? false;
     if (!allowed) {
       _set(UpdateStage.needsPermission);
@@ -227,9 +281,49 @@ class Updater extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> allowInstalls() => _channel.invokeMethod('openInstallSettings');
 
   /// Tries the installer again (after the switch, or after "Cancel" in it).
+  /// On a Mac: swaps in the new app and restarts.
   Future<void> installNow() async {
     final p = _apkPath;
-    if (p != null) await _install(p);
+    if (p == null) return;
+    if (_mac) {
+      await _replaceMacApp(p);
+    } else {
+      await _install(p);
+    }
+  }
+
+  /// Unzips the new app, and leaves a little script to put it where this one
+  /// is once this one has quit, and open it. Then quits.
+  Future<void> _replaceMacApp(String zip) async {
+    _set(UpdateStage.installing);
+    try {
+      // .../Holmstead.app/Contents/MacOS/Holmstead -> .../Holmstead.app
+      final current = File(Platform.resolvedExecutable).parent.parent.parent.path;
+      if (!current.endsWith('.app')) throw const FileSystemException('not an app bundle');
+      final dir = Directory('${File(zip).parent.path}/new-$newBuild');
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
+      dir.createSync(recursive: true);
+      final unzip = await Process.run('/usr/bin/ditto', ['-x', '-k', zip, dir.path]);
+      if (unzip.exitCode != 0) throw ProcessException('ditto', [], '${unzip.stderr}', unzip.exitCode);
+      final fresh = dir.listSync().whereType<Directory>().firstWhere((d) => d.path.endsWith('.app'));
+      final script = File('${dir.path}/swap.sh');
+      script.writeAsStringSync('''#!/bin/sh
+# Wait for Holmstead to quit, put the new one in its place, and open it.
+while kill -0 $pid 2>/dev/null; do sleep 0.3; done
+OLD="\$1"; NEW="\$2"
+if mv "\$OLD" "\$OLD.old" 2>/dev/null; then
+  if mv "\$NEW" "\$OLD"; then rm -rf "\$OLD.old"; else mv "\$OLD.old" "\$OLD"; fi
+fi
+xattr -dr com.apple.quarantine "\$OLD" 2>/dev/null
+open "\$OLD"
+''');
+      await Process.start('/bin/sh', [script.path, current, fresh.path], mode: ProcessStartMode.detached);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      exit(0);
+    } catch (_) {
+      _fail(tr("The update couldn't be put in place. Download it from the releases page instead.",
+          'Oppdateringen kunne ikke legges på plass. Last den ned fra utgivelsessiden i stedet.'));
+    }
   }
 
   /// Stops and hides this update. It is offered again after a restart, or
@@ -298,6 +392,11 @@ class _UpdateCard extends StatelessWidget {
           tr('Android needs to let Holmstead update itself. Tap Allow, turn the switch on, then come back.',
               'Android må la Holmstead oppdatere seg selv. Trykk Tillat, slå på bryteren og kom tilbake.'),
         ),
+      UpdateStage.installing when Platform.isMacOS => (
+          Icons.system_update,
+          tr('Updating…', 'Oppdaterer…'),
+          tr('Holmstead restarts in a moment.', 'Holmstead starter på nytt om et øyeblikk.'),
+        ),
       UpdateStage.installing => (
           Icons.system_update,
           tr('Installing…', 'Installerer…'),
@@ -307,7 +406,9 @@ class _UpdateCard extends StatelessWidget {
       UpdateStage.ready => (
           Icons.system_update,
           tr('Ready to update', 'Klar til å oppdatere'),
-          tr('Build ${u.newBuild} is downloaded.', 'Versjon ${u.newBuild} er lastet ned.'),
+          Platform.isMacOS
+              ? tr('Build ${u.newBuild} is downloaded. Update now restarts Holmstead.', 'Versjon ${u.newBuild} er lastet ned. Oppdater nå starter Holmstead på nytt.')
+              : tr('Build ${u.newBuild} is downloaded.', 'Versjon ${u.newBuild} er lastet ned.'),
         ),
       UpdateStage.failed => (
           Icons.cloud_off,

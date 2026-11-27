@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 
+import '../ui/i18n.dart';
+import 'desktop_notify.dart';
 import 'json_file.dart';
 import 'online_transport.dart';
 
@@ -149,7 +151,10 @@ class Friends extends ChangeNotifier with WidgetsBindingObserver {
       invites.where((i) => i.room.toUpperCase() == _inRoom).toList().forEach(dismiss);
       for (final i in invites) {
         // Each invite pops up once; inviting again to the same room is a new invite.
-        if (_seen.add('${i.room}@${i.at.millisecondsSinceEpoch}')) fresh = i;
+        if (_seen.add('${i.room}@${i.at.millisecondsSinceEpoch}')) {
+          fresh = i;
+          DesktopNotify.show(tr('Game invite', 'Spillinvitasjon'), tr('${i.from} invites you to ${i.name}', '${i.from} inviterer deg til ${i.name}'), id: 'invite-${i.room}');
+        }
       }
       if (fresh != null) await _file.update({'seen': _seen.toList().reversed.take(50).toList()});
       notifyListeners();

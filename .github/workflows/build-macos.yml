@@ -1,10 +1,14 @@
 # Builds the Mac app and publishes it as a zip on the releases repo, next to
 # the Android builds but never as the "latest" release (the phones' updater
-# reads that). Started by hand from the Actions tab: Mac build time costs more.
+# reads that). The Mac app finds these "mac-N" releases and updates itself.
+# Mac build time costs ten times as much, so it runs once a night (only if
+# something changed since the last Mac build) and by hand from the Actions tab.
 name: Build Mac app
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '17 2 * * *' # 03:17 in Norway (winter time)
 
 permissions:
   contents: read
@@ -16,27 +20,45 @@ jobs:
     env:
       RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: subosito/flutter-action@v2
+      - name: Anything new since the last Mac build?
+        id: new
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh api repos/ShinobiSondre/Hexlands-releases/releases --jq '[.[] | select(.tag_name | startswith("mac-"))][0].body // ""')
+          if [ "${{ github.event_name }}" = "schedule" ] && echo "$last" | grep -q "${GITHUB_SHA::7}"; then
+            echo "Nothing new since the last Mac build."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.new.outputs.skip != 'true'
+        uses: actions/checkout@v5
+      - if: steps.new.outputs.skip != 'true'
+        uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
-      - run: flutter pub get
-      - run: flutter build macos --release --build-number=${{ github.run_number }} --dart-define=MAP_API=${{ vars.MAP_API }}
+      - if: steps.new.outputs.skip != 'true'
+        run: flutter pub get
+      - if: steps.new.outputs.skip != 'true'
+        run: flutter build macos --release --build-number=${{ github.run_number }} --dart-define=MAC_BUILD=${{ github.run_number }} --dart-define=MAP_API=${{ vars.MAP_API }}
       - name: Zip the app
+        if: steps.new.outputs.skip != 'true'
         run: |
           app=$(ls -d build/macos/Build/Products/Release/*.app | head -1)
           echo "Built $app"
           ditto -c -k --sequesterRsrc --keepParent "$app" Holmstead-mac-${{ github.run_number }}.zip
           ls -la Holmstead-mac-*.zip
       - name: Publish
+        if: steps.new.outputs.skip != 'true'
         uses: softprops/action-gh-release@v2
         with:
           repository: ShinobiSondre/Hexlands-releases
           token: ${{ env.RELEASES_TOKEN }}
           tag_name: mac-${{ github.run_number }}
           name: Holmstead for Mac ${{ github.run_number }}
-          body: The Mac app. Unzip, move Holmstead to Applications, and the first time right-click it and choose Open.
+          body: |
+            The Mac app (${{ github.sha }}). Unzip and move Holmstead to Applications. The first time, macOS asks: open System Settings > Privacy & Security and choose Open Anyway. After that it updates itself.
           files: Holmstead-mac-${{ github.run_number }}.zip
           prerelease: true
           make_latest: false
