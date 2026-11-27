@@ -44,7 +44,13 @@ class HandBar extends StatelessWidget {
             ? Column(mainAxisSize: MainAxisSize.min, children: [
                 hand,
                 const SizedBox(height: 4),
-                SingleChildScrollView(scrollDirection: Axis.horizontal, child: actions),
+                Row(children: [
+                  Expanded(
+                    child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: _Actions(controller, part: _Part.rest)),
+                  ),
+                  const SizedBox(width: 6),
+                  _Actions(controller, part: _Part.main),
+                ]),
               ])
             : stacked
             ? Column(mainAxisSize: MainAxisSize.min, children: [hand, const SizedBox(height: 10), actions])
@@ -400,9 +406,14 @@ Future<void> playProgress(BuildContext context, GameController c, ProgressCard c
   }
 }
 
+/// Which buttons: all of them, all but the main one (Roll, End turn), or
+/// only the main one.
+enum _Part { all, rest, main }
+
 class _Actions extends StatelessWidget {
   final GameController c;
-  const _Actions(this.c);
+  final _Part part;
+  const _Actions(this.c, {this.part = _Part.all});
 
   @override
   Widget build(BuildContext context) {
@@ -428,6 +439,35 @@ class _Actions extends StatelessWidget {
 
     final rollPhase = myTurn && g.phase == Phase.roll;
 
+    final Widget main = g.phase == Phase.specialBuild
+        ?         _BigButton(
+          label: tr('Done', 'Ferdig'),
+          icon: Icons.check,
+          color: const Color(0xFF3F51B5),
+          onTap: bonus ? () => c.act(p, const EndTurn()) : null,
+          onBlocked: () => c.explain(tr('Not your bonus build', 'Ikke din byggerunde'), tr("It's ${c.nameOf(p)}'s turn to build. Wait for yours.", "Det er ${c.nameOf(p)} sin tur til å bygge. Vent på din.")),
+        )
+      : (g.phase == Phase.roll || !g.hasRolled && !g.isSetup && g.phase != Phase.main)
+        ?         _RollNudge(
+          key: ValueKey('roll-${g.turn}-$p'),
+          active: rollPhase,
+          onNudge: () => c.showInfo(tr("It's your turn: roll the dice!", 'Det er din tur: kast terningene!')),
+          child: _BigButton(
+            label: tr('Roll', 'Kast'),
+            icon: Icons.casino,
+            color: Palette.accent,
+            onTap: rollPhase ? () => c.act(p, const RollDice()) : null,
+            onBlocked: c.explainRoll,
+          ),
+        )
+      :         _BigButton(
+          label: tr('End turn', 'Avslutt tur'),
+          icon: Icons.skip_next,
+          color: const Color(0xFF3F51B5),
+          onTap: inMain ? () => c.act(p, const EndTurn()) : null,
+          onBlocked: c.explainEndTurn,
+        );
+    if (part == _Part.main) return main;
     return Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
       _ActionButton(
         tooltip: tr('Trade', 'Bytt'),
@@ -548,36 +588,7 @@ class _Actions extends StatelessWidget {
         onBlocked: c.explainUndo,
         child: const Icon(Icons.undo, size: 24, color: Palette.ink),
       ),
-      const SizedBox(width: 4),
-      if (g.phase == Phase.specialBuild)
-        _BigButton(
-          label: tr('Done', 'Ferdig'),
-          icon: Icons.check,
-          color: const Color(0xFF3F51B5),
-          onTap: bonus ? () => c.act(p, const EndTurn()) : null,
-          onBlocked: () => c.explain(tr('Not your bonus build', 'Ikke din byggerunde'), tr("It's ${c.nameOf(p)}'s turn to build. Wait for yours.", "Det er ${c.nameOf(p)} sin tur til å bygge. Vent på din.")),
-        )
-      else if (g.phase == Phase.roll || !g.hasRolled && !g.isSetup && g.phase != Phase.main)
-        _RollNudge(
-          key: ValueKey('roll-${g.turn}-$p'),
-          active: rollPhase,
-          onNudge: () => c.showInfo(tr("It's your turn: roll the dice!", 'Det er din tur: kast terningene!')),
-          child: _BigButton(
-            label: tr('Roll', 'Kast'),
-            icon: Icons.casino,
-            color: Palette.accent,
-            onTap: rollPhase ? () => c.act(p, const RollDice()) : null,
-            onBlocked: c.explainRoll,
-          ),
-        )
-      else
-        _BigButton(
-          label: tr('End turn', 'Avslutt tur'),
-          icon: Icons.skip_next,
-          color: const Color(0xFF3F51B5),
-          onTap: inMain ? () => c.act(p, const EndTurn()) : null,
-          onBlocked: c.explainEndTurn,
-        ),
+      if (part != _Part.rest) ...[const SizedBox(width: 4), main],
     ]);
   }
 
