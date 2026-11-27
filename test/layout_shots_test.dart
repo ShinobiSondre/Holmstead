@@ -1,0 +1,100 @@
+// Screenshots of the main screens at phone sizes, for checking layouts by
+// eye. Only runs when SHOTS is set (the "Layout screenshots" workflow):
+//   SHOTS=1 flutter test --update-goldens test/layout_shots_test.dart
+// Each picture goes in test/shots/, with any layout errors in a .txt beside it.
+import 'dart:io';
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hexlands/engine/game.dart';
+import 'package:hexlands/engine/settings.dart';
+import 'package:hexlands/store/plus.dart';
+import 'package:hexlands/ui/game_controller.dart';
+import 'package:hexlands/ui/game_screen.dart';
+import 'package:hexlands/ui/plus_screen.dart';
+import 'package:hexlands/ui/setup_screen.dart';
+
+import 'random_player.dart';
+
+final _on = Platform.environment.containsKey('SHOTS');
+
+/// The phones: logical size (points).
+const sizes = {
+  'flip-cover': Size(360, 400), // Galaxy Z Flip outer screen
+  'flip-inner': Size(412, 915), // Galaxy Z Flip opened
+};
+
+Future<void> shoot(WidgetTester tester, String name, Size size, Widget Function() build, {Future<void> Function()? then}) async {
+  Directory('test/shots').createSync(recursive: true);
+  tester.view.physicalSize = size * 3;
+  tester.view.devicePixelRatio = 3;
+  final problems = <String>[];
+  final before = FlutterError.onError;
+  FlutterError.onError = (d) => problems.add(d.exceptionAsString().split('\n').take(3).join(' '));
+  try {
+    await tester.pumpWidget(build());
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    if (then != null) await then();
+    await expectLater(find.byType(MaterialApp).first, matchesGoldenFile('shots/$name.png'));
+  } catch (e) {
+    problems.add('$e');
+  } finally {
+    FlutterError.onError = before;
+  }
+  File('test/shots/$name.txt').writeAsStringSync(problems.isEmpty ? 'ok\n' : '${problems.toSet().join('\n')}\n');
+  await tester.pumpWidget(const SizedBox());
+  tester.view.reset();
+}
+
+GameController game(int players, {int moves = 0, GameMode mode = GameMode.original}) {
+  const names = ['Anna', 'Bo', 'Cy', 'Di', 'Ed', 'Fi'];
+  const colors = [Color(0xFFE0443E), Color(0xFF2F6FDE), Color(0xFF2E9E4F), Color(0xFFF2A33A), Color(0xFF8E5BD0), Color(0xFF6D4C41)];
+  final c = GameController(
+    players: [for (var i = 0; i < players; i++) PlayerSetup(names[i], colors[i])],
+    seed: 4,
+    settings: GameSettings(mode: mode),
+    hideHandsBetweenTurns: false,
+  );
+  c.dismissStartingRoll();
+  final rng = Random(3);
+  for (var i = 0; i < moves && c.game.phase != Phase.gameOver; i++) {
+    final (p, a) = randomMove(c.game, rng);
+    try {
+      c.game.apply(p, a);
+    } catch (_) {}
+  }
+  while (c.splash != null) {
+    c.dismissSplash();
+  }
+  return c;
+}
+
+void main() {
+  for (final MapEntry(key: phone, value: size) in sizes.entries) {
+    testWidgets('$phone: home', (tester) async {
+      await shoot(tester, '$phone-home', size, () => const MaterialApp(home: SetupScreen()));
+    }, skip: !_on);
+
+    testWidgets('$phone: home, scrolled down', (tester) async {
+      await shoot(tester, '$phone-home-down', size, () => const MaterialApp(home: SetupScreen()), then: () async {
+        await tester.drag(find.byType(Scrollable).first, const Offset(0, -600));
+        await tester.pump(const Duration(milliseconds: 500));
+      });
+    }, skip: !_on);
+
+    for (final (n, moves) in const [(2, 0), (4, 120), (6, 200)]) {
+      testWidgets('$phone: game, $n players', (tester) async {
+        await shoot(tester, '$phone-game-$n', size, () => MaterialApp(home: GameScreen(controller: game(n, moves: moves))));
+      }, skip: !_on);
+    }
+
+    testWidgets('$phone: Plus page', (tester) async {
+      Plus.instance.ownedForTests = true;
+      await shoot(tester, '$phone-plus', size, () => const MaterialApp(home: PlusScreen()));
+      Plus.instance.ownedForTests = false;
+    }, skip: !_on);
+  }
+}

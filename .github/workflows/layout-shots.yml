@@ -1,0 +1,32 @@
+# Screenshots of the main screens at phone sizes (test/layout_shots_test.dart),
+# pushed to the layout-shots branch so they can be looked at. Run by hand.
+name: Layout screenshots
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Take the screenshots
+        run: SHOTS=1 flutter test --update-goldens test/layout_shots_test.dart || true
+      - name: Put them on the layout-shots branch
+        run: |
+          cd test/shots
+          ls -la
+          git init -q
+          git checkout -q -b layout-shots
+          git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Layout screenshots for ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" layout-shots
