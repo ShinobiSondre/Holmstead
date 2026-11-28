@@ -15,6 +15,15 @@ class Friend {
 }
 
 /// A friend asking this player to join their online game.
+/// A friend who has Holmstead open right now: in an online room they're
+/// waiting in ([open]: others can join), in a game ([playing]), or neither.
+class FriendOnline {
+  final String? room;
+  final bool open, playing;
+  const FriendOnline({this.room, this.open = false, this.playing = false});
+  bool get canJoin => open && room != null;
+}
+
 class GameInvite {
   final String from, name, room;
   final DateTime at;
@@ -43,6 +52,28 @@ class Friends extends ChangeNotifier with WidgetsBindingObserver {
   List<Friend> requests = [];
   List<Friend> sent = [];
   List<GameInvite> invites = [];
+
+  /// Friends with Holmstead open right now, by friend code.
+  Map<String, FriendOnline> online = {};
+
+  /// Where this player is, for friends to see: an online room's code, and
+  /// whether it's still open to join (a lobby) or being played.
+  String? _room;
+  bool _roomOpen = false, _playing = false;
+
+  /// Holmstead is the app in front (not in the background).
+  bool _front = true;
+
+  /// This player is now in online room [room] (null: in none), waiting in its
+  /// lobby ([open]) or playing it.
+  void at({String? room, bool open = false, bool playing = false}) {
+    final r = room?.toUpperCase();
+    if (r == _room && open == _roomOpen && playing == _playing) return;
+    _room = r;
+    _roomOpen = open;
+    _playing = playing;
+    if (_started) refresh();
+  }
 
   /// Whether the server has this phone's notification address.
   bool serverHasPush = false;
@@ -101,13 +132,20 @@ class Friends extends ChangeNotifier with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      _front = true;
       _poll();
     } else if (state == AppLifecycleState.paused) {
+      // Gone to the background: friends no longer see this player online.
+      _front = false;
       _timer?.cancel();
+      refresh();
     }
   }
 
   Map<String, Object?> get _me => {'code': code, 'key': _key};
+
+  /// The state check also says where this player is.
+  Map<String, Object?> get _here => {..._me, 'here': _front, 'room': _room, 'open': _roomOpen, 'playing': _playing};
 
   static Future<Map<String, Object?>> _post(String op, Map<String, Object?> body) async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
@@ -137,7 +175,7 @@ class Friends extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> refresh() async {
     if (code == null) return _ensureRegistered();
     try {
-      final s = await _post('state', _me);
+      final s = await _post('state', _here);
       friends = _list(s['friends'])..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
       requests = _list(s['requests']);
       sent = _list(s['sent']);
@@ -146,6 +184,11 @@ class Friends extends ChangeNotifier with WidgetsBindingObserver {
         for (final e in (s['invites'] as List? ?? const []))
           GameInvite('${(e as Map)['from']}', '${e['name']}', '${e['room']}', DateTime.fromMillisecondsSinceEpoch((e['at'] as num).toInt())),
       ];
+      online = {
+        for (final MapEntry(:key, :value) in Map<String, Object?>.from(s['online'] as Map? ?? const {}).entries)
+          if (value is Map)
+            key: FriendOnline(room: value['room'] as String?, open: value['open'] == true, playing: value['playing'] == true),
+      };
       error = null;
       // Invites to the game this phone is already in are done with.
       invites.where((i) => i.room.toUpperCase() == _inRoom).toList().forEach(dismiss);

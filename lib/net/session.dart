@@ -15,6 +15,7 @@ import '../ui/i18n.dart';
 import '../ui/palette.dart';
 import '../ui/photos.dart';
 import 'desktop_notify.dart';
+import 'friends.dart';
 import 'online_transport.dart';
 import 'protocol.dart';
 import 'saved_games.dart';
@@ -639,6 +640,7 @@ class ClientSession extends ChangeNotifier {
         stage = ClientStage.lobby;
         // A room kept on the server can be gone back to, lobby and all.
         if (onServer) _saveOnline(false);
+        _tellFriends();
         notifyListeners();
       case Keeper(:final on):
         _keeper = on;
@@ -723,6 +725,7 @@ class ClientSession extends ChangeNotifier {
       c.setNotice(null);
     }
     stage = ClientStage.playing;
+    _tellFriends();
     final gameName = joined?.name;
     final l = link;
     if (l is OnlineClientLink) {
@@ -878,6 +881,7 @@ class ClientSession extends ChangeNotifier {
 
   void _end(String why) {
     stage = ClientStage.ended;
+    _tellFriends();
     message = why;
     controller?.setNotice(why);
     notifyListeners();
@@ -896,9 +900,22 @@ class ClientSession extends ChangeNotifier {
         .catchError((_) {});
   }
 
+  /// Friends see which online room this player is in, and can join it
+  /// while it's still in the lobby.
+  void _tellFriends() {
+    if (!onServer) return;
+    final room = joined?.id;
+    if (_closed || stage == ClientStage.ended || room == null) {
+      Friends.instance.at();
+    } else {
+      Friends.instance.at(room: room, open: stage == ClientStage.lobby, playing: stage == ClientStage.playing);
+    }
+  }
+
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    _tellFriends();
     _life?.dispose();
     // Leaving a game that's still going: it can still be rejoined from Rooms.
     if (stage == ClientStage.playing || stage == ClientStage.reconnecting) {

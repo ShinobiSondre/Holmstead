@@ -956,6 +956,13 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
                         ? const SizedBox(width: double.infinity)
                         : Padding(padding: const EdgeInsets.only(bottom: 14), child: _quickJoin()),
                   ),
+                  // Friends with Holmstead open: join the ones waiting in a room.
+                  ListenableBuilder(
+                    listenable: Friends.instance,
+                    builder: (context, _) => Friends.instance.online.isEmpty
+                        ? const SizedBox.shrink()
+                        : Padding(padding: const EdgeInsets.only(bottom: 14), child: _card(const OnlineFriends())),
+                  ),
                   if (_localSave != null || _hostedSave != null || _joinedGame != null) ...[
                     _card(_continueSection()),
                     const SizedBox(height: 14),

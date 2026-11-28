@@ -590,6 +590,10 @@ class _JoinScreenState extends State<JoinScreen> {
             ),
           ),
         ],
+        if (s.onServer && s.joined != null) ...[
+          const Divider(height: 26),
+          OnlineFriends(room: s.joined!.id, always: true),
+        ],
         if (s.seat != null && s.seat! < s.lobbyColors.length) ...[
           const Divider(height: 26),
           Text(tr('Your color', 'Fargen din'), style: TextStyle(fontWeight: FontWeight.w800)),

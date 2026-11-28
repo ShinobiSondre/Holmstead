@@ -85,8 +85,16 @@ export async function friendsFetch(request, env, ctx) {
       }
       return json({ ok: r.status === 200 }, r.status);
     }
-    case 'state':
-      return relay(await call(env, code, 'state', me));
+    case 'state': {
+      const r = await call(env, code, 'state', me);
+      if (r.status !== 200) return relay(r);
+      // Who's online: each open app says it's here (and in which room) when
+      // it looks for invites, every 20 seconds; a closed one says it left.
+      const room = typeof body.room === 'string' && /^[A-Z2-9]{5}$/.test(body.room.toUpperCase()) ? body.room.toUpperCase() : null;
+      await boardCall(env, body.here === false ? 'gone' : 'here', { code, room, open: body.open === true && !!room, playing: body.playing === true });
+      const seen = await boardCall(env, 'seen', { codes: r.data.friends.map((f) => f.code) });
+      return json({ ...r.data, online: seen.online || {} });
+    }
     case 'dismiss':
       return relay(await call(env, code, 'dismiss', { ...me, room: body.room }));
     case 'testpush': {
@@ -389,6 +397,9 @@ export class Player {
 export class Board {
   constructor(state) {
     this.state = state;
+    // Who's online right now: friend code -> when last seen, and where. Kept
+    // in memory only: if this is ever reset, apps fill it again within 20 seconds.
+    this.live = new Map();
   }
 
   async fetch(request) {
@@ -397,7 +408,25 @@ export class Board {
     const all = (await this.state.storage.get('b')) || {};
     const row = ([code, r]) => ({ code, name: r.n, wins: r.w, played: r.p });
     const rank = (rows) => rows.sort((x, y) => y.wins - x.wins || x.played - y.played || x.name.localeCompare(y.name));
+    const ONLINE_MS = 70 * 1000;
     switch (op) {
+      case 'here':
+        this.live.set(b.code, { t: Date.now(), room: b.room || null, open: !!b.open, playing: !!b.playing });
+        if (this.live.size > 5000) {
+          for (const [c, v] of this.live) if (Date.now() - v.t > ONLINE_MS) this.live.delete(c);
+        }
+        return json({ ok: true });
+      case 'gone':
+        this.live.delete(b.code);
+        return json({ ok: true });
+      case 'seen': {
+        const online = {};
+        for (const c of b.codes || []) {
+          const v = this.live.get(c);
+          if (v && Date.now() - v.t < ONLINE_MS) online[c] = { room: v.room, open: v.open, playing: v.playing };
+        }
+        return json({ online });
+      }
       case 'set':
         all[b.code] = { n: b.name, w: b.wins, p: b.played };
         await this.state.storage.put('b', all);

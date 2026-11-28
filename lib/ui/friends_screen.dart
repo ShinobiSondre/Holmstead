@@ -199,17 +199,20 @@ class _FriendsScreenState extends State<FriendsScreen> {
                         tr('No friends yet. Send your code to a friend, or type theirs above.',
                             'Ingen venner ennå. Send koden din til en venn, eller skriv inn deres over.'),
                         style: const TextStyle(color: Palette.inkSoft)),
-                  for (final fr in f.friends)
+                  for (final fr in [...f.friends]..sort((a, b) => (f.online.containsKey(b.code) ? 1 : 0) - (f.online.containsKey(a.code) ? 1 : 0)))
                     Card(
                       child: ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: Palette.oceanBottom,
-                          child: Text(fr.name.isEmpty ? '?' : fr.name[0].toUpperCase(),
-                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
-                        ),
+                        leading: _FriendAvatar(fr.name, online: f.online.containsKey(fr.code)),
                         title: Text(fr.name, style: const TextStyle(fontWeight: FontWeight.w800)),
-                        subtitle: Text(Friends.pretty(fr.code)),
-                        trailing: widget.inviteRoom != null
+                        subtitle: Text(f.online[fr.code] == null ? Friends.pretty(fr.code) : onlineStatus(f.online[fr.code]!)),
+                        trailing: widget.inviteRoom == null && (f.online[fr.code]?.canJoin ?? false)
+                            ? FilledButton.icon(
+                                style: FilledButton.styleFrom(backgroundColor: Palette.accent, visualDensity: VisualDensity.compact),
+                                onPressed: () => Friends.onJoin?.call(f.online[fr.code]!.room!),
+                                icon: const Icon(Icons.login, size: 16),
+                                label: Text(tr('Join', 'Bli med')),
+                              )
+                            : widget.inviteRoom != null
                             ? (_invited.contains(fr.code)
                                 ? const Icon(Icons.check_circle, color: Palette.accent)
                                 : FilledButton.icon(
@@ -357,4 +360,126 @@ class InviteBanner extends StatelessWidget {
           ]);
         },
       );
+}
+
+/// Friends with Holmstead open right now. In an online room's lobby ([room]
+/// set), friends not in it get an Invite button; elsewhere (the home
+/// screen), friends waiting in an open room get a Join button. Shows nothing
+/// when no friend is online, unless [always].
+class OnlineFriends extends StatefulWidget {
+  final String? room;
+  final bool always;
+  const OnlineFriends({super.key, this.room, this.always = false});
+
+  @override
+  State<OnlineFriends> createState() => _OnlineFriendsState();
+}
+
+class _OnlineFriendsState extends State<OnlineFriends> {
+  final _invited = <String>{};
+
+  Future<void> _invite(Friend fr) async {
+    final room = widget.room;
+    if (room == null) return;
+    setState(() => _invited.add(fr.code));
+    final r = await Friends.instance.invite(fr.code, room);
+    if (!mounted) return;
+    if (r.error != null) {
+      setState(() => _invited.remove(fr.code));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(r.error!)));
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Invited ${fr.name}', 'Inviterte ${fr.name}'))));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Friends.instance,
+        builder: (context, _) {
+          final f = Friends.instance;
+          final here = widget.room?.toUpperCase();
+          final list = [
+            for (final fr in f.friends)
+              if (f.online[fr.code] case final o? when here == null || o.room?.toUpperCase() != here) (fr, o),
+          ]..sort((a, b) => (b.$2.canJoin ? 1 : 0) - (a.$2.canJoin ? 1 : 0));
+          if (list.isEmpty && !widget.always) return const SizedBox.shrink();
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Row(children: [
+              const _OnlineDot(),
+              const SizedBox(width: 6),
+              Text(here == null ? tr('Online now', 'Pålogget nå') : tr('Friends online', 'Venner som er pålogget'),
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            ]),
+            const SizedBox(height: 4),
+            if (list.isEmpty)
+              Text(
+                  f.friends.isEmpty
+                      ? tr('Add friends on the Friends tab to see when they are online.', 'Legg til venner på Venner-fanen for å se når de er pålogget.')
+                      : tr('None of your friends are online right now.', 'Ingen av vennene dine er pålogget akkurat nå.'),
+                  style: const TextStyle(color: Palette.inkSoft)),
+            for (final (fr, o) in list)
+              ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: _FriendAvatar(fr.name, online: true),
+                title: Text(fr.name, style: const TextStyle(fontWeight: FontWeight.w800)),
+                subtitle: Text(onlineStatus(o)),
+                trailing: here != null
+                    ? (_invited.contains(fr.code)
+                        ? const Icon(Icons.check_circle, color: Palette.accent)
+                        : FilledButton.icon(
+                            style: FilledButton.styleFrom(backgroundColor: Palette.accent, visualDensity: VisualDensity.compact),
+                            onPressed: () => _invite(fr),
+                            icon: const Icon(Icons.send, size: 16),
+                            label: Text(tr('Invite', 'Inviter')),
+                          ))
+                    : (o.canJoin
+                        ? FilledButton.icon(
+                            style: FilledButton.styleFrom(backgroundColor: Palette.accent, visualDensity: VisualDensity.compact),
+                            onPressed: () => Friends.onJoin?.call(o.room!),
+                            icon: const Icon(Icons.login, size: 16),
+                            label: Text(tr('Join', 'Bli med')),
+                          )
+                        : null),
+              ),
+          ]);
+        },
+      );
+}
+
+/// What an online friend is doing, in a few words.
+String onlineStatus(FriendOnline o) => o.canJoin
+    ? tr('Waiting in a room - join them', 'Venter i et rom - bli med')
+    : o.playing
+        ? tr('Playing a game', 'Spiller et spill')
+        : tr('Online', 'Pålogget');
+
+class _OnlineDot extends StatelessWidget {
+  const _OnlineDot();
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 10,
+        height: 10,
+        decoration: BoxDecoration(
+          color: const Color(0xFF2ECC71),
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.white, width: 1.5),
+        ),
+      );
+}
+
+/// A friend's initial, with a green dot when they're online.
+class _FriendAvatar extends StatelessWidget {
+  final String name;
+  final bool online;
+  const _FriendAvatar(this.name, {this.online = false});
+
+  @override
+  Widget build(BuildContext context) => Stack(clipBehavior: Clip.none, children: [
+        CircleAvatar(
+          backgroundColor: Palette.oceanBottom,
+          child: Text(name.isEmpty ? '?' : name[0].toUpperCase(), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
+        ),
+        if (online) const Positioned(right: -1, bottom: -1, child: _OnlineDot()),
+      ]);
 }
