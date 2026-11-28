@@ -57,7 +57,12 @@ class PlusScreen extends StatelessWidget {
               borderRadius: BorderRadius.circular(18),
             ),
             child: Column(children: [
-              const Icon(Icons.workspace_premium, color: Palette.gold, size: 54),
+              // A tester unlock looks just like a purchase; long-press the
+              // badge to lock Plus again.
+              GestureDetector(
+                onLongPress: plus.tester ? plus.dropTesterUnlock : null,
+                child: const Icon(Icons.workspace_premium, color: Palette.gold, size: 54),
+              ),
               Text(plus.owned ? tr('You have Plus. Thank you!', 'Du har Plus. Tusen takk!') : tr('Make Holmstead yours', 'Gjør Holmstead til ditt'),
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900)),
@@ -94,11 +99,7 @@ class PlusScreen extends StatelessWidget {
                 child: Text(tr('I have a tester code', 'Jeg har en testerkode'), style: const TextStyle(color: Palette.inkSoft)),
               ),
           ],
-          if (plus.tester)
-            TextButton(
-              onPressed: plus.dropTesterUnlock,
-              child: Text(tr('Unlocked with a tester code. Lock again', 'Låst opp med testerkode. Lås igjen'), style: const TextStyle(color: Palette.inkSoft)),
-            ),
+
           if (plus.error != null)
             Padding(
               padding: const EdgeInsets.only(top: 6),

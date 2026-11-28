@@ -41,13 +41,17 @@ class Plus extends ChangeNotifier {
   /// Builds from the Play Store unlock Plus only by buying it.
   static bool get testerCodesAllowed => const String.fromEnvironment('STORE') != 'play';
 
-  static const _testerHash = 'e6fd7c7bf4dd9eaf9716b248277deb6acfd8e8f0ad91d983141f1415e4b834cb';
+  /// Checks of the tester codes (the codes themselves aren't kept here).
+  static const _testerHashes = {
+    'e6fd7c7bf4dd9eaf9716b248277deb6acfd8e8f0ad91d983141f1415e4b834cb',
+    'fd1c4b6a9c20aa2ec1cb0c19ab9304e7a59dade7f13816729c070bb33eca0915',
+  };
 
   /// Tries a tester code. True if it unlocked Plus on this phone.
   Future<bool> redeemTesterCode(String code) async {
     if (!testerCodesAllowed) return false;
     final hash = sha256.convert(utf8.encode(code.trim().toUpperCase())).toString();
-    if (hash != _testerHash) return false;
+    if (!_testerHashes.contains(hash)) return false;
     _tester = true;
     await _file.update({'tester': true});
     notifyListeners();
