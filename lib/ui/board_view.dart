@@ -258,16 +258,15 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
     return LayoutBuilder(builder: (context, constraints) {
       final size = Size(constraints.maxWidth, constraints.maxHeight);
       final geo = _BoardGeometry(c.game.board, size, widget.fitInsets);
-      final focus = _fullBoardFocus;
-      if (focus != null && _lastSize != size) {
-        // Just went full-board (or back): zoom in on the double-tapped spot,
-        // now that the board has its new size.
-        _fullBoardFocus = null;
-        final at = geo.toScreen(focus.dx, focus.dy);
+      final plan = _plan;
+      final planning = plan != null && DateTime.now().isBefore(_planUntil);
+      if (planning && _lastSize != size) {
+        // Just went full-board (or back): the board has its new size now, so
+        // zoom in on the double-tapped spot, or back to where it was.
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _zoomTo(at, size, _placeZoom);
+          if (mounted && identical(_plan, plan)) _runPlan(plan, size, geo);
         });
-      } else if (_lastSize != null && _lastSize!.width != size.width && _zoom.value != Matrix4.identity()) {
+      } else if (!planning && _lastSize != null && _lastSize!.width != size.width && _zoom.value != Matrix4.identity()) {
         // Folding or unfolding the phone (or turning it) changes the board's
         // width; a zoom made for the old width would point at the wrong spot.
         // (The height changes all the time, as the hand grows and shrinks:
@@ -277,6 +276,7 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
           if (mounted) _zoom.value = Matrix4.identity();
         });
       }
+      _geo = geo;
       _lastSize = size;
       // Lets cards fly out of the hex that made them, zoomed in or not.
       c.hexOnScreen = (hex) {
@@ -428,21 +428,50 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
   /// When and where the last tap that hit nothing was, to spot a double-tap.
   (DateTime, Offset)? _lastEmptyTap;
 
-  /// Where to zoom in once full-board mode has taken the whole screen (in
-  /// board units).
-  Offset? _fullBoardFocus;
+  /// What a double-tap asked for, done once the board has its new size:
+  /// a spot to zoom in on (in board units), or the zoom to go back to.
+  Object? _plan;
+  DateTime _planUntil = DateTime(0);
+  double _planScale = _placeZoom;
+
+  /// The zoom (and position) from before the double-tap zoomed in.
+  Matrix4? _beforeDouble;
+
+  /// The board's geometry as last built.
+  _BoardGeometry? _geo;
+
+  void _runPlan(Object plan, Size size, _BoardGeometry geo) {
+    if (plan is Offset) {
+      _zoomTo(geo.toScreen(plan.dx, plan.dy), size, _planScale);
+    } else if (plan is Matrix4) {
+      _animateZoom(plan);
+    }
+  }
 
   void _toggleFullBoard(Offset boardPoint, Size size) {
     final full = widget.fullBoard;
-    if (full == null) return;
-    if (!full.value) {
-      _fullBoardFocus = boardPoint;
-      full.value = true;
+    final Object plan;
+    if (full == null ? _beforeDouble == null : !full.value) {
+      // Zoom in, and remember where we were.
+      _beforeDouble = _zoom.value.clone();
+      _planScale = min(3.0, max(_placeZoom, _zoom.value.getMaxScaleOnAxis() * 1.5));
+      plan = boardPoint;
+      full?.value = true;
     } else {
-      full.value = false;
+      // Zoom back out to exactly where we were before.
+      plan = _beforeDouble ?? Matrix4.identity();
+      _beforeDouble = null;
       _zoomedForPlacing = false;
-      _animateZoom(Matrix4.identity());
+      full?.value = false;
     }
+    _plan = plan;
+    _planUntil = DateTime.now().add(const Duration(milliseconds: 900));
+    // If the board keeps its size (nothing to hide around it), go now.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final geo = _geo, s = _lastSize;
+      if (!mounted || !identical(_plan, plan) || geo == null || s == null || s != size) return;
+      _runPlan(plan, s, geo);
+    });
   }
 }
 

@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../net/friends.dart';
@@ -590,21 +591,36 @@ class _GameScreenState extends State<GameScreen> {
           : Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: d == Dock.right ? parts.reversed.toList() : parts);
     }
 
+    // The board fills the whole screen; the panels lie on top of it, and
+    // the map is fitted into the space they leave free.
+    final ins = EdgeInsets.fromLTRB(_dockSizes[Dock.left]?.width ?? 0, _dockSizes[Dock.top]?.height ?? 0,
+        _dockSizes[Dock.right]?.width ?? 0, _dockSizes[Dock.bottom]?.height ?? 0);
+    Widget measured(Dock d) => _Measure(
+          onSize: (size) {
+            if (!mounted || _dockSizes[d] == size) return;
+            setState(() => _dockSizes[d] = size);
+          },
+          child: side(d),
+        );
     return Stack(children: [
+      Positioned.fill(child: _boardArea(menu: false, dockInsets: ins)),
       Column(children: [
-        side(Dock.top),
+        measured(Dock.top),
         Expanded(
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            side(Dock.left),
-            Expanded(child: _boardArea(menu: false)),
-            side(Dock.right),
+            measured(Dock.left),
+            const Expanded(child: SizedBox()),
+            measured(Dock.right),
           ]),
         ),
-        side(Dock.bottom),
+        measured(Dock.bottom),
       ]),
       if (l.editing) Positioned.fill(child: _EditOverlay(dragging: _dragging)),
     ]);
   }
+
+  /// How much room the panels at each edge take, measured after layout.
+  final Map<Dock, Size> _dockSizes = {};
 
   /// One panel at its edge: itself, or a little tab when tucked away.
   Widget _dockPanel(Panel p, Dock d) {
@@ -617,8 +633,48 @@ class _GameScreenState extends State<GameScreen> {
       Panel.tools => across ? ToolRow(controller: c) : Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: ToolColumn(controller: c)),
       Panel.hand => HandBar(controller: c, sideTools: true),
     };
-    if (!l.editing) return body;
+    if (!l.editing) return _withTuck(p, d, body);
     return _EditFrame(panel: p, dragging: _dragging, small: l.isSmall(p), child: body);
+  }
+
+  /// A panel with a little button on its inner side to tuck it away, so
+  /// the layout editor isn't needed for that.
+  Widget _withTuck(Panel p, Dock d, Widget body) {
+    final across = d == Dock.top || d == Dock.bottom;
+    final button = Tooltip(
+      message: tr('Tuck away', 'Gjem bort'),
+      child: Material(
+        color: Colors.black.withValues(alpha: 0.35),
+        shape: const CircleBorder(),
+        child: InkWell(
+          key: ValueKey('tuck-${p.name}'),
+          customBorder: const CircleBorder(),
+          onTap: () => GameLayout.instance.toggleSmall(p),
+          child: Padding(
+            padding: const EdgeInsets.all(3),
+            child: Icon(
+                switch (d) {
+                  Dock.top => Icons.expand_less,
+                  Dock.bottom => Icons.expand_more,
+                  Dock.left => Icons.chevron_left,
+                  Dock.right => Icons.chevron_right,
+                },
+                color: Colors.white,
+                size: 18),
+          ),
+        ),
+      ),
+    );
+    final Widget framed = across
+        ? Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+            Expanded(child: body),
+            Padding(padding: const EdgeInsets.only(right: 4, left: 2), child: button),
+          ])
+        : Column(mainAxisSize: MainAxisSize.max, children: [
+            Expanded(child: body),
+            Padding(padding: const EdgeInsets.only(bottom: 4, top: 2), child: button),
+          ]);
+    return DecoratedBox(decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.18)), child: framed);
   }
 
   /// Bank, history and players, docked at a side.
@@ -718,11 +774,17 @@ class _GameScreenState extends State<GameScreen> {
     if (mounted) setState(() {});
   }
 
-  Widget _boardArea({bool tiny = false, bool full = false, bool menu = true}) {
+  Widget _boardArea({bool tiny = false, bool full = false, bool menu = true, EdgeInsets dockInsets = EdgeInsets.zero}) {
     // On tiny screens the instruction floats over the board's edge.
     final topRoom = full ? 8.0 : (!menu ? 48.0 : (tiny ? 56.0 : 100.0)) + (c.game.isKnights ? 52 : 0);
+    final d = dockInsets;
     final board = Positioned.fill(
-      child: BoardView(key: _boardKey, controller: c, fitInsets: EdgeInsets.only(top: topRoom - 8), zoomed: _boardZoomed, fullBoard: _fullBoard),
+      child: BoardView(
+          key: _boardKey,
+          controller: c,
+          fitInsets: d + EdgeInsets.only(top: topRoom - 8),
+          zoomed: _boardZoomed,
+          fullBoard: _fullBoard),
     );
     if (full) {
       return Stack(children: [
@@ -754,9 +816,9 @@ class _GameScreenState extends State<GameScreen> {
     return Stack(children: [
         board,
         Positioned(
-          top: 0,
-          left: 0,
-          right: 0,
+          top: d.top,
+          left: d.left,
+          right: d.right,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             if (menu)
               Padding(
@@ -792,8 +854,8 @@ class _GameScreenState extends State<GameScreen> {
         ),
         if (c.canHurry)
           Positioned(
-            left: 10,
-            bottom: 10,
+            left: d.left + 10,
+            bottom: d.bottom + 10,
             child: FilledButton.icon(
               style: FilledButton.styleFrom(
                 backgroundColor: Palette.tokenRed,
@@ -806,8 +868,8 @@ class _GameScreenState extends State<GameScreen> {
           ),
         // The dice in the corner: they tumble there after a roll, then stay.
         Positioned(
-          right: 10,
-          bottom: 10,
+          right: d.right + 10,
+          bottom: d.bottom + 10,
           child: DiceRollShow(controller: c, eventDie: c.game.isKnights ? _EventDie(c.game.ck!.gate) : null),
         ),
       ]);
@@ -1223,4 +1285,32 @@ class _EditOverlay extends StatelessWidget {
             ),
         ]),
       );
+}
+
+
+/// Reports its child's size after each layout where it changed.
+class _Measure extends SingleChildRenderObjectWidget {
+  final ValueChanged<Size> onSize;
+  const _Measure({required this.onSize, super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderMeasure(onSize);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderMeasure renderObject) => renderObject.onSize = onSize;
+}
+
+class _RenderMeasure extends RenderProxyBox {
+  ValueChanged<Size> onSize;
+  Size? _last;
+  _RenderMeasure(this.onSize);
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    if (size == _last) return;
+    _last = size;
+    final s = size;
+    WidgetsBinding.instance.addPostFrameCallback((_) => onSize(s));
+  }
 }

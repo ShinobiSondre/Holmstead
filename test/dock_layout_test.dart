@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hexlands/ui/board_view.dart';
 import 'package:hexlands/ui/game_controller.dart';
 import 'package:hexlands/ui/game_layout.dart';
 import 'package:hexlands/ui/game_screen.dart';
@@ -35,9 +36,12 @@ void main() {
         l.setDocks(docks);
         await open(tester, size);
         expect(tester.takeException(), isNull, reason: '$docks at $size');
-        // Tucked away: a tab, which brings the panel back.
-        l.toggleSmall(Panel.info);
+        // The board lies under the panels and fills the screen.
+        expect(tester.getSize(find.byType(BoardView)).width, size.width, reason: 'board fills the width');
+        // Tucked away with the panel's own button: a tab, which brings it back.
+        await tester.tap(find.byKey(const ValueKey('tuck-info')));
         await tester.pump();
+        expect(l.isSmall(Panel.info), isTrue);
         expect(tester.takeException(), isNull);
         expect(find.byIcon(Icons.groups), findsOneWidget);
         await tester.tap(find.byIcon(Icons.groups));
