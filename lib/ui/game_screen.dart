@@ -623,22 +623,33 @@ class _GameScreenState extends State<GameScreen> {
 
   /// Bank, history and players, docked at a side.
   Widget _infoColumn() => SizedBox(
-        width: 250,
+        // At most a good third of the screen, so the board keeps its room.
+        width: min(250.0, MediaQuery.sizeOf(context).width * 0.4),
         child: SafeArea(
           top: false,
           left: false,
           right: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+            padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               FittedBox(fit: BoxFit.scaleDown, child: BankPanel(key: _bankKey, controller: c, cardWidth: 20)),
               const SizedBox(height: 6),
-              Expanded(child: PanelBox(padding: EdgeInsets.zero, child: GameLog(controller: c))),
-              for (var p = 0; p < c.game.playerCount; p++)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: PlayerPanel(key: _panelKeys[p], controller: c, player: p, compact: true),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, box) => ListView(padding: EdgeInsets.zero, children: [
+                    // The history gets what the players leave, but never less than a few lines.
+                    SizedBox(
+                      height: max(110.0, box.maxHeight - c.game.playerCount * 66.0),
+                      child: PanelBox(padding: EdgeInsets.zero, child: GameLog(controller: c)),
+                    ),
+                    for (var p = 0; p < c.game.playerCount; p++)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: PlayerPanel(key: _panelKeys[p], controller: c, player: p, compact: true),
+                      ),
+                  ]),
                 ),
+              ),
             ]),
           ),
         ),
@@ -649,7 +660,10 @@ class _GameScreenState extends State<GameScreen> {
         final n = c.game.playerCount;
         final perRow = box.maxWidth >= 900 ? n.clamp(1, 6) : (box.maxWidth >= 560 ? 3 : 2);
         final tileWidth = (box.maxWidth - 16 - 6 * (perRow - 1)) / perRow;
-        return Padding(
+        // At most a good third of the screen's height; it scrolls past that.
+        return ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.38),
+          child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Wrap(spacing: 6, runSpacing: 6, children: [
@@ -660,6 +674,7 @@ class _GameScreenState extends State<GameScreen> {
             FittedBox(fit: BoxFit.scaleDown, child: BankPanel(key: _bankKey, controller: c, cardWidth: 18)),
             _LatestEvent(c),
           ]),
+          ),
         );
       });
 
@@ -1109,7 +1124,10 @@ class _EditFrame extends StatelessWidget {
       ),
       Positioned.fill(
         child: Center(
-          child: Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, runSpacing: 6, children: [
+          // Narrow panels (a column at a side) shrink the grip to fit.
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Flex(direction: Axis.vertical, mainAxisSize: MainAxisSize.min, children: [
             Draggable<Panel>(
               data: panel,
               feedback: chip,
@@ -1130,7 +1148,8 @@ class _EditFrame extends StatelessWidget {
                 icon: Icon(small ? Icons.open_in_full : Icons.close_fullscreen, color: Palette.accent, size: 20),
               ),
             ),
-          ]),
+          ].expand((w) => [w, const SizedBox(height: 6)]).toList()..removeLast()),
+          ),
         ),
       ),
     ]);
