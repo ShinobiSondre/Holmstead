@@ -7,6 +7,8 @@ import '../engine/game.dart';
 import '../engine/types.dart';
 import 'detailed_tiles.dart';
 import 'palette.dart';
+import 'piece_style_art.dart';
+import 'piece_styles.dart';
 import 'pieces.dart';
 
 /// Holmstead Plus, part of the detailed skin: timber farmsteads in the
@@ -163,20 +165,26 @@ class DetailedPieces {
   // --- Roads ---------------------------------------------------------------------
 
   /// A gravel road with wheel ruts, fenced on both sides in the player's color.
-  static void road(Canvas canvas, int edge, Offset a, Offset b, Color color) {
+  /// In another house style ([style]), that style's road.
+  static void road(Canvas canvas, int edge, Offset a, Offset b, Color color, {PieceStyle style = PieceStyle.farm}) {
     final d = b - a;
     final k = d.distance / 80; // An edge is as long as a tile is wide (80 in the design).
     canvas.save();
     canvas.translate(a.dx, a.dy);
     canvas.rotate(atan2(d.dy, d.dx));
     canvas.scale(k, k * _roadWidth);
-    canvas.drawPicture(_cached('r${edge % 64}:${color.toARGB32()}', (cv) => _road(cv, edge, color)));
+    canvas.drawPicture(_roadPicture(edge, color, style));
     canvas.restore();
+    if (style != PieceStyle.farm) PieceStyleArt.roadUpright(canvas, style, color, a, b, k);
   }
+
+  static ui.Picture _roadPicture(int edge, Color color, PieceStyle style) => style == PieceStyle.farm
+      ? _cached('r${edge % 64}:${color.toARGB32()}', (cv) => _road(cv, edge, color))
+      : _cached('r${style.name}:${color.toARGB32()}', (cv) => PieceStyleArt.road(cv, style, color, edge));
 
   /// A road being laid: the fenced gravel road appears from [a] towards [b],
   /// [k] of the way (0 to 1).
-  static void roadGrowing(Canvas canvas, int edge, Offset a, Offset b, Color color, double k) {
+  static void roadGrowing(Canvas canvas, int edge, Offset a, Offset b, Color color, double k, {PieceStyle style = PieceStyle.farm}) {
     final d = b - a;
     final scale = d.distance / 80;
     canvas.save();
@@ -184,7 +192,7 @@ class DetailedPieces {
     canvas.rotate(atan2(d.dy, d.dx));
     canvas.scale(scale, scale * _roadWidth);
     canvas.clipRect(Rect.fromLTRB(-10, -12, 80 * k, 12));
-    canvas.drawPicture(_cached('r${edge % 64}:${color.toARGB32()}', (cv) => _road(cv, edge, color)));
+    canvas.drawPicture(_roadPicture(edge, color, style));
     canvas.restore();
   }
 
@@ -332,8 +340,11 @@ class DetailedPieces {
 
   /// Every minute and a half or so, a player's horse and cart drives out from
   /// one of their houses along their roads, and back home.
-  static void carts(Canvas canvas, Game game, Offset Function(int vertex) at, List<Color> colors, double u, double now) {
+  /// Players drawn in another house style ([styles]) have no horse carts.
+  static void carts(Canvas canvas, Game game, Offset Function(int vertex) at, List<Color> colors, double u, double now,
+      {List<PieceStyle> styles = const []}) {
     if (!TileStyle.moving.value) return;
+    _styles = styles;
     // Decoration only: if anything goes wrong here, the houses, cities and
     // everything else on the board must still be drawn.
     canvas.save();
@@ -349,11 +360,14 @@ class DetailedPieces {
   /// Set if drawing the carts ever failed (for the tests).
   static bool cartTrouble = false;
 
+  static List<PieceStyle> _styles = const [];
+
   static void _carts(Canvas canvas, Game game, Offset Function(int vertex) at, List<Color> colors, double u, double now) {
     final board = game.board;
     final k = u / 80;
     const period = 90.0, speed = 14.0;
     for (var p = 0; p < game.playerCount; p++) {
+      if (p < _styles.length && _styles[p] != PieceStyle.farm) continue;
       final shift = now + p * 23.0;
       final trip = (shift / period).floor();
       final into = shift - trip * period;
@@ -449,7 +463,8 @@ class DetailedPieces {
 
   /// Draws a house or city the detailed way, or the plain way when the
   /// detailed skin is off. [s] is the plain piece's size.
-  static void building(Canvas canvas, Offset at, double u, double s, Color color, Building kind, double now) {
+  static void building(Canvas canvas, Offset at, double u, double s, Color color, Building kind, double now,
+      {PieceStyle style = PieceStyle.farm}) {
     final city = kind == Building.city;
     if (!on) {
       if (city) {
@@ -461,6 +476,14 @@ class DetailedPieces {
     }
     // The plain piece is u * 0.2: grow or shrink with it (pieces landing).
     final size = s / 0.2;
+    if (style != PieceStyle.farm) {
+      canvas.save();
+      canvas.translate(at.dx, at.dy);
+      canvas.scale(size / 80 * _houseScale);
+      canvas.drawPicture(_cached('${city ? 'C' : 'S'}${style.name}:${color.toARGB32()}', (cv) => PieceStyleArt.building(cv, style, color, city)));
+      canvas.restore();
+      return;
+    }
     if (city) {
       DetailedPieces.city(canvas, at, size, color, now);
     } else {
@@ -488,8 +511,8 @@ class _Box {
   /// A point on the side wall, [f] of the way back and [up] above the ground.
   Offset side(double f, double up) => Offset(fr.dx + sw * f, fr.dy - sw * 0.5 * f - up);
 
-  void draw(Canvas canvas, Color wall, Color shade, Color line) {
-    const roof = Color(0xFF6B3A22), roofEdge = Color(0xFF4A2414);
+  void draw(Canvas canvas, Color wall, Color shade, Color line,
+      {Color roof = const Color(0xFF6B3A22), Color roofEdge = const Color(0xFF4A2414), bool tiles = true}) {
     final edge = Paint()
       ..color = line
       ..style = PaintingStyle.stroke
@@ -512,12 +535,13 @@ class _Box {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2.6
           ..strokeJoin = StrokeJoin.round);
-    final tiles = Paint()
+    if (!tiles) return;
+    final rows = Paint()
       ..color = roofEdge
       ..strokeWidth = 0.8;
     for (var i = 1; i <= 4; i++) {
       final f = i / 5;
-      canvas.drawLine(Offset.lerp(a, frt, f)!, Offset.lerp(a2, srt, f)!, tiles);
+      canvas.drawLine(Offset.lerp(a, frt, f)!, Offset.lerp(a2, srt, f)!, rows);
     }
   }
 }

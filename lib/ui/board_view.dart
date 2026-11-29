@@ -10,6 +10,7 @@ import '../engine/types.dart';
 import 'game_controller.dart';
 import 'detailed_tiles.dart';
 import 'detailed_pieces.dart';
+import 'piece_styles.dart';
 import 'weather.dart';
 import 'palette.dart';
 import 'pieces.dart';
@@ -305,7 +306,9 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
               CustomPaint(
                 size: size,
                 painter: _BoardPainter(c.game, c.pieceColors, geo, targets, _pulse, c.actingKnight, c.diceShow,
-                    help: PlacementHelp.instance.value && c.controls(c.game.currentPlayer), effects: c.effects),
+                    help: PlacementHelp.instance.value && c.controls(c.game.currentPlayer),
+                    effects: c.effects,
+                    styles: [for (var p = 0; p < c.game.playerCount; p++) PieceStyles.forPlayer(c, p)]),
               ),
               IgnorePointer(
                 child: CustomPaint(size: size, painter: _EffectsPainter(c, geo, _fx)),
@@ -451,8 +454,13 @@ class _BoardPainter extends CustomPainter {
   /// are drawn by the animation, not here.
   final List<BoardEffect> effects;
 
+  /// Each player's house style (Plus), when the detailed skin is on.
+  final List<PieceStyle> styles;
+
+  PieceStyle _style(int p) => p < styles.length ? styles[p] : PieceStyle.farm;
+
   _BoardPainter(this.game, this.colors, this.geo, this.targets, this.pulse, this.selectedKnight, this.dice,
-      {this.help = false, this.effects = const []})
+      {this.help = false, this.effects = const [], this.styles = const []})
       : super(repaint: pulse);
 
   bool _arriving(EffectKind kind, bool Function(BoardEffect e) where, double until) {
@@ -609,7 +617,7 @@ class _BoardPainter extends CustomPainter {
       final owner = game.edgeOwner[e.id];
       if (owner != null && !falling) {
         if (DetailedPieces.on) {
-          DetailedPieces.road(canvas, e.id, geo.vertex(e.a), geo.vertex(e.b), colors[owner]);
+          DetailedPieces.road(canvas, e.id, geo.vertex(e.a), geo.vertex(e.b), colors[owner], style: _style(owner));
         } else {
           PiecePainter.road(canvas, geo.vertex(e.a), geo.vertex(e.b), u * 0.15, colors[owner]);
         }
@@ -644,7 +652,7 @@ class _BoardPainter extends CustomPainter {
     }
 
     // Now and then a horse and cart drives out along a player's roads.
-    if (DetailedPieces.on) DetailedPieces.carts(canvas, game, geo.vertex, colors, u, now);
+    if (DetailedPieces.on) DetailedPieces.carts(canvas, game, geo.vertex, colors, u, now, styles: styles);
 
     _drawCaravans(canvas);
     _drawBarbarians(canvas);
@@ -665,7 +673,7 @@ class _BoardPainter extends CustomPainter {
       if (owner == null) continue;
       if (_arriving(EffectKind.build, (f) => f.vertex == v && f.piece != null, BoardEffect.landing)) continue;
       final at = geo.vertex(v);
-      DetailedPieces.building(canvas, at, u, u * 0.2, colors[owner], game.vertexBuilding[v] ?? Building.settlement, now);
+      DetailedPieces.building(canvas, at, u, u * 0.2, colors[owner], game.vertexBuilding[v] ?? Building.settlement, now, style: _style(owner));
     }
     if (ck != null) {
       for (final MapEntry(key: t, value: v) in ck.metropolis.entries) {

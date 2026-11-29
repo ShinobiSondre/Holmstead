@@ -27,6 +27,7 @@ import 'network_screens.dart';
 import 'palette.dart';
 import 'panels.dart';
 import 'photos.dart';
+import 'piece_styles.dart';
 import 'placement_help.dart';
 import 'plus_screen.dart';
 import 'social.dart';
@@ -577,7 +578,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
   }
 
   /// The picture other phones see: marked when this player has Plus.
-  String? get _netPhoto => sharedPhoto(_myPhoto, plus: Plus.instance.owned, effect: Plus.instance.effect ?? 'orbit');
+  String? get _netPhoto => sharedPhoto(_myPhoto, plus: Plus.instance.owned, effect: Plus.instance.effect ?? 'orbit', style: PieceStyles.shared);
 
   String get _nameForNearby => _myName.text.trim().isEmpty ? tr('Player', 'Spiller') : _myName.text.trim();
 

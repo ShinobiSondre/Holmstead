@@ -23,6 +23,9 @@ class PhotoBook extends ChangeNotifier {
   /// Plus players' chosen picture effects, by name.
   final Map<String, String> _plus = {};
 
+  /// Plus players' chosen house styles, by name.
+  final Map<String, String> _styles = {};
+
   /// Sets or (with null) clears [name]'s picture. A picture starting with
   /// [plusMark] belongs to a Holmstead Plus player (it may be just the mark).
   void put(String name, String? data) {
@@ -44,7 +47,10 @@ class PhotoBook extends ChangeNotifier {
         _bytes[name] = base64Decode(body);
       }
       _text[name] = data;
-      effect != null ? _plus[name] = effect : _plus.remove(name);
+      // The Plus part is "effect" or "effect~house style".
+      final parts = effect?.split('~');
+      parts != null ? _plus[name] = parts.first : _plus.remove(name);
+      parts != null && parts.length > 1 ? _styles[name] = parts[1] : _styles.remove(name);
       notifyListeners();
     } catch (_) {
       // A broken picture just isn't shown.
@@ -58,6 +64,9 @@ class PhotoBook extends ChangeNotifier {
 
   /// The picture effect [name] chose, if they have Plus.
   String? effectOf(String name) => _plus[name];
+
+  /// The house style [name] chose, if they have Plus and picked one.
+  String? styleOf(String name) => _styles[name];
   String? of(String name) => _text[name];
 
   /// All pictures, to hand to a phone that just joined.
@@ -73,15 +82,16 @@ const plusMark = '*';
 
 /// What this phone sends as its player's picture: the picture, marked when
 /// the player has Plus, with their chosen effect: `*orbit;<base64>`.
-String? sharedPhoto(String? photo, {required bool plus, String effect = 'orbit'}) =>
-    plus ? '$plusMark$effect;${photo ?? ''}' : photo;
+/// With a house style other than the farmstead: `*orbit~castle;<base64>`.
+String? sharedPhoto(String? photo, {required bool plus, String effect = 'orbit', String? style}) =>
+    plus ? '$plusMark$effect${style == null || style.isEmpty ? '' : '~$style'};${photo ?? ''}' : photo;
 
 /// Splits a shared picture into its Plus effect (null without Plus) and the
 /// picture itself. An older `*<base64>` mark means the default effect.
 (String?, String) splitPlus(String data) {
   if (!data.startsWith(plusMark)) return (null, data);
   final semi = data.indexOf(';');
-  if (semi > 1 && semi < 16) return (data.substring(1, semi), data.substring(semi + 1));
+  if (semi > 1 && semi < 40) return (data.substring(1, semi), data.substring(semi + 1));
   return ('orbit', data.substring(1));
 }
 

@@ -7,6 +7,8 @@ import 'package:hexlands/store/plus.dart';
 import 'package:hexlands/ui/board_view.dart';
 import 'package:hexlands/ui/detailed_pieces.dart';
 import 'package:hexlands/ui/game_controller.dart';
+import 'package:hexlands/ui/piece_style_art.dart';
+import 'package:hexlands/ui/piece_styles.dart';
 
 void main() {
   testWidgets('Plus: farmsteads, fenced roads and horse carts draw without trouble', (tester) async {
@@ -57,6 +59,18 @@ void main() {
       final canvas = Canvas(rec);
       DetailedPieces.ship(canvas, const Offset(100, 100), 60, const Color(0xFFE0443E), t, face: 1, seed: 3);
       DetailedPieces.ship(canvas, const Offset(200, 100), 60, const Color(0xFF2F6FDE), t, face: -1, seed: 4);
+      rec.endRecording().dispose();
+    }
+    // Every house style: houses, cities, roads (and what stands beside them).
+    for (final st in PieceStyle.values) {
+      final rec = ui.PictureRecorder();
+      final canvas = Canvas(rec);
+      PieceStyleArt.building(canvas, st, const Color(0xFFE0443E), false);
+      PieceStyleArt.building(canvas, st, const Color(0xFF2F6FDE), true);
+      PieceStyleArt.road(canvas, st, const Color(0xFFE0443E), 3);
+      PieceStyleArt.roadUpright(canvas, st, const Color(0xFFE0443E), const Offset(10, 10), const Offset(90, 50), 0.8);
+      DetailedPieces.building(canvas, const Offset(50, 50), 60, 12, const Color(0xFFE0443E), Building.city, 1, style: st);
+      DetailedPieces.road(canvas, 5, const Offset(0, 0), const Offset(60, 0), const Color(0xFFE0443E), style: st);
       rec.endRecording().dispose();
     }
     expect(DetailedPieces.shipFace(Offset.zero, const Offset(10, 6), 0), 1);

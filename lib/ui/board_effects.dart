@@ -80,7 +80,7 @@ class _EffectsPainter extends CustomPainter {
         final grow = Curves.easeOut.transform(k);
         final tip = Offset.lerp(a, b, grow)!;
         if (DetailedPieces.on) {
-          DetailedPieces.roadGrowing(canvas, e.edge!, a, b, color, grow);
+          DetailedPieces.roadGrowing(canvas, e.edge!, a, b, color, grow, style: PieceStyles.forPlayer(c, e.player));
         } else {
           PiecePainter.road(canvas, a, tip, u * 0.15, color);
         }
@@ -104,7 +104,8 @@ class _EffectsPainter extends CustomPainter {
         final p = at - Offset(0, u * 1.4 * (1 - g));
         final size = u * 0.2 * (1.35 - 0.35 * g);
         DetailedPieces.building(canvas, p, u, size, color, e.piece == PieceKind.city ? Building.city : Building.settlement,
-            DateTime.now().millisecondsSinceEpoch / 1000.0);
+            DateTime.now().millisecondsSinceEpoch / 1000.0,
+            style: PieceStyles.forPlayer(c, e.player));
     }
   }
 
