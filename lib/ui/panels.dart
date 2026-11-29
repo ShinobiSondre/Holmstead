@@ -88,7 +88,12 @@ class PlayerPanel extends StatelessWidget {
 
   /// Everything on one short line (players docked at the top or bottom).
   final bool dense;
-  const PlayerPanel({super.key, required this.controller, required this.player, this.compact = false, this.mini = false, this.dense = false});
+
+  /// Just the picture, with points and cards as little badges; a glowing
+  /// ring while it's their turn. Tap for everything else.
+  final bool avatarOnly;
+  const PlayerPanel(
+      {super.key, required this.controller, required this.player, this.compact = false, this.mini = false, this.dense = false, this.avatarOnly = false});
 
   @override
   Widget build(BuildContext context) {
@@ -100,6 +105,74 @@ class PlayerPanel extends StatelessWidget {
     final vp = g.victoryPoints(player, includeHidden: player == viewer && !controller.needsHandoff);
     final hasArmy = g.largestArmyHolder == player;
     final hasRoad = g.longestRoadHolder == player;
+
+    if (avatarOnly) {
+      final cards = controller.shownCardCount(player);
+      final tooMany = cards > g.discardLimit(player);
+      Widget badge(Widget child, Color bg) => Container(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(8),
+              boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 2, offset: Offset(0, 1))],
+            ),
+            child: child,
+          );
+      return Tooltip(
+        message: pl.name,
+        child: GestureDetector(
+          onTap: () => showPlayerDetails(context, controller, player),
+          child: SizedBox(
+            width: 54,
+            height: 50,
+            child: Stack(clipBehavior: Clip.none, children: [
+              Positioned(
+                left: 4,
+                top: 6,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 250),
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: isTurn ? color : Palette.panel,
+                    boxShadow: isTurn
+                        ? [BoxShadow(color: color.withValues(alpha: 0.85), blurRadius: 10, spreadRadius: 2)]
+                        : const [BoxShadow(color: Colors.black38, blurRadius: 3, offset: Offset(0, 1))],
+                  ),
+                  child: PlayerAvatar(pl.name, color, size: 36),
+                ),
+              ),
+              // Points, top right.
+              Positioned(
+                right: 0,
+                top: 0,
+                child: badge(Text('$vp', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12, height: 1.15)),
+                    Palette.ink),
+              ),
+              // Cards in hand, bottom right (red when over the limit).
+              Positioned(
+                right: 0,
+                bottom: 0,
+                child: badge(
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(GameIcons.cards, size: 11, color: tooMany ? Colors.white : Palette.inkSoft),
+                      Text('$cards',
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, height: 1.15, color: tooMany ? Colors.white : Palette.ink)),
+                    ]),
+                    tooMany ? Palette.tokenRed : Palette.panel),
+              ),
+              // Great Road or Mightiest Army: a little trophy, bottom left.
+              if (hasArmy || hasRoad)
+                const Positioned(
+                  left: 0,
+                  bottom: 0,
+                  child: Icon(Icons.emoji_events, size: 16, color: Palette.gold, shadows: [Shadow(color: Colors.black54, blurRadius: 2)]),
+                ),
+            ]),
+          ),
+        ),
+      );
+    }
 
     if (mini) {
       final cards = controller.shownCardCount(player);
@@ -234,6 +307,24 @@ class PlayerPanel extends StatelessWidget {
     );
   }
 }
+
+/// Everything about one player, from tapping their picture.
+Future<void> showPlayerDetails(BuildContext context, GameController c, int player) => showDialog<void>(
+      context: context,
+      barrierColor: Colors.black26,
+      builder: (context) => Dialog(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+        child: GestureDetector(
+          onTap: () => Navigator.pop(context),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 340),
+            child: AnimatedBuilder(animation: c, builder: (context, _) => PlayerPanel(controller: c, player: player)),
+          ),
+        ),
+      ),
+    );
 
 class _Stat extends StatelessWidget {
   final IconData icon;

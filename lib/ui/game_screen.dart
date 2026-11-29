@@ -903,27 +903,15 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   /// Players, bank and the latest move, docked at the top or bottom.
-  Widget _infoRow() => LayoutBuilder(builder: (context, box) {
-        final n = c.game.playerCount;
-        // One short line per player, as many side by side as fit.
-        final perRow = (box.maxWidth / 260).floor().clamp(1, n);
-        final tileWidth = (box.maxWidth - 12 - 5 * (perRow - 1)) / perRow;
-        // At most a third of the screen's height; it scrolls past that.
-        return ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.33),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(6, 4, 6, 3),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Wrap(spacing: 5, runSpacing: 4, children: [
-                for (var p = 0; p < n; p++)
-                  SizedBox(width: tileWidth, child: PlayerPanel(key: _panelKeys[p], controller: c, player: p, dense: true)),
-              ]),
-              const SizedBox(height: 3),
-              FittedBox(fit: BoxFit.scaleDown, child: BankPanel(key: _bankKey, controller: c, cardWidth: 16)),
-            ]),
-          ),
-        );
-      });
+  Widget _infoRow() => Padding(
+        padding: const EdgeInsets.fromLTRB(6, 4, 6, 2),
+        // The players as pictures with their points and cards, and the bank
+        // beside them: one short row.
+        child: Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          for (var p = 0; p < c.game.playerCount; p++) PlayerPanel(key: _panelKeys[p], controller: c, player: p, avatarOnly: true),
+          FittedBox(fit: BoxFit.scaleDown, child: BankPanel(key: _bankKey, controller: c, cardWidth: 16)),
+        ]),
+      );
 
   /// The chosen layout puts the build buttons in a column at the side.
   bool get _sideTools => GameLayout.instance.toolbar != ToolbarPlace.bottom;

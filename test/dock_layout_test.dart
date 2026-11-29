@@ -4,6 +4,7 @@ import 'package:hexlands/ui/board_view.dart';
 import 'package:hexlands/ui/game_controller.dart';
 import 'package:hexlands/ui/game_layout.dart';
 import 'package:hexlands/ui/game_screen.dart';
+import 'package:hexlands/ui/panels.dart';
 
 void main() {
   Future<void> open(WidgetTester tester, Size size) async {
@@ -36,6 +37,16 @@ void main() {
         l.setDocks(docks);
         await open(tester, size);
         expect(tester.takeException(), isNull, reason: '$docks at $size');
+        if (docks[Panel.info] == Dock.top || docks[Panel.info] == Dock.bottom) {
+          // Players as pictures: tap one for everything about them.
+          final avatar = find.byWidgetPredicate((w) => w is PlayerPanel && w.avatarOnly);
+          expect(avatar, findsNWidgets(3));
+          await tester.tap(avatar.first);
+          await tester.pump(const Duration(milliseconds: 300));
+          expect(find.byWidgetPredicate((w) => w is PlayerPanel && !w.avatarOnly), findsOneWidget);
+          await tester.tapAt(const Offset(5, 5));
+          await tester.pump(const Duration(milliseconds: 300));
+        }
         // The board lies under the panels and fills the screen.
         expect(tester.getSize(find.byType(BoardView)).width, size.width, reason: 'board fills the width');
         // Tucked away with the panel's own button: a tab, which brings it back.
