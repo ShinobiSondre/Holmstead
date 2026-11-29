@@ -85,7 +85,10 @@ class PlayerPanel extends StatelessWidget {
 
   /// Smallest: picture, points and cards in hand, for tiny screens.
   final bool mini;
-  const PlayerPanel({super.key, required this.controller, required this.player, this.compact = false, this.mini = false});
+
+  /// Everything on one short line (players docked at the top or bottom).
+  final bool dense;
+  const PlayerPanel({super.key, required this.controller, required this.player, this.compact = false, this.mini = false, this.dense = false});
 
   @override
   Widget build(BuildContext context) {
@@ -126,7 +129,7 @@ class PlayerPanel extends StatelessWidget {
     }
 
     final ck = g.ck;
-    final stats = Wrap(spacing: 8, runSpacing: 2, children: [
+    final statList = <Widget>[
       _Stat(GameIcons.cards, '${controller.shownCardCount(player)}', tooltip: tr('Cards in hand', 'Kort på hånden'),
           warn: controller.shownCardCount(player) > g.discardLimit(player),
           blink: controller.shownCardCount(player) > g.discardLimit(player) && g.phase != Phase.gameOver),
@@ -160,7 +163,48 @@ class PlayerPanel extends StatelessWidget {
             _Stat(GameIcons.track(t), '${ck.level(player, t)}',
                 tooltip: '${trackName(t)}: ${improvementName(t, ck.level(player, t))}',
                 gold: g.ck!.metropolis[t] != null && g.vertexOwner[g.ck!.metropolis[t]!] == player),
-    ]);
+    ];
+    final stats = Wrap(spacing: 8, runSpacing: 2, children: statList);
+
+    if (dense) {
+      return AnimatedContainer(
+        duration: const Duration(milliseconds: 250),
+        padding: const EdgeInsets.fromLTRB(4, 3, 4, 3),
+        decoration: BoxDecoration(
+          color: Palette.panel,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: isTurn ? Palette.darker(color, 0.1) : Palette.panelBorder, width: isTurn ? 2.5 : 1),
+          boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 3, offset: Offset(0, 1))],
+        ),
+        child: Row(children: [
+          PlayerAvatar(pl.name, color, size: 26),
+          const SizedBox(width: 5),
+          Flexible(
+            flex: 2,
+            child: Text(pl.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontWeight: FontWeight.w800, color: readableColor(color), fontSize: 12)),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            flex: 3,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Row(children: [
+                for (final st in statList) Padding(padding: const EdgeInsets.only(right: 7), child: st),
+              ]),
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+            decoration: BoxDecoration(color: Palette.ink, borderRadius: BorderRadius.circular(8)),
+            child: Text('$vp', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 14, height: 1.1)),
+          ),
+        ]),
+      );
+    }
 
     // Only card counts are shown for players; what's in someone else's hand
     // stays hidden.

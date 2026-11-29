@@ -905,23 +905,22 @@ class _GameScreenState extends State<GameScreen> {
   /// Players, bank and the latest move, docked at the top or bottom.
   Widget _infoRow() => LayoutBuilder(builder: (context, box) {
         final n = c.game.playerCount;
-        final perRow = box.maxWidth >= 900 ? n.clamp(1, 6) : (box.maxWidth >= 560 ? 3 : 2);
-        final tileWidth = (box.maxWidth - 16 - 6 * (perRow - 1)) / perRow;
-        // At most a good third of the screen's height; it scrolls past that.
+        // One short line per player, as many side by side as fit.
+        final perRow = (box.maxWidth / 260).floor().clamp(1, n);
+        final tileWidth = (box.maxWidth - 12 - 5 * (perRow - 1)) / perRow;
+        // At most a third of the screen's height; it scrolls past that.
         return ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.38),
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.33),
           child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Wrap(spacing: 6, runSpacing: 6, children: [
-              for (var p = 0; p < n; p++)
-                SizedBox(width: tileWidth, child: PlayerPanel(key: _panelKeys[p], controller: c, player: p, compact: true)),
+            padding: const EdgeInsets.fromLTRB(6, 4, 6, 3),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Wrap(spacing: 5, runSpacing: 4, children: [
+                for (var p = 0; p < n; p++)
+                  SizedBox(width: tileWidth, child: PlayerPanel(key: _panelKeys[p], controller: c, player: p, dense: true)),
+              ]),
+              const SizedBox(height: 3),
+              FittedBox(fit: BoxFit.scaleDown, child: BankPanel(key: _bankKey, controller: c, cardWidth: 16)),
             ]),
-            const SizedBox(height: 4),
-            FittedBox(fit: BoxFit.scaleDown, child: BankPanel(key: _bankKey, controller: c, cardWidth: 18)),
-            // History tucked away: the latest move still shows here.
-            if (GameLayout.instance.isSmall(Panel.history)) _LatestEvent(c),
-          ]),
           ),
         );
       });
