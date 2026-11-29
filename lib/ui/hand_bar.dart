@@ -17,6 +17,28 @@ import 'pieces.dart';
 import 'i18n.dart';
 import 'sounds.dart';
 
+/// The build buttons in a column at the side of the board (layouts with the
+/// buttons on the right or left), scrolling if there are many.
+class ToolColumn extends StatelessWidget {
+  final GameController controller;
+  const ToolColumn({super.key, required this.controller});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 64,
+        margin: const EdgeInsets.symmetric(vertical: 6),
+        decoration: BoxDecoration(
+          color: Palette.panel.withValues(alpha: 0.94),
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 6, offset: Offset(0, 2))],
+        ),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Center(child: _Actions(controller, part: _Part.rest)),
+        ),
+      );
+}
+
 /// The bottom bar: your cards on the left, actions and dice on the right.
 class HandBar extends StatelessWidget {
   final GameController controller;
@@ -25,12 +47,16 @@ class HandBar extends StatelessWidget {
   /// Small screens (a Galaxy Z Flip's outer screen): cards over one row of
   /// buttons that scrolls sideways, with less padding.
   final bool compact;
-  const HandBar({super.key, required this.controller, this.stacked = false, this.compact = false});
+
+  /// The build buttons are in a column at the side ([ToolColumn]): only the
+  /// main button (Roll, End turn) stays here, beside the cards.
+  final bool sideTools;
+  const HandBar({super.key, required this.controller, this.stacked = false, this.compact = false, this.sideTools = false});
 
   @override
   Widget build(BuildContext context) {
     final hand = _Hand(controller);
-    final actions = _Actions(controller);
+    final actions = sideTools ? _Actions(controller, part: _Part.main) : _Actions(controller);
     return Container(
       decoration: const BoxDecoration(
         color: Palette.panel,
@@ -40,7 +66,9 @@ class HandBar extends StatelessWidget {
       padding: compact ? const EdgeInsets.fromLTRB(6, 4, 6, 4) : const EdgeInsets.fromLTRB(10, 12, 10, 8),
       child: SafeArea(
         top: false,
-        child: compact
+        child: sideTools
+            ? Row(children: [Expanded(child: hand), const SizedBox(width: 8), actions])
+            : compact
             ? Column(mainAxisSize: MainAxisSize.min, children: [
                 hand,
                 const SizedBox(height: 4),

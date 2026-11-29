@@ -14,6 +14,7 @@ import 'chat.dart';
 import 'dialogs.dart';
 import 'fx_layer.dart';
 import 'game_controller.dart';
+import 'game_layout.dart';
 import 'hand_bar.dart';
 import 'knights_ui.dart';
 import 'how_to_play.dart';
@@ -87,6 +88,7 @@ class _GameScreenState extends State<GameScreen> {
     super.initState();
     c.addListener(_onChange);
     _fullBoard.addListener(_onFullBoard);
+    GameLayout.instance.addListener(_relayout);
     // A sleeping phone drops its Bluetooth connection, so keep the screen on.
     WakelockPlus.enable().catchError((_) {});
   }
@@ -94,6 +96,7 @@ class _GameScreenState extends State<GameScreen> {
   @override
   void dispose() {
     _boardZoomed.dispose();
+    GameLayout.instance.removeListener(_relayout);
     if (_fullBoard.value) SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge).catchError((_) {});
     _fullBoard.dispose();
     c.removeListener(_onChange);
@@ -267,13 +270,18 @@ class _GameScreenState extends State<GameScreen> {
     return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Expanded(
         child: Column(children: [
-          Expanded(child: _boardArea()),
-          HandBar(controller: c, stacked: !short && box.maxWidth - side < 760),
+          Expanded(child: _withTools(_boardArea())),
+          HandBar(controller: c, stacked: !short && box.maxWidth - side < 760, sideTools: _sideTools),
         ]),
       ),
       SizedBox(
         width: side,
-        child: Padding(
+        // Clear of a taskbar or navigation bar along the bottom (a Galaxy Z
+        // Fold's taskbar, say); the hand bar keeps clear of it on its own.
+        child: SafeArea(
+          top: false,
+          left: false,
+          child: Padding(
           padding: EdgeInsets.fromLTRB(14, short ? 4 : 8, 10, short ? 4 : 8),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             FittedBox(fit: BoxFit.scaleDown, child: BankPanel(key: _bankKey, controller: c, cardWidth: short ? 18 : 24)),
@@ -288,6 +296,7 @@ class _GameScreenState extends State<GameScreen> {
               ...players,
             ],
           ]),
+        ),
         ),
       ),
     ]);
@@ -314,9 +323,10 @@ class _GameScreenState extends State<GameScreen> {
         padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
         child: FittedBox(fit: BoxFit.scaleDown, child: BankPanel(key: _bankKey, controller: c, cardWidth: 18)),
       ),
-      Expanded(child: _boardArea()),
-      _LatestEvent(c),
-      HandBar(controller: c, stacked: !roomy),
+      if (GameLayout.instance.history == HistoryPlace.above) _historyBox(),
+      Expanded(child: _withTools(_boardArea())),
+      if (GameLayout.instance.history == HistoryPlace.below) _historyBox() else if (GameLayout.instance.history == HistoryPlace.line) _LatestEvent(c),
+      HandBar(controller: c, stacked: !roomy, sideTools: _sideTools),
     ]);
   }
 
@@ -413,6 +423,16 @@ class _GameScreenState extends State<GameScreen> {
             ),
             entries: () => [(Icons.palette, tr('Skins', 'Utseende'), () => showSkins(context))],
           ),
+          _TopItem(
+            rank: 8,
+            button: IconButton(
+              tooltip: tr('Layout: move the buttons and history', 'Oppsett: flytt knappene og historikken'),
+              color: Colors.white,
+              onPressed: () => showLayoutPicker(context),
+              icon: const Icon(Icons.dashboard_customize),
+            ),
+            entries: () => [(Icons.dashboard_customize, tr('Layout', 'Oppsett'), () => showLayoutPicker(context))],
+          ),
           // On the right: language, and one sound button.
           _TopItem(
             rank: 8,
@@ -501,8 +521,10 @@ class _GameScreenState extends State<GameScreen> {
           ),
         ]),
       ),
-      Expanded(child: _boardArea(tiny: true)),
-      HandBar(controller: c, compact: true),
+      if (GameLayout.instance.history == HistoryPlace.above) _historyBox(height: 70),
+      Expanded(child: _withTools(_boardArea(tiny: true))),
+      if (GameLayout.instance.history == HistoryPlace.below) _historyBox(height: 70),
+      HandBar(controller: c, compact: !_sideTools, sideTools: _sideTools),
     ]);
   }
 
@@ -535,12 +557,40 @@ class _GameScreenState extends State<GameScreen> {
   /// The board fills the whole area. The buttons and the instruction float
   /// on top; the board leaves room for them when shown whole, and when zoomed
   /// in it reaches all the way to the top while the instruction fades out.
+  /// The chosen layout puts the build buttons in a column at the side.
+  bool get _sideTools => GameLayout.instance.toolbar != ToolbarPlace.bottom;
+
+  /// The board with the build buttons beside it, if the layout says so.
+  Widget _withTools(Widget board) {
+    final t = GameLayout.instance.toolbar;
+    if (t == ToolbarPlace.bottom) return board;
+    final tools = Padding(
+      padding: EdgeInsets.only(left: t == ToolbarPlace.left ? 6 : 0, right: t == ToolbarPlace.right ? 6 : 0),
+      child: ToolColumn(controller: c),
+    );
+    return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (t == ToolbarPlace.left) tools,
+      Expanded(child: board),
+      if (t == ToolbarPlace.right) tools,
+    ]);
+  }
+
+  /// The game's history in a box above or below the board (layout choice).
+  Widget _historyBox({double height = 110}) => Padding(
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+        child: SizedBox(height: height, child: PanelBox(padding: EdgeInsets.zero, child: GameLog(controller: c))),
+      );
+
   /// Full-board mode: a double-tap on the board hides every button and panel
   /// (and the phone's status bar) and zooms in there; another brings them back.
   final _fullBoard = ValueNotifier(false);
 
   /// Keeps the one board (and its zoom) when the layout around it changes.
   final _boardKey = GlobalKey();
+
+  void _relayout() {
+    if (mounted) setState(() {});
+  }
 
   void _onFullBoard() {
     SystemChrome.setEnabledSystemUIMode(_fullBoard.value ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge).catchError((_) {});

@@ -12,6 +12,7 @@ import 'ui/themes.dart';
 import 'ui/detailed_tiles.dart';
 import 'ui/weather.dart';
 import 'ui/piece_styles.dart';
+import 'ui/game_layout.dart';
 import 'store/plus.dart';
 import 'ui/friends_screen.dart';
 import 'net/push.dart';
@@ -37,6 +38,9 @@ Future<void> main() async {
   } catch (_) {}
   try {
     await PieceStyles.instance.load();
+  } catch (_) {}
+  try {
+    await GameLayout.instance.load();
   } catch (_) {}
   try {
     await Language.instance.load(WidgetsBinding.instance.platformDispatcher.locale.languageCode);

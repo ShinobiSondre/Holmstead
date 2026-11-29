@@ -12,6 +12,7 @@ import 'detailed_tiles.dart';
 import 'detailed_pieces.dart';
 import 'piece_styles.dart';
 import 'weather.dart';
+import 'i18n.dart';
 import 'palette.dart';
 import 'pieces.dart';
 import '../engine/strategy.dart';
@@ -353,6 +354,22 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
     final h = nearest(targets.hexes, (id) => Offset(b.hexes[id].x, b.hexes[id].y), 0.9);
     if (h != null) return c.tapHex(h);
 
+    // On your turn: tap a corner, a side or your own house to build there.
+    final spots = c.quickSpots;
+    if (spots.vertices.isNotEmpty || spots.edges.isNotEmpty) {
+      final qv = nearest(spots.vertices, (id) => Offset(b.vertices[id].x, b.vertices[id].y), 0.35);
+      final qe = qv == null ? nearest(spots.edges, (id) => geo.edgeMid(id), 0.3) : null;
+      if (qv != null || qe != null) {
+        // Phones: zoom in first, as when placing, so the right spot is picked.
+        if (_zoomBeforePlacing && !_zoomedIn) {
+          _zoomTo(pos, size, _placeZoom);
+          return;
+        }
+        _showQuickBuild(c.quickBuildsAt(vertex: qv, edge: qe), pos);
+        return;
+      }
+    }
+
     // Two quick taps on the board where nothing can be placed: full-board
     // mode on or off. (Taps that place or pick something never count, so
     // a double-tap can't place a piece by accident.)
@@ -364,6 +381,48 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
     } else {
       _lastEmptyTap = (now, pos);
     }
+  }
+
+  /// The little menu of what can be built at the tapped spot.
+  Future<void> _showQuickBuild(List<QuickBuild> options, Offset pos) async {
+    if (options.isEmpty) return;
+    final c = widget.controller;
+    final box = context.findRenderObject() as RenderBox?;
+    final overlay = Overlay.maybeOf(context)?.context.findRenderObject() as RenderBox?;
+    if (box == null || overlay == null) return;
+    final at = box.localToGlobal(MatrixUtils.transformPoint(_zoom.value, pos), ancestor: overlay);
+    String title(PieceKind k) => switch (k) {
+          PieceKind.city => tr('Upgrade to a city', 'Oppgrader til by'),
+          PieceKind.settlement => tr('Build a house', 'Bygg et hus'),
+          PieceKind.ship => tr('Build a ship', 'Bygg et skip'),
+          _ => tr('Build a road', 'Bygg en vei'),
+        };
+    String cost(PieceKind k) => Costs.of(k).entries.map((e) => '${e.value} ${resourceName(e.key)}').join(', ');
+    final picked = await showMenu<QuickBuild>(
+      context: context,
+      position: RelativeRect.fromRect(Rect.fromCenter(center: at, width: 2, height: 2), Offset.zero & overlay.size),
+      items: [
+        for (final o in options)
+          PopupMenuItem(
+            value: o,
+            child: Opacity(
+              opacity: o.affordable ? 1 : 0.5,
+              child: Row(children: [
+                PieceIcon(o.kind, c.colorOf(c.game.currentPlayer), size: 28),
+                const SizedBox(width: 12),
+                Flexible(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                    Text(title(o.kind), style: const TextStyle(fontWeight: FontWeight.w800)),
+                    Text(o.affordable ? cost(o.kind) : tr('Needs ${cost(o.kind)}', 'Trenger ${cost(o.kind)}'),
+                        style: const TextStyle(fontSize: 12, color: Palette.inkSoft)),
+                  ]),
+                ),
+              ]),
+            ),
+          ),
+      ],
+    );
+    if (picked != null && mounted) c.quickBuild(picked);
   }
 
   /// When and where the last tap that hit nothing was, to spot a double-tap.

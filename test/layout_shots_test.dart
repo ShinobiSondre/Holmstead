@@ -11,6 +11,7 @@ import 'package:hexlands/engine/game.dart';
 import 'package:hexlands/engine/settings.dart';
 import 'package:hexlands/store/plus.dart';
 import 'package:hexlands/ui/game_controller.dart';
+import 'package:hexlands/ui/game_layout.dart';
 import 'package:hexlands/ui/game_screen.dart';
 import 'package:hexlands/ui/plus_screen.dart';
 import 'package:hexlands/ui/setup_screen.dart';
@@ -23,12 +24,19 @@ final _on = Platform.environment.containsKey('SHOTS');
 const sizes = {
   'flip-cover': Size(360, 400), // Galaxy Z Flip outer screen
   'flip-inner': Size(412, 915), // Galaxy Z Flip opened
+  'fold-open': Size(840, 760), // Galaxy Z Fold opened, held sideways, with its taskbar
+  'fold-upright': Size(760, 840), // Galaxy Z Fold opened, held upright, with its taskbar
 };
 
-Future<void> shoot(WidgetTester tester, String name, Size size, Widget Function() build, {Future<void> Function()? then}) async {
+/// A taskbar (or navigation bar) along the bottom, in points.
+double bottomBar(String phone) => phone.startsWith('fold') ? 48 : 0;
+
+Future<void> shoot(WidgetTester tester, String name, Size size, Widget Function() build, {Future<void> Function()? then, double bar = 0}) async {
   Directory('test/shots').createSync(recursive: true);
   tester.view.physicalSize = size * 3;
   tester.view.devicePixelRatio = 3;
+  tester.view.padding = FakeViewPadding(bottom: bar * 3);
+  tester.view.viewPadding = FakeViewPadding(bottom: bar * 3);
   final problems = <String>[];
   final before = FlutterError.onError;
   FlutterError.onError = (d) => problems.add(d.exceptionAsString().split('\n').take(3).join(' '));
@@ -87,7 +95,23 @@ void main() {
 
     for (final (n, moves) in const [(2, 0), (4, 120), (6, 200)]) {
       testWidgets('$phone: game, $n players', (tester) async {
-        await shoot(tester, '$phone-game-$n', size, () => MaterialApp(debugShowCheckedModeBanner: false, home: GameScreen(controller: game(n, moves: moves))));
+        await shoot(tester, '$phone-game-$n', size, () => MaterialApp(debugShowCheckedModeBanner: false, home: GameScreen(controller: game(n, moves: moves))),
+            bar: bottomBar(phone));
+      }, skip: !_on);
+    }
+
+    // The layout templates, with a game well under way.
+    for (final (name, toolbar, history) in const [
+      ('right-thumb', ToolbarPlace.right, HistoryPlace.line),
+      ('history-top', ToolbarPlace.bottom, HistoryPlace.above),
+      ('side-history', ToolbarPlace.left, HistoryPlace.below),
+    ]) {
+      testWidgets('$phone: layout $name', (tester) async {
+        GameLayout.instance.set(toolbar: toolbar, history: history);
+        await shoot(tester, '$phone-layout-$name', size,
+            () => MaterialApp(debugShowCheckedModeBanner: false, home: GameScreen(controller: game(4, moves: 120))),
+            bar: bottomBar(phone));
+        GameLayout.instance.set(toolbar: ToolbarPlace.bottom, history: HistoryPlace.line);
       }, skip: !_on);
     }
 

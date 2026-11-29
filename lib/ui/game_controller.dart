@@ -253,6 +253,14 @@ class TurnShow {
 }
 
 /// An emoji floating up from a player's name.
+/// Something that can be built where the player tapped.
+class QuickBuild {
+  final PieceKind kind;
+  final GameAction action;
+  final bool affordable;
+  const QuickBuild(this.kind, this.action, this.affordable);
+}
+
 /// One chat message.
 class ChatLine {
   final int from;
@@ -1679,6 +1687,46 @@ class GameController extends ChangeNotifier {
   }
 
   bool canBuild(PieceKind k) => game.canBuild(game.currentPlayer, k);
+
+  // --- Tap a spot to build there ---------------------------------------------
+
+  /// On your turn, with no build button on, tapping a corner, a side or one
+  /// of your houses offers what can be built there.
+  bool get canQuickBuild =>
+      myTurn && mode == BuildMode.none && game.tradeOffer == null && (game.phase == Phase.main || game.phase == Phase.specialBuild);
+
+  /// Where something could be built right now (cards or not).
+  ({Set<int> vertices, Set<int> edges}) get quickSpots {
+    if (!canQuickBuild) return (vertices: const {}, edges: const {});
+    final p = game.currentPlayer;
+    return (
+      vertices: {...game.legalSettlementSpots(p), ...game.legalCitySpots(p)},
+      edges: {...game.legalRoadSpots(p), ...game.legalShipSpots(p)},
+    );
+  }
+
+  /// What can be built at corner [vertex] or side [edge], and whether the
+  /// player has the cards (and pieces) for it.
+  List<QuickBuild> quickBuildsAt({int? vertex, int? edge}) {
+    if (!canQuickBuild) return const [];
+    final p = game.currentPlayer;
+    return [
+      if (vertex != null && game.legalCitySpots(p).contains(vertex))
+        QuickBuild(PieceKind.city, PlaceCity(vertex), canBuild(PieceKind.city)),
+      if (vertex != null && game.legalSettlementSpots(p).contains(vertex))
+        QuickBuild(PieceKind.settlement, PlaceSettlement(vertex), canBuild(PieceKind.settlement)),
+      if (edge != null && game.legalRoadSpots(p).contains(edge)) QuickBuild(PieceKind.road, PlaceRoad(edge), canBuild(PieceKind.road)),
+      if (edge != null && game.legalShipSpots(p).contains(edge)) QuickBuild(PieceKind.ship, PlaceShip(edge), canBuild(PieceKind.ship)),
+    ];
+  }
+
+  void quickBuild(QuickBuild b) {
+    if (!b.affordable) {
+      explainBuild(b.kind);
+      return;
+    }
+    act(game.currentPlayer, b.action);
+  }
 
   String _pickPrompt() {
     final pick = _pick;
