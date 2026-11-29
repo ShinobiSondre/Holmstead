@@ -817,8 +817,8 @@ class _GameScreenState extends State<GameScreen> {
   /// The width of a panel docked at a side.
   double get _sideWidth => min(250.0, MediaQuery.sizeOf(context).width * 0.4);
 
-  /// The players as pictures (points and cards as badges), the bank
-  /// below them: a narrow column at the side.
+  /// The players as pictures (points and cards as badges): a narrow
+  /// column at the side.
   Widget _infoColumn() => SafeArea(
         top: false,
         left: false,
@@ -833,8 +833,6 @@ class _GameScreenState extends State<GameScreen> {
                   padding: const EdgeInsets.only(bottom: 6),
                   child: PlayerPanel(key: _panelKeys[p], controller: c, player: p, avatarOnly: true),
                 ),
-              const SizedBox(height: 2),
-              FittedBox(fit: BoxFit.scaleDown, child: BankPanel(key: _bankKey, controller: c, cardWidth: 20, vertical: true)),
             ]),
           ),
         ),
@@ -863,11 +861,9 @@ class _GameScreenState extends State<GameScreen> {
   /// Players, bank and the latest move, docked at the top or bottom.
   Widget _infoRow() => Padding(
         padding: const EdgeInsets.fromLTRB(6, 4, 6, 2),
-        // The players as pictures with their points and cards, and the bank
-        // beside them: one short row.
+        // The players as pictures with their points and cards: one short row.
         child: Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
           for (var p = 0; p < c.game.playerCount; p++) PlayerPanel(key: _panelKeys[p], controller: c, player: p, avatarOnly: true),
-          FittedBox(fit: BoxFit.scaleDown, child: BankPanel(key: _bankKey, controller: c, cardWidth: 16)),
         ]),
       );
 
