@@ -86,6 +86,15 @@ const plusMark = '*';
 String? sharedPhoto(String? photo, {required bool plus, String effect = 'orbit', String? style}) =>
     plus ? '$plusMark$effect${style == null || style.isEmpty ? '' : '~$style'};${photo ?? ''}' : photo;
 
+/// [photo] (as shared) with the house style changed to [style] (null: the
+/// farmstead). Without Plus it stays as it is.
+String? restyledPhoto(String? photo, String? style, {required bool plus}) {
+  final (effect, body) = photo == null ? (null, '') : splitPlus(photo);
+  if (effect == null && !plus) return photo;
+  final base = (effect ?? 'orbit').split('~').first;
+  return sharedPhoto(body, plus: true, effect: base.isEmpty ? 'orbit' : base, style: style);
+}
+
 /// Splits a shared picture into its Plus effect (null without Plus) and the
 /// picture itself. An older `*<base64>` mark means the default effect.
 (String?, String) splitPlus(String data) {

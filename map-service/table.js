@@ -12,7 +12,7 @@
 // away, and that phone gets the whole game again.
 //
 // Messages are the app's own protocol (see lib/net/protocol.dart):
-//   phone -> server: hello, color, settings, want, resync, undo, again, hurry, emote, chat,
+//   phone -> server: hello, color, settings, want, resync, undo, again, hurry, emote, chat, ph,
 //                    away, here, and from the room's creator: addbot, rmbot, go, end
 //   server -> phone: lobby, start, did, photo, hurried, emoted, said, err, refuse,
 //                    bye, keeper
@@ -52,6 +52,7 @@ export class Table {
     this.lastHurry = new Map();
     this.lastChat = new Map();
     this.lastEmote = new Map();
+    this.lastPhoto = new Map();
   }
 
   async load() {
@@ -343,6 +344,16 @@ export class Table {
         if (!Number.isInteger(e) || now - (this.lastEmote.get(i) || 0) < 900) return;
         this.lastEmote.set(i, now);
         return this.everyone({ t: 'emoted', from: i, e });
+      }
+      case 'ph': {
+        // A new picture (with a new house style) during the game.
+        if (typeof m.ph !== 'string' || m.ph.length >= MAX_MESSAGE) return;
+        const last = this.lastPhoto.get(me.token) || 0;
+        if (Date.now() - last < 1500) return;
+        this.lastPhoto.set(me.token, Date.now());
+        this.photos.set(me.token, m.ph);
+        this.everyone({ t: 'photo', name: me.name, ph: m.ph }, ws);
+        return;
       }
       case 'chat': {
         // The game's chat: passed on to everyone, kept for a while for whoever

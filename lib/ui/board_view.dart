@@ -11,6 +11,7 @@ import 'game_controller.dart';
 import 'detailed_tiles.dart';
 import 'detailed_pieces.dart';
 import 'piece_styles.dart';
+import 'photos.dart';
 import 'weather.dart';
 import 'i18n.dart';
 import 'palette.dart';
@@ -187,8 +188,16 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
   static const _placeZoom = 2.3;
 
   @override
+  /// A new house style (this player's, or another player's picture with
+  /// theirs) shows at once.
+  void _restyled() {
+    if (mounted) setState(() {});
+  }
+
   void initState() {
     super.initState();
+    PieceStyles.instance.addListener(_restyled);
+    PhotoBook.instance.addListener(_restyled);
     _zoomAnim.addListener(() {
       final t = _zoomTween;
       if (t != null) _zoom.value = t.value;
@@ -222,6 +231,8 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    PieceStyles.instance.removeListener(_restyled);
+    PhotoBook.instance.removeListener(_restyled);
     _fx.dispose();
     _pulse.dispose();
     _zoomAnim.dispose();

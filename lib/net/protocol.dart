@@ -40,6 +40,7 @@ sealed class Message {
       'hurry' => HurryUp(waiting: (j['w'] as List?)?.cast<int>()),
       'emote' => Emote(j['e'] as int),
       'chat' => Chat(j['m'] as String),
+      'ph' => NewPhoto(j['ph'] as String?),
       'undo' => UndoRequest(at: j['n'] as int?),
       'addbot' => const AddBot(),
       'settings' => ChangeSettings(GameSettings.fromJson(j['set'] as Map<String, Object?>)),
@@ -232,6 +233,15 @@ class Chat extends Message {
   const Chat(this.text);
   @override
   Map<String, Object?> toJson() => {'t': 'chat', 'm': text};
+}
+
+/// A player's picture changed during the game (a new house style rides
+/// along with it): phone -> host or server, passed on as [PlayerPhoto].
+class NewPhoto extends Message {
+  final String? photo;
+  const NewPhoto(this.photo);
+  @override
+  Map<String, Object?> toJson() => {'t': 'ph', 'ph': photo};
 }
 
 /// Player [from] said [text] in the game's chat.

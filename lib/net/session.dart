@@ -14,6 +14,8 @@ import '../ui/game_controller.dart';
 import '../ui/i18n.dart';
 import '../ui/palette.dart';
 import '../ui/photos.dart';
+import '../ui/piece_styles.dart';
+import '../store/plus.dart';
 import 'desktop_notify.dart';
 import 'friends.dart';
 import 'online_transport.dart';
@@ -76,6 +78,7 @@ class HostSession extends ChangeNotifier {
       : seats = [Seat(hostName, 'host', null, 0, hostPhoto)] {
     this.seed = seed ?? Random().nextInt(1 << 31);
     PhotoBook.instance.put(hostName, hostPhoto);
+    PieceStyles.instance.addListener(_restyle);
   }
 
   /// Picks up a game this phone hosted before. The game is rebuilt from its
@@ -88,6 +91,7 @@ class HostSession extends ChangeNotifier {
         seats = [for (final s in save.seats) Seat(s.name, s.token, null, s.color)] {
     seed = save.seed;
     seats.first.photo = hostPhoto;
+    PieceStyles.instance.addListener(_restyle);
     PhotoBook.instance.put(hostName, hostPhoto);
     final c = _makeController();
     for (final e in save.log) {
@@ -336,6 +340,14 @@ class HostSession extends ChangeNotifier {
         }
         _updateNotice();
         notifyListeners();
+      case NewPhoto(:final photo):
+        final i = seats.indexWhere((s) => s.peer == peer);
+        if (i <= 0 || photo == null || photo.length > 400000) return;
+        seats[i].photo = photo;
+        PhotoBook.instance.put(seats[i].name, photo);
+        for (final s in seats) {
+          if (s != seats[i] && s.peer != null) _send(s.peer!, PlayerPhoto(seats[i].name, photo));
+        }
       case RematchRequest():
         if (seats.indexWhere((s) => s.peer == peer) > 0) rematch();
       case WantAction(:final action):
@@ -498,9 +510,22 @@ class HostSession extends ChangeNotifier {
 
   /// Stops hosting. With [pause] the game stays saved so it can be resumed
   /// later and the other phones wait for it; otherwise it ends for everyone.
+  /// The host picked another house style: everyone sees it.
+  void _restyle() {
+    final me = seats.first;
+    final photo = restyledPhoto(me.photo, PieceStyles.shared, plus: Plus.instance.owned);
+    if (photo == me.photo) return;
+    me.photo = photo;
+    PhotoBook.instance.put(me.name, photo);
+    for (final s in seats) {
+      if (s.peer != null) _send(s.peer!, PlayerPhoto(me.name, photo));
+    }
+  }
+
   Future<void> close({bool pause = false}) async {
     if (_closed) return;
     _closed = true;
+    PieceStyles.instance.removeListener(_restyle);
     final keep = pause && started && controller!.game.phase != Phase.gameOver;
     if (started && !keep) await SavedGames.saveHosted(null).catchError((_) {});
     if (started) _saveOnline(keep ? true : null);
@@ -546,15 +571,29 @@ class ClientSession extends ChangeNotifier {
   bool _closed = false;
   final _subs = <StreamSubscription>[];
 
-  /// This player's picture, sent to the host when joining.
-  final String? photo;
+  /// This player's picture, sent to the host when joining (and again when
+  /// the player picks another house style).
+  String? photo;
 
   /// This player's friend code and key: in a game kept on the server, they
   /// let it send a notification when it's this player's turn.
   final String? friendCode, friendKey;
 
   ClientSession(this.link, {required this.name, String? token, this.photo, this.friendCode, this.friendKey})
-      : token = token ?? '${Random().nextInt(1 << 31)}-${DateTime.now().microsecondsSinceEpoch}';
+      : token = token ?? '${Random().nextInt(1 << 31)}-${DateTime.now().microsecondsSinceEpoch}' {
+    PieceStyles.instance.addListener(_restyle);
+  }
+
+  /// Picked another house style: the others see it at once.
+  void _restyle() {
+    if (_closed) return;
+    final next = restyledPhoto(photo, PieceStyles.shared, plus: Plus.instance.owned);
+    if (next == photo) return;
+    photo = next;
+    final c = controller, me = c?.localSeat;
+    if (c != null && me != null && me >= 0) PhotoBook.instance.put(c.nameOf(me), next);
+    link.send(NewPhoto(next).encode()).catchError((_) {});
+  }
 
   /// An online game kept on the server (not a phone hosting over Bluetooth).
   bool get onServer => link is TableLink;
@@ -950,6 +989,7 @@ class ClientSession extends ChangeNotifier {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    PieceStyles.instance.removeListener(_restyle);
     _tellFriends();
     _life?.dispose();
     // Leaving a game that's still going: it can still be rejoined from Rooms.
