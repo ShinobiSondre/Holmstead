@@ -134,6 +134,58 @@ class _ChatSheetState extends State<ChatSheet> {
   }
 }
 
+/// The emoji in a message, in order, each once.
+List<String> emojisIn(String text) {
+  final found = <String>[];
+  for (final m in RegExp(r'\p{Extended_Pictographic}\u{FE0F}?', unicode: true).allMatches(text)) {
+    final e = m.group(0)!;
+    if (!found.contains(e)) found.add(e);
+  }
+  return found;
+}
+
+/// Emoji to send back, after the ones in the message itself.
+const replyEmoji = ['👍', '😂', '😮', '😢', '😡', '❤️', '🎉', '👏', '🙏', '😴', '🍀', '🤝'];
+
+/// Tapped a message with emoji in it: pick one to send back.
+Future<void> showEmojiReply(BuildContext context, GameController c, ChatLine line) async {
+  final theirs = emojisIn(line.text);
+  final picks = [...theirs, for (final e in replyEmoji) if (!theirs.contains(e)) e];
+  final picked = await showModalBottomSheet<String>(
+    context: context,
+    backgroundColor: Palette.panel,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+    builder: (context) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(tr('Send ${c.nameOf(line.from)} an emoji back', 'Send ${c.nameOf(line.from)} en emoji tilbake'),
+              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+          const SizedBox(height: 10),
+          Wrap(alignment: WrapAlignment.center, spacing: 4, runSpacing: 4, children: [
+            for (final e in picks)
+              InkWell(
+                key: ValueKey('emoji-$e'),
+                borderRadius: BorderRadius.circular(14),
+                onTap: () => Navigator.pop(context, e),
+                child: Container(
+                  width: 52,
+                  height: 52,
+                  alignment: Alignment.center,
+                  decoration: theirs.contains(e)
+                      ? BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: Palette.accent, width: 2))
+                      : null,
+                  child: Text(e, style: const TextStyle(fontSize: 30)),
+                ),
+              ),
+          ]),
+        ]),
+      ),
+    ),
+  );
+  if (picked != null) c.sendChat(picked);
+}
+
 /// One message: the player's name in their color, then what they said.
 class ChatBubble extends StatelessWidget {
   final GameController c;
@@ -144,7 +196,9 @@ class ChatBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final mine = line.from == c.localSeat;
     final color = c.colorOf(line.from);
-    return Align(
+    // Someone else's message with emoji in it: tap it to send one back.
+    final reply = !mine && emojisIn(line.text).isNotEmpty;
+    final bubble = Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: 3),
@@ -158,9 +212,17 @@ class ChatBubble extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
           if (!mine)
             Text(c.nameOf(line.from), style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12, color: readableColor(color))),
-          Text(line.text, style: const TextStyle(fontSize: 15, color: Palette.ink)),
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            Flexible(child: Text(line.text, style: const TextStyle(fontSize: 15, color: Palette.ink))),
+            if (reply) ...[
+              const SizedBox(width: 8),
+              const Icon(Icons.add_reaction_outlined, size: 18, color: Palette.inkSoft),
+            ],
+          ]),
         ]),
       ),
     );
+    if (!reply) return bubble;
+    return GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => showEmojiReply(context, c, line), child: bubble);
   }
 }
