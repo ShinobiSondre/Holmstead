@@ -928,9 +928,10 @@ class ClientSession extends ChangeNotifier {
     final l = link;
     if (l is! OnlineClientLink) return;
     final name = joined?.name;
-    SavedGames.setJoinedOnline(left == null
-            ? null
-            : OnlineGame(host: false, code: l.code, name: name ?? l.code, password: l.password ?? '', left: left, at: OnlineGame.hourNow))
+    (left == null
+            ? SavedGames.forgetJoinedOnline(l.code)
+            : SavedGames.setJoinedOnline(
+                OnlineGame(host: false, code: l.code, name: name ?? l.code, password: l.password ?? '', left: left, at: OnlineGame.hourNow)))
         .catchError((_) {});
   }
 

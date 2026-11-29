@@ -15,6 +15,10 @@ class Push {
   static void Function(String room)? onInviteTapped;
   static void Function()? onFriendTapped;
 
+  /// While a game is open: news from another game (your turn there, a
+  /// message), to show in the app. Set by the open game.
+  static void Function(String room, String title, String body)? onOtherGame;
+
   static String? _pendingRoom;
   static bool _pendingFriend = false;
 
@@ -37,7 +41,13 @@ class Push {
       await Friends.instance.setPush(token);
       if (allowed) m.onTokenRefresh.listen(Friends.instance.setPush);
       // While the app is open, a notification just means "look again".
-      FirebaseMessaging.onMessage.listen((_) => Friends.instance.refresh());
+      FirebaseMessaging.onMessage.listen((m) {
+        Friends.instance.refresh();
+        final room = m.data['room'] as String?;
+        if (m.data['type'] == 'turn' && room != null) {
+          onOtherGame?.call(room, m.notification?.title ?? '', m.notification?.body ?? '');
+        }
+      });
       FirebaseMessaging.onMessageOpenedApp.listen(_open);
       final first = await m.getInitialMessage();
       if (first != null) _open(first);

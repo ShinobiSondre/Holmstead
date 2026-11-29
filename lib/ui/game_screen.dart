@@ -5,6 +5,9 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../net/friends.dart';
+import '../net/push.dart';
+import '../net/saved_games.dart';
+import '../engine/settings.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../engine/events.dart';
@@ -43,6 +46,10 @@ enum LeaveStyle {
   /// The host: pause (others wait, resume later) or end it for everyone.
   host,
 }
+
+/// Starts another online game with [settings] and invites the friends with
+/// these codes (set by the home screen, which knows how to make games).
+Future<void> Function(GameSettings settings, List<String> invite)? startGameWith;
 
 class GameScreen extends StatefulWidget {
   final GameController controller;
@@ -89,6 +96,7 @@ class _GameScreenState extends State<GameScreen> {
     super.initState();
     c.addListener(_onChange);
     _fullBoard.addListener(_onFullBoard);
+    if (widget.inviteRoom != null) Push.onOtherGame = _otherGameNews;
     GameLayout.instance.addListener(_relayout);
     // A sleeping phone drops its Bluetooth connection, so keep the screen on.
     WakelockPlus.enable().catchError((_) {});
@@ -96,6 +104,7 @@ class _GameScreenState extends State<GameScreen> {
 
   @override
   void dispose() {
+    if (Push.onOtherGame == _otherGameNews) Push.onOtherGame = null;
     _boardZoomed.dispose();
     GameLayout.instance.removeListener(_relayout);
     _dragging.dispose();
@@ -151,6 +160,99 @@ class _GameScreenState extends State<GameScreen> {
     );
     if (choice == null || !mounted) return;
     _leave(endForAll: choice == 'end');
+  }
+
+  // --- Several online games at once -------------------------------------------
+
+  /// News from another online game (your turn there, a message): a bar
+  /// with a button to go there. This game keeps your seat.
+  void _otherGameNews(String room, String title, String body) {
+    if (!mounted || room == widget.inviteRoom) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        duration: const Duration(seconds: 8),
+        content: Text([title, body].where((t) => t.isNotEmpty).join(' · ')),
+        action: SnackBarAction(label: tr('Go there', 'Gå dit'), onPressed: () => Friends.onJoin?.call(room)),
+      ));
+  }
+
+  /// The other online games this phone is in, to switch to, and a button
+  /// to start another game with the same people.
+  Future<void> _showMyGames() async {
+    final here = widget.inviteRoom;
+    final others = [for (final g in await SavedGames.joinedOnlineGames()) if (g.code != here) g];
+    if (!mounted) return;
+    final me = c.localSeat;
+    final people = [for (var p = 0; p < c.game.playerCount; p++) if (p != me) c.nameOf(p)];
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Palette.panel,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+      builder: (sheet) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheet).height * 0.7),
+          child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(12, 14, 12, 12), children: [
+            Row(children: [
+              const Icon(Icons.layers, color: Palette.accent),
+              const SizedBox(width: 8),
+              Text(tr('Your games', 'Spillene dine'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
+            ]),
+            const SizedBox(height: 4),
+            Text(
+                tr('You can be in several games at once. Your seat here is kept while you play another, and you get a notification when it is your turn.',
+                    'Du kan være med i flere spill samtidig. Plassen din her blir holdt mens du spiller et annet, og du får varsel når det er din tur.'),
+                style: const TextStyle(color: Palette.inkSoft)),
+            const SizedBox(height: 10),
+            Card(
+              child: ListTile(
+                key: const ValueKey('new-game-same-people'),
+                leading: const Icon(Icons.add_circle, color: Palette.accent, size: 32),
+                title: Text(tr('Start another game with these players', 'Start et nytt spill med disse spillerne'),
+                    style: const TextStyle(fontWeight: FontWeight.w800)),
+                subtitle: Text(people.join(', ')),
+                onTap: () {
+                  Navigator.pop(sheet);
+                  _newGameWithSamePeople();
+                },
+              ),
+            ),
+            if (others.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(tr('Your other games', 'De andre spillene dine'), style: const TextStyle(fontWeight: FontWeight.w900)),
+              for (final g in others)
+                Card(
+                  child: ListTile(
+                    key: ValueKey('game-${g.code}'),
+                    leading: const Icon(Icons.casino, color: Palette.accent),
+                    title: Text(g.name, style: const TextStyle(fontWeight: FontWeight.w800)),
+                    subtitle: Text(tr('Code ${g.code}', 'Kode ${g.code}')),
+                    trailing: FilledButton(
+                      onPressed: () {
+                        Navigator.pop(sheet);
+                        Friends.onJoin?.call(g.code);
+                      },
+                      child: Text(tr('Go', 'Gå')),
+                    ),
+                  ),
+                ),
+            ],
+          ]),
+        ),
+      ),
+    );
+  }
+
+  /// A new online game with the same settings, and invites to the other
+  /// players who are your friends; this game keeps going.
+  void _newGameWithSamePeople() {
+    final me = c.localSeat;
+    final names = {for (var p = 0; p < c.game.playerCount; p++) if (p != me) c.nameOf(p).trim().toLowerCase()};
+    final invite = [for (final f in Friends.instance.friends) if (names.contains(f.name.trim().toLowerCase())) f.code];
+    final start = startGameWith;
+    if (start == null) return;
+    start(c.game.settings, invite);
   }
 
   void _leave({required bool endForAll}) {
@@ -392,6 +494,17 @@ class _GameScreenState extends State<GameScreen> {
                 icon: const Icon(Icons.group_add),
               ),
               entries: () => [(Icons.group_add, tr('Invite friends', 'Inviter venner'), () => showFriends(context, inviteRoom: widget.inviteRoom))],
+            ),
+          if (widget.inviteRoom != null)
+            _TopItem(
+              rank: 4,
+              button: IconButton(
+                tooltip: tr('Your games', 'Spillene dine'),
+                color: Colors.white,
+                onPressed: _showMyGames,
+                icon: const Icon(Icons.layers),
+              ),
+              entries: () => [(Icons.layers, tr('Your games', 'Spillene dine'), _showMyGames)],
             ),
           if (c.hasChat)
             _TopItem(

@@ -206,6 +206,7 @@ class SavedGames {
     _joinedKey,
     'hosted_online_game',
     'joined_online_game',
+    'joined_online_games',
     'debug_notes',
     _flagsKey,
     // Who this phone is in online games: losing it means losing your seat.
@@ -461,9 +462,62 @@ class SavedGames {
 
   static Future<void> setHostedOnline(OnlineGame? g) => _setOnline(_hostedOnlineKey, g);
 
-  /// The online game this phone joined and hasn't finished.
-  static Future<OnlineGame?> joinedOnline() => _onlineGame(_joinedOnlineKey);
-  static Future<void> setJoinedOnline(OnlineGame? g) => _setOnline(_joinedOnlineKey, g);
+  /// Online games this phone is in and that haven't finished: several can
+  /// go on at once (with the same people or not), newest first.
+  static const _joinedListKey = 'joined_online_games';
+
+  /// Games on the server wait for each player's move, so a game that is
+  /// played a few moves a day lasts; one untouched for this long is over.
+  static const _joinedMaxAge = Duration(days: 14);
+
+  static Future<List<OnlineGame>> joinedOnlineGames() async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final text = await _read(_joinedListKey);
+    var list = <OnlineGame>[];
+    if (text != null) {
+      try {
+        list = [
+          for (final j in jsonDecode(text) as List) OnlineGame.fromJson(Map<String, Object?>.from(j as Map)),
+        ];
+      } catch (_) {}
+    } else {
+      // Saved before several games at once: the one game, under its old key.
+      final old = await _onlineGame(_joinedOnlineKey);
+      if (old != null) list = [old];
+    }
+    list.removeWhere((g) => now - g.at > _joinedMaxAge.inMilliseconds);
+    list.sort((a, b) => b.at.compareTo(a.at));
+    return list;
+  }
+
+  /// The online game this phone joined most recently and hasn't finished.
+  static Future<OnlineGame?> joinedOnline() async => (await joinedOnlineGames()).firstOrNull;
+
+  /// Keeps [g] among the joined games (replacing the one with its code).
+  static Future<void> setJoinedOnline(OnlineGame g) => _changeJoined((list) {
+        final i = list.indexWhere((x) => x.code == g.code);
+        if (i >= 0) {
+          list[i] = g;
+        } else {
+          list.insert(0, g);
+        }
+      });
+
+  /// Forgets the joined game with [code] (it's over, or the player left it).
+  static Future<void> forgetJoinedOnline(String code) => _changeJoined((list) => list.removeWhere((x) => x.code == code));
+
+  static Future<void> _changeJoined(void Function(List<OnlineGame>) change) => _oneAtATime(() async {
+        final list = await joinedOnlineGames();
+        final before = jsonEncode([for (final g in list) g.toJson()]);
+        change(list);
+        final after = jsonEncode([for (final g in list) g.toJson()]);
+        // Saved after every move: only write when something changed.
+        if (after == before && _joinedWritten) return;
+        _joinedWritten = true;
+        await _write(_joinedListKey, after);
+        await _write(_joinedOnlineKey, null);
+      });
+  static bool _joinedWritten = false;
 
   /// The name of the hosted game this phone last played in, to offer a rejoin.
   static Future<String?> lastJoined() => _read(_joinedKey);

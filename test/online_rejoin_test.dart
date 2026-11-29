@@ -13,12 +13,29 @@ void main() {
     expect(back?.left, isFalse);
     await SavedGames.setJoinedOnline(back!.copyWith(left: true));
     expect((await SavedGames.joinedOnline())?.left, isTrue);
-    await SavedGames.setJoinedOnline(null);
+    await SavedGames.forgetJoinedOnline('K7P2Q');
     expect(await SavedGames.joinedOnline(), isNull);
   });
 
+  test('several games at once, with the same people or not', () async {
+    final now = OnlineGame.hourNow;
+    await SavedGames.setJoinedOnline(OnlineGame(host: false, code: 'AAAAA', name: 'Friday', at: now - 3600000));
+    await SavedGames.setJoinedOnline(OnlineGame(host: false, code: 'BBBBB', name: 'Friday', at: now));
+    await SavedGames.setJoinedOnline(OnlineGame(host: false, code: 'CCCCC', name: 'Work', at: now));
+    var all = await SavedGames.joinedOnlineGames();
+    expect(all.map((g) => g.code).toSet(), {'AAAAA', 'BBBBB', 'CCCCC'});
+    expect(all.last.code, 'AAAAA', reason: 'newest first');
+    // A move in one game updates that one only.
+    await SavedGames.setJoinedOnline(OnlineGame(host: false, code: 'AAAAA', name: 'Friday', left: true, at: now));
+    all = await SavedGames.joinedOnlineGames();
+    expect(all.length, 3);
+    expect(all.firstWhere((g) => g.code == 'AAAAA').left, isTrue);
+    await SavedGames.forgetJoinedOnline('BBBBB');
+    expect((await SavedGames.joinedOnlineGames()).map((g) => g.code).toSet(), {'AAAAA', 'CCCCC'});
+  });
+
   test('old online games are not offered', () async {
-    final old = DateTime.now().subtract(const Duration(days: 2)).millisecondsSinceEpoch;
+    final old = DateTime.now().subtract(const Duration(days: 20)).millisecondsSinceEpoch;
     await SavedGames.setJoinedOnline(OnlineGame(host: false, code: 'ABCDE', name: 'Old', at: old));
     expect(await SavedGames.joinedOnline(), isNull);
   });

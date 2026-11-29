@@ -71,7 +71,8 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
   String? _joinedGame;
 
   /// Online games still going that this phone left (hosted or joined).
-  OnlineGame? _hostedOnline, _joinedOnline;
+  OnlineGame? _hostedOnline;
+  List<OnlineGame> _joinedOnline = const [];
 
   /// The rejoin question pops up once each time the app starts.
   static bool _askedRejoin = false;
@@ -95,6 +96,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
   void initState() {
     super.initState();
     Friends.onJoin = _joinOnlineCode;
+    startGameWith = _startGameWith;
     Push.onInviteTapped = _joinOnlineCode;
     Push.onFriendTapped = () {
       if (mounted) showFriends(context);
@@ -386,10 +388,10 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
     final hosted = await SavedGames.hosted();
     final joined = await SavedGames.lastJoined();
     final hostedOnline = await SavedGames.hostedOnline();
-    final joinedOnline = await SavedGames.joinedOnline();
+    final joinedOnline = await SavedGames.joinedOnlineGames();
     if (!_notedStart) {
       _notedStart = true;
-      SavedGames.note('start: hosted room ${hostedOnline?.code ?? 'none'}${hostedOnline != null && hosted == null ? ' (moves missing: ${SavedGames.loadError})' : ''}, joined ${joinedOnline?.code ?? 'none'}');
+      SavedGames.note('start: hosted room ${hostedOnline?.code ?? 'none'}${hostedOnline != null && hosted == null ? ' (moves missing: ${SavedGames.loadError})' : ''}, joined ${joinedOnline.isEmpty ? 'none' : joinedOnline.map((g) => g.code).join(', ')}');
     }
     if (mounted) {
       setState(() {
@@ -403,16 +405,41 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
     }
   }
 
-  List<OnlineGame> get _activeOnline => [if (_hostedOnline != null) _hostedOnline!, if (_joinedOnline != null) _joinedOnline!];
+  List<OnlineGame> get _activeOnline => [if (_hostedOnline != null) _hostedOnline!, ..._joinedOnline];
 
   /// Right after the app starts: a game the player dropped out of (the app
   /// was closed or the connection lost) is offered straight away.
   Future<void> _askToRejoin() async {
     if (_askedRejoin) return;
     _askedRejoin = true;
-    final g = _activeOnline.where((g) => !g.left).firstOrNull;
+    final going = _activeOnline.where((g) => !g.left).toList();
+    final g = going.firstOrNull;
     if (g == null) return _maybeTour();
     if (!mounted) return;
+    if (going.length > 1) {
+      // Several games at once: pick which one to go back to.
+      final pick = await showDialog<OnlineGame>(
+        context: context,
+        builder: (c) => SimpleDialog(
+          title: Text(tr('Your games are still going', 'Spillene dine er fortsatt i gang')),
+          children: [
+            for (final x in going)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(c, x),
+                child: Row(children: [
+                  const Icon(Icons.play_arrow, color: Palette.accent),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(x.name, style: const TextStyle(fontWeight: FontWeight.w800))),
+                  Text(x.code, style: const TextStyle(color: Palette.inkSoft)),
+                ]),
+              ),
+            SimpleDialogOption(onPressed: () => Navigator.pop(c), child: Text(tr('Not now', 'Ikke nå'))),
+          ],
+        ),
+      );
+      if (pick != null && mounted) _rejoinOnline(pick);
+      return;
+    }
     final go = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
@@ -556,7 +583,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
       await SavedGames.setHostedOnline(null);
       await SavedGames.saveHosted(null);
     } else {
-      await SavedGames.setJoinedOnline(null);
+      await SavedGames.forgetJoinedOnline(g.code);
     }
     await _loadSaves();
   }
@@ -631,6 +658,30 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
     }
     if (!mounted) return;
     await _joinOnlineCode(code, password: room.password.isEmpty ? null : room.password);
+  }
+
+  /// From inside a game: another game with the same settings and people.
+  /// The game being played keeps going; this player's seat there is kept.
+  Future<void> _startGameWith(GameSettings settings, List<String> invite) async {
+    if (!_onlineReady()) return;
+    final String code;
+    try {
+      code = await createOnlineGame(
+        ownerToken: await SavedGames.playerToken(),
+        hostName: _nameForNearby,
+        room: tr("$_nameForNearby's room", 'Rommet til $_nameForNearby'),
+        password: '',
+        listed: false,
+        settings: settings.toJson(),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+      return;
+    }
+    // The invites go out first, so the others can come straight in.
+    await Future.wait([for (final f in invite) Friends.instance.invite(f, code).catchError((_) => (error: 'failed', pushed: false))]);
+    if (!mounted) return;
+    await _joinOnlineCode(code);
   }
 
   /// Joins an online game straight away (from an invite).

@@ -107,6 +107,7 @@ class _FxLayerState extends State<FxLayer> with SingleTickerProviderStateMixin<F
     // Positions come from the last frame's layout, which is settled by now.
     final me = _key.currentContext?.findRenderObject() as RenderBox?;
     final children = <Widget>[];
+    _emoteTaps.clear();
     if (me != null && me.hasSize && me.attached) {
       final now = DateTime.now();
       for (final f in c.flights) {
@@ -133,10 +134,18 @@ class _FxLayerState extends State<FxLayer> with SingleTickerProviderStateMixin<F
         if (mounted) setState(() {});
       });
     }
-    return IgnorePointer(
-      child: SizedBox.expand(key: _key, child: Stack(clipBehavior: Clip.none, children: children)),
-    );
+    // Only someone else's emoji can be tapped (to send one back); the rest
+    // of the layer lets every touch through.
+    return Stack(clipBehavior: Clip.none, children: [
+      IgnorePointer(
+        child: SizedBox.expand(key: _key, child: Stack(clipBehavior: Clip.none, children: children)),
+      ),
+      ..._emoteTaps,
+    ]);
   }
+
+  /// Tap targets over the emojis others sent, rebuilt every frame.
+  final List<Widget> _emoteTaps = [];
 
   List<Widget> _flight(CardFlight f, DateTime now, RenderBox me, Size size) {
     final t = f.progress(now);
@@ -567,6 +576,19 @@ class _FxLayerState extends State<FxLayer> with SingleTickerProviderStateMixin<F
     }
 
     final at = base + Offset(dx, dy);
+    if (e.player != c.viewer && t < 0.95) {
+      _emoteTaps.add(Positioned(
+        left: at.dx - 44,
+        top: at.dy - 44,
+        width: 88,
+        height: 104,
+        child: GestureDetector(
+          key: ValueKey('emote-${e.player}-${e.emoji}'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => showEmojiPicker(context, c, answering: e),
+        ),
+      ));
+    }
     return [
       if (extras.isNotEmpty)
         Positioned.fill(
@@ -876,7 +898,14 @@ class _RollingDieState extends State<RollingDie> with SingleTickerProviderStateM
 
 // --- Picking an emoji -----------------------------------------------------------
 
-Future<void> showEmojiPicker(BuildContext context, GameController c) => showModalBottomSheet(
+/// The emoji to pick from. Tapping someone's emoji ([answering]) opens it
+/// to send one back, with theirs first.
+Future<void> showEmojiPicker(BuildContext context, GameController c, {EmoteShow? answering}) {
+  final order = [
+    if (answering != null) answering.emoji,
+    for (var i = 0; i < emojis.length; i++) if (i != answering?.emoji) i,
+  ];
+  return showModalBottomSheet(
       context: context,
       backgroundColor: Palette.panel,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
@@ -884,12 +913,16 @@ Future<void> showEmojiPicker(BuildContext context, GameController c) => showModa
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 14, 12, 10),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(tr('How do you feel?', 'Hvordan har du det?'),
+            Text(
+                answering == null
+                    ? tr('How do you feel?', 'Hvordan har du det?')
+                    : tr('Answer ${c.nameOf(answering.player)}', 'Svar ${c.nameOf(answering.player)}'),
                 style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
             const SizedBox(height: 10),
             Wrap(alignment: WrapAlignment.center, spacing: 6, runSpacing: 6, children: [
-              for (var i = 0; i < emojis.length; i++)
+              for (final i in order)
                 InkWell(
+                  key: ValueKey('pick-emoji-$i'),
                   borderRadius: BorderRadius.circular(14),
                   onTap: () {
                     Navigator.of(context).pop();
@@ -902,7 +935,8 @@ Future<void> showEmojiPicker(BuildContext context, GameController c) => showModa
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: Palette.panelBorder),
+                      border: Border.all(
+                          color: i == answering?.emoji ? Palette.accent : Palette.panelBorder, width: i == answering?.emoji ? 3 : 1),
                     ),
                     child: Text(emojis[i], style: const TextStyle(fontSize: 32)),
                   ),
@@ -912,6 +946,7 @@ Future<void> showEmojiPicker(BuildContext context, GameController c) => showModa
         ),
       ),
     );
+}
 
 /// Fireworks over the screen when someone wins: rockets climb and burst into
 /// sparks, many in the winner's color, that drift down and fade.
