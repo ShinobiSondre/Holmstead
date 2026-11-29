@@ -194,16 +194,6 @@ class _FriendsScreenState extends State<FriendsScreen> {
                     ),
                   ]),
                   _heading(tr('Friends (${f.friends.length})', 'Venner (${f.friends.length})')),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    dense: true,
-                    secondary: const Icon(Icons.notifications_active, color: Palette.accent),
-                    title: Text(tr('Tell me when friends come online', 'Si fra når venner blir pålogget'), style: const TextStyle(fontWeight: FontWeight.w700)),
-                    subtitle: Text(tr('A notification while Holmstead is closed, at most once every two hours per friend.',
-                        'Et varsel mens Holmstead er lukket, høyst én gang annenhver time per venn.')),
-                    value: f.onlineAlerts,
-                    onChanged: f.setOnlineAlerts,
-                  ),
                   if (f.friends.isEmpty)
                     Text(
                         tr('No friends yet. Send your code to a friend, or type theirs above.',

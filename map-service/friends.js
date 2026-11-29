@@ -93,21 +93,7 @@ export async function friendsFetch(request, env, ctx) {
       const room = typeof body.room === 'string' && /^[A-Z2-9]{5}$/.test(body.room.toUpperCase()) ? body.room.toUpperCase() : null;
       const went = await boardCall(env, body.here === false ? 'gone' : 'here', { code, room, open: body.open === true && !!room, playing: body.playing === true });
       const seen = await boardCall(env, 'seen', { codes: r.data.friends.map((f) => f.code) });
-      // Just came online (after a while away): friends who aren't in the app
-      // get a notification, at most once every two hours for this player.
-      if (went && went.announce) {
-        const tell = (async () => {
-          for (const f of r.data.friends) {
-            if (seen.online && seen.online[f.code]) continue;
-            const t = await call(env, f.code, 'onlinefor', { system: true });
-            if (t.status === 200 && t.data.push) {
-              await push(env, t.data.push, r.data.name + ' is online', 'Open Holmstead to play together.', { type: 'online', sender: code });
-            }
-          }
-        })();
-        if (ctx) ctx.waitUntil(tell);
-        else await tell;
-      }
+      // (No "friend is online" notifications: the player turned them off for everyone.)
       return json({ ...r.data, online: seen.online || {} });
     }
     case 'dismiss':
