@@ -54,6 +54,13 @@ void main() {
         expect(l.isSmall(Panel.history), isTrue);
         expect(l.isSmall(Panel.info), isFalse);
         expect(find.byIcon(Icons.history), findsWidgets);
+        // Both tucked away at once: two tabs, and the map still has its room.
+        l.toggleSmall(Panel.info);
+        await tester.pump();
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        expect(tester.getSize(find.byType(BoardView)).width, size.width);
+        l.toggleSmall(Panel.info);
         l.toggleSmall(Panel.history);
         await tester.pump();
         await tester.pumpWidget(const SizedBox());

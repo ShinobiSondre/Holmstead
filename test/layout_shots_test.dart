@@ -120,6 +120,7 @@ void main() {
       ('dock-thumb', {Panel.menu: Dock.left, Panel.info: Dock.top, Panel.tools: Dock.right, Panel.hand: Dock.bottom}, <Panel>{}, false),
       ('dock-split', {Panel.menu: Dock.left, Panel.info: Dock.right, Panel.tools: Dock.bottom, Panel.hand: Dock.bottom}, <Panel>{}, false),
       ('dock-no-history', {Panel.menu: Dock.left, Panel.info: Dock.right, Panel.tools: Dock.bottom, Panel.hand: Dock.bottom}, {Panel.history}, false),
+      ('dock-all-tucked', {Panel.menu: Dock.left, Panel.info: Dock.right, Panel.tools: Dock.bottom, Panel.hand: Dock.bottom}, {Panel.info, Panel.history}, false),
       ('dock-tucked', {Panel.menu: Dock.bottom, Panel.info: Dock.right, Panel.tools: Dock.left, Panel.hand: Dock.bottom}, {Panel.menu, Panel.info}, false),
       ('dock-editing', <Panel, Dock>{}, <Panel>{}, true),
     ]) {

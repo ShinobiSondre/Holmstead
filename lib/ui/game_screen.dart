@@ -730,8 +730,13 @@ class _GameScreenState extends State<GameScreen> {
 
     // The board fills the whole screen; the panels lie on top of it, and
     // the map is fitted into the space they leave free.
-    final ins = EdgeInsets.fromLTRB(_dockSizes[Dock.left]?.width ?? 0, _dockSizes[Dock.top]?.height ?? 0,
-        _dockSizes[Dock.right]?.width ?? 0, _dockSizes[Dock.bottom]?.height ?? 0);
+    // (Never more than most of the screen: the map always keeps some room.)
+    double part(double v, double whole) => v.isFinite ? v.clamp(0.0, whole * 0.4) : 0.0;
+    final ins = EdgeInsets.fromLTRB(
+        part(_dockSizes[Dock.left]?.width ?? 0, box.maxWidth),
+        part(_dockSizes[Dock.top]?.height ?? 0, box.maxHeight),
+        part(_dockSizes[Dock.right]?.width ?? 0, box.maxWidth),
+        part(_dockSizes[Dock.bottom]?.height ?? 0, box.maxHeight));
     Widget measured(Dock d) => _Measure(
           onSize: (size) {
             if (!mounted || _dockSizes[d] == size) return;
@@ -868,8 +873,15 @@ class _GameScreenState extends State<GameScreen> {
     final l = GameLayout.instance;
     final historySmall = l.isSmall(Panel.history) && !l.editing;
     final infoSmall = l.isSmall(Panel.info) && !l.editing;
+    // Both tucked away: just their two tabs.
+    if (historySmall && infoSmall) {
+      return Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.start, children: [
+        _dockPanel(Panel.history, d),
+        _dockPanel(Panel.info, d),
+      ]);
+    }
     return SizedBox(
-      width: historySmall && infoSmall ? null : _sideWidth,
+      width: _sideWidth,
       child: LayoutBuilder(builder: (context, box) {
         // The players get what they need (up to two thirds), the history the rest.
         final playersNeed = 52.0 + c.game.playerCount * 78.0 + 34;
