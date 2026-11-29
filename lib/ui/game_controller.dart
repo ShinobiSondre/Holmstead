@@ -253,6 +253,14 @@ class TurnShow {
 }
 
 /// An emoji floating up from a player's name.
+/// One chat message.
+class ChatLine {
+  final int from;
+  final String text;
+  final DateTime at;
+  const ChatLine(this.from, this.text, this.at);
+}
+
 class EmoteShow {
   final int player, emoji;
   final DateTime start = DateTime.now();
@@ -777,6 +785,60 @@ class GameController extends ChangeNotifier {
     if (from < 0 || from >= game.playerCount || emoji < 0 || emoji >= emojis.length) return;
     emotes.add(EmoteShow(from, emoji));
     if (emotes.length > 12) emotes.removeAt(0);
+    notifyListeners();
+  }
+
+  // --- Chat ----------------------------------------------------------------
+
+  /// On several phones: sends a chat message (set by the session).
+  void Function(String text)? requestChat;
+
+  /// Whether this game has chat (games played on several phones).
+  bool get hasChat => requestChat != null;
+
+  /// The game's chat, oldest first.
+  final List<ChatLine> chat = [];
+
+  /// Messages from others not yet seen (the chat is closed).
+  int unreadChat = 0;
+
+  /// Whether the chat is open on this phone (new messages count as read).
+  bool chatOpen = false;
+
+  /// The newest message from someone else, for a moment over the board.
+  ChatLine? get chatPopup {
+    final last = chat.lastOrNull;
+    if (last == null || chatOpen || last.from == localSeat) return null;
+    return DateTime.now().difference(last.at) < const Duration(seconds: 5) ? last : null;
+  }
+
+  static const chatLength = 200;
+
+  void sendChat(String text) {
+    final t = text.trim();
+    if (t.isEmpty || requestChat == null) return;
+    requestChat!(t.length > chatLength ? t.substring(0, chatLength) : t);
+  }
+
+  /// Player [from] said [text].
+  void onChat(int from, String text) {
+    if (from < 0 || from >= game.playerCount) return;
+    final t = text.trim();
+    if (t.isEmpty) return;
+    chat.add(ChatLine(from, t.length > chatLength ? t.substring(0, chatLength) : t, DateTime.now()));
+    if (chat.length > 200) chat.removeAt(0);
+    if (from != localSeat) {
+      if (!chatOpen) unreadChat++;
+      Sounds.instance.play(Sfx.build);
+      // Clears the pop-up over the board once it has been shown.
+      Timer(const Duration(seconds: 5, milliseconds: 100), notifyListeners);
+    }
+    notifyListeners();
+  }
+
+  void openChat(bool open) {
+    chatOpen = open;
+    if (open) unreadChat = 0;
     notifyListeners();
   }
 

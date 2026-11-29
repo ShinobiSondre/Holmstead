@@ -30,7 +30,11 @@ class BoardView extends StatefulWidget {
 
   /// Set to whether the board is zoomed in, so the screen can make room.
   final ValueNotifier<bool>? zoomed;
-  const BoardView({super.key, required this.controller, this.fitInsets = EdgeInsets.zero, this.zoomed});
+
+  /// Full-board mode: a double-tap on the board hides every button and panel
+  /// and zooms in there; another double-tap brings them back and zooms out.
+  final ValueNotifier<bool>? fullBoard;
+  const BoardView({super.key, required this.controller, this.fitInsets = EdgeInsets.zero, this.zoomed, this.fullBoard});
 
   @override
   State<BoardView> createState() => _BoardViewState();
@@ -251,16 +255,27 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
     final c = widget.controller;
     return LayoutBuilder(builder: (context, constraints) {
       final size = Size(constraints.maxWidth, constraints.maxHeight);
-      // Folding or unfolding the phone (or turning it) changes the board's
-      // size. A zoom made for the old size would point at the wrong spot.
-      if (_lastSize != null && _lastSize != size && _zoom.value != Matrix4.identity()) {
+      final geo = _BoardGeometry(c.game.board, size, widget.fitInsets);
+      final focus = _fullBoardFocus;
+      if (focus != null && _lastSize != size) {
+        // Just went full-board (or back): zoom in on the double-tapped spot,
+        // now that the board has its new size.
+        _fullBoardFocus = null;
+        final at = geo.toScreen(focus.dx, focus.dy);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _zoomTo(at, size, _placeZoom);
+        });
+      } else if (_lastSize != null && _lastSize!.width != size.width && _zoom.value != Matrix4.identity()) {
+        // Folding or unfolding the phone (or turning it) changes the board's
+        // width; a zoom made for the old width would point at the wrong spot.
+        // (The height changes all the time, as the hand grows and shrinks:
+        // the zoom stays then. The board never zooms out by itself.)
         _zoomedForPlacing = false;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _zoom.value = Matrix4.identity();
         });
       }
       _lastSize = size;
-      final geo = _BoardGeometry(c.game.board, size, widget.fitInsets);
       // Lets cards fly out of the hex that made them, zoomed in or not.
       c.hexOnScreen = (hex) {
         final box = this.context.findRenderObject() as RenderBox?;
@@ -334,6 +349,38 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
     if (e != null) return c.tapEdge(e);
     final h = nearest(targets.hexes, (id) => Offset(b.hexes[id].x, b.hexes[id].y), 0.9);
     if (h != null) return c.tapHex(h);
+
+    // Two quick taps on the board where nothing can be placed: full-board
+    // mode on or off. (Taps that place or pick something never count, so
+    // a double-tap can't place a piece by accident.)
+    final now = DateTime.now();
+    final last = _lastEmptyTap;
+    if (last != null && now.difference(last.$1) < const Duration(milliseconds: 350) && (last.$2 - pos).distance < 48) {
+      _lastEmptyTap = null;
+      _toggleFullBoard(p, size);
+    } else {
+      _lastEmptyTap = (now, pos);
+    }
+  }
+
+  /// When and where the last tap that hit nothing was, to spot a double-tap.
+  (DateTime, Offset)? _lastEmptyTap;
+
+  /// Where to zoom in once full-board mode has taken the whole screen (in
+  /// board units).
+  Offset? _fullBoardFocus;
+
+  void _toggleFullBoard(Offset boardPoint, Size size) {
+    final full = widget.fullBoard;
+    if (full == null) return;
+    if (!full.value) {
+      _fullBoardFocus = boardPoint;
+      full.value = true;
+    } else {
+      full.value = false;
+      _zoomedForPlacing = false;
+      _animateZoom(Matrix4.identity());
+    }
   }
 }
 

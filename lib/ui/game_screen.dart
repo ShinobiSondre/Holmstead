@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../net/friends.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
@@ -9,6 +10,7 @@ import '../engine/events.dart';
 import '../engine/game.dart';
 import '../engine/types.dart';
 import 'board_view.dart';
+import 'chat.dart';
 import 'dialogs.dart';
 import 'fx_layer.dart';
 import 'game_controller.dart';
@@ -84,6 +86,7 @@ class _GameScreenState extends State<GameScreen> {
   void initState() {
     super.initState();
     c.addListener(_onChange);
+    _fullBoard.addListener(_onFullBoard);
     // A sleeping phone drops its Bluetooth connection, so keep the screen on.
     WakelockPlus.enable().catchError((_) {});
   }
@@ -91,6 +94,8 @@ class _GameScreenState extends State<GameScreen> {
   @override
   void dispose() {
     _boardZoomed.dispose();
+    if (_fullBoard.value) SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge).catchError((_) {});
+    _fullBoard.dispose();
     c.removeListener(_onChange);
     WakelockPlus.disable().catchError((_) {});
     widget.onLeave?.call(_endForAll);
@@ -203,6 +208,8 @@ class _GameScreenState extends State<GameScreen> {
               SafeArea(
                 bottom: false,
                 child: LayoutBuilder(builder: (context, box) {
+                  // Full-board mode (double-tap the board): nothing but the board.
+                  if (_fullBoard.value) return _boardArea(full: true);
                   // Landscape (a laptop, a phone on its side, a fold opened
                   // sideways) gets the sidebar. Upright screens, from a fold's
                   // narrow cover screen to its nearly square inner screen, get
@@ -215,6 +222,23 @@ class _GameScreenState extends State<GameScreen> {
                   return _tallLayout(box);
                 }),
               ),
+              if (c.chatPopup case final line?)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: SafeArea(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 64, 12, 0),
+                      child: Center(
+                        child: GestureDetector(
+                          onTap: () => showChat(context, c),
+                          child: Material(color: Colors.transparent, child: ChatBubble(c, line)),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               if (overlay != null) Positioned.fill(child: overlay),
               Positioned.fill(child: SplashLayer(controller: c)),
               Positioned.fill(child: FxLayer(controller: c, panelRect: _panelRect, bankRect: _bankRect)),
@@ -353,6 +377,21 @@ class _GameScreenState extends State<GameScreen> {
                 icon: const Icon(Icons.group_add),
               ),
               entries: () => [(Icons.group_add, tr('Invite friends', 'Inviter venner'), () => showFriends(context, inviteRoom: widget.inviteRoom))],
+            ),
+          if (c.hasChat)
+            _TopItem(
+              rank: 2,
+              button: IconButton(
+                tooltip: tr('Chat', 'Chat'),
+                color: Colors.white,
+                onPressed: () => showChat(context, c),
+                icon: Badge(
+                  isLabelVisible: c.unreadChat > 0,
+                  label: Text('${c.unreadChat}'),
+                  child: const Icon(Icons.chat_bubble),
+                ),
+              ),
+              entries: () => [(Icons.chat_bubble, c.unreadChat > 0 ? tr('Chat (${c.unreadChat} new)', 'Chat (${c.unreadChat} nye)') : tr('Chat', 'Chat'), () => showChat(context, c))],
             ),
           _TopItem(
             rank: 3,
@@ -496,13 +535,53 @@ class _GameScreenState extends State<GameScreen> {
   /// The board fills the whole area. The buttons and the instruction float
   /// on top; the board leaves room for them when shown whole, and when zoomed
   /// in it reaches all the way to the top while the instruction fades out.
-  Widget _boardArea({bool tiny = false}) {
+  /// Full-board mode: a double-tap on the board hides every button and panel
+  /// (and the phone's status bar) and zooms in there; another brings them back.
+  final _fullBoard = ValueNotifier(false);
+
+  /// Keeps the one board (and its zoom) when the layout around it changes.
+  final _boardKey = GlobalKey();
+
+  void _onFullBoard() {
+    SystemChrome.setEnabledSystemUIMode(_fullBoard.value ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge).catchError((_) {});
+    if (mounted) setState(() {});
+  }
+
+  Widget _boardArea({bool tiny = false, bool full = false}) {
     // On tiny screens the instruction floats over the board's edge.
-    final topRoom = (tiny ? 56.0 : 100.0) + (c.game.isKnights ? 52 : 0);
-    return Stack(children: [
-        Positioned.fill(
-          child: BoardView(controller: c, fitInsets: EdgeInsets.only(top: topRoom - 8), zoomed: _boardZoomed),
+    final topRoom = full ? 8.0 : (tiny ? 56.0 : 100.0) + (c.game.isKnights ? 52 : 0);
+    final board = Positioned.fill(
+      child: BoardView(key: _boardKey, controller: c, fitInsets: EdgeInsets.only(top: topRoom - 8), zoomed: _boardZoomed, fullBoard: _fullBoard),
+    );
+    if (full) {
+      return Stack(children: [
+        board,
+        // A moment's reminder of how to get everything back.
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 24,
+          child: IgnorePointer(
+            child: Center(
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(begin: 1, end: 0),
+                duration: const Duration(milliseconds: 3200),
+                curve: const Interval(0.6, 1),
+                builder: (context, o, child) => Opacity(opacity: o, child: child),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.55), borderRadius: BorderRadius.circular(20)),
+                  child: Text(tr('Double-tap the board to show everything again', 'Dobbelttrykk på brettet for å vise alt igjen'),
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                ),
+              ),
+            ),
+          ),
         ),
+      ]);
+    }
+    return Stack(children: [
+        board,
         Positioned(
           top: 0,
           left: 0,

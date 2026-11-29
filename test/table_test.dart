@@ -124,6 +124,8 @@ class FakeTable {
         if (l.token != owner || started) return;
         set = Map<String, Object?>.from(m['set'] as Map);
         lobby();
+      case 'chat':
+        if (started) all({'t': 'said', 'from': i, 'm': m['m']});
       case 'hurry':
         final said = (m['w'] as List?)?.cast<int>() ?? const <int>[];
         final who = (said.isNotEmpty ? said : wait).where((w) => w != i && seats[w]['bot'] != true);
@@ -193,6 +195,24 @@ void main() {
     anna.begin();
     await pumpEventQueue();
     expect(bo.controller!.game.settings.pointsToWin, 12);
+  });
+
+  test('chat: a message reaches everyone at the table, and counts as unread until the chat is opened', () async {
+    final t = FakeTable();
+    final anna = await joinAs(t, 'Anna', 'A');
+    final bo = await joinAs(t, 'Bo', 'B');
+    anna.begin();
+    await pumpEventQueue();
+    expect(anna.controller!.hasChat, isTrue);
+    anna.controller!.sendChat('  Good luck!  ');
+    await pumpEventQueue();
+    expect(anna.controller!.chat.single.text, 'Good luck!');
+    expect(bo.controller!.chat.single.text, 'Good luck!');
+    expect(bo.controller!.chat.single.from, anna.seat);
+    expect(bo.controller!.unreadChat, 1);
+    expect(anna.controller!.unreadChat, 0, reason: 'your own messages are read');
+    bo.controller!.openChat(true);
+    expect(bo.controller!.unreadChat, 0);
   });
 
   test('hurry up reaches the player whose turn it is', () async {

@@ -39,6 +39,7 @@ sealed class Message {
       'color' => PickColor(j['c'] as int),
       'hurry' => HurryUp(waiting: (j['w'] as List?)?.cast<int>()),
       'emote' => Emote(j['e'] as int),
+      'chat' => Chat(j['m'] as String),
       'undo' => UndoRequest(at: j['n'] as int?),
       'addbot' => const AddBot(),
       'settings' => ChangeSettings(GameSettings.fromJson(j['set'] as Map<String, Object?>)),
@@ -59,6 +60,7 @@ sealed class Message {
         ),
       'hurried' => Hurried(j['from'] as int, j['to'] as int),
       'emoted' => Emoted(j['from'] as int, j['e'] as int),
+      'said' => Said(j['from'] as int, j['m'] as String),
       'start' => StartGame(
           seed: j['seed'] as int,
           settings: GameSettings.fromJson(j['set'] as Map<String, Object?>),
@@ -68,6 +70,10 @@ sealed class Message {
           tracker: j['tracker'] as bool,
           log: [for (final e in j['log'] as List) LoggedAction.fromJson(e as List)],
           bots: [for (final b in j['bots'] as List? ?? const []) b as int],
+          chat: [
+            for (final e in j['chat'] as List? ?? const [])
+              if (e is List && e.length == 2 && e[0] is int && e[1] is String) (e[0] as int, e[1] as String),
+          ],
         ),
       'did' => Applied(j['n'] as int, LoggedAction.fromJson(j['a'] as List), j['h'] as String),
       'err' => ErrorMessage(j['m'] as String),
@@ -220,6 +226,23 @@ class HurryUp extends Message {
   Map<String, Object?> toJson() => {'t': 'hurry', if (waiting != null) 'w': waiting};
 }
 
+/// A chat message from this player, for the host (or server) to pass on.
+class Chat extends Message {
+  final String text;
+  const Chat(this.text);
+  @override
+  Map<String, Object?> toJson() => {'t': 'chat', 'm': text};
+}
+
+/// Player [from] said [text] in the game's chat.
+class Said extends Message {
+  final int from;
+  final String text;
+  const Said(this.from, this.text);
+  @override
+  Map<String, Object?> toJson() => {'t': 'said', 'from': from, 'm': text};
+}
+
 /// An emoji from this player, for the host to pass on to everyone.
 class Emote extends Message {
   final int emoji;
@@ -291,6 +314,9 @@ class StartGame extends Message {
 
   /// Seats played by the computer (games kept on the server: a phone runs them).
   final List<int> bots;
+
+  /// The game's chat so far (games kept on the server), oldest first.
+  final List<(int, String)> chat;
   const StartGame({
     required this.seed,
     this.settings = const GameSettings(),
@@ -300,6 +326,7 @@ class StartGame extends Message {
     required this.tracker,
     required this.log,
     this.bots = const [],
+    this.chat = const [],
   });
   @override
   Map<String, Object?> toJson() => {

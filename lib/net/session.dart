@@ -100,7 +100,7 @@ class HostSession extends ChangeNotifier {
     _updateNotice();
   }
 
-  GameController _makeController() => GameController.networked(
+  GameController _makeController() => _withChat(GameController.networked(
         players: _setups([for (final s in seats) s.name], colors),
         seed: seed,
         settings: settings,
@@ -112,7 +112,27 @@ class HostSession extends ChangeNotifier {
         requestUndo: () => _undo(0),
         trackerEnabled: tracker,
         bots: {for (var i = 0; i < seats.length; i++) if (seats[i].isBot) i},
-      );
+      ));
+
+  GameController _withChat(GameController c) => c..requestChat = (t) => _chat(0, t);
+
+  final Map<int, DateTime> _lastChat = {};
+
+  /// Passes player [from]'s chat message to everyone (not too fast).
+  void _chat(int from, String text) {
+    final c = controller;
+    final t = text.trim();
+    if (c == null || t.isEmpty) return;
+    final now = DateTime.now();
+    final last = _lastChat[from];
+    if (last != null && now.difference(last) < const Duration(milliseconds: 400)) return;
+    _lastChat[from] = now;
+    final msg = Said(from, t.length > GameController.chatLength ? t.substring(0, GameController.chatLength) : t);
+    for (final s in seats) {
+      if (s.peer != null) _send(s.peer!, msg);
+    }
+    c.onChat(from, msg.text);
+  }
 
   (int, GameAction)? get _lastMove => log.isEmpty ? null : (log.last.player, log.last.action);
 
@@ -335,6 +355,9 @@ class HostSession extends ChangeNotifier {
       case Emote(:final emoji):
         final seat = seats.indexWhere((s) => s.peer == peer);
         if (seat > 0 && started) _emote(seat, emoji);
+      case Chat(:final text):
+        final seat = seats.indexWhere((s) => s.peer == peer);
+        if (seat > 0 && started) _chat(seat, text);
       case UndoRequest():
         final seat = seats.indexWhere((s) => s.peer == peer);
         if (seat > 0 && started) {
@@ -659,6 +682,11 @@ class ClientSession extends ChangeNotifier {
         }
       case Emoted(:final from, :final emoji):
         controller?.onEmote(from, emoji);
+      case Said(:final from, :final text):
+        controller?.onChat(from, text);
+        if (from != seat && controller != null) {
+          DesktopNotify.show(controller!.nameOf(from), text, id: 'chat');
+        }
       case ErrorMessage(message: final text):
         controller?.showError(text);
       case Refused(message: final text):
@@ -716,6 +744,7 @@ class ClientSession extends ChangeNotifier {
         bots: {...s.bots},
       )
         ..runBots = _keeper
+        ..requestChat = ((t) => link.send(Chat(t).encode()).catchError((_) {}))
         ..requestRematch = (() => link.send(const RematchRequest().encode()).catchError((_) {}))
         ..replaceGame(game);
     } else if (rematch) {
@@ -723,6 +752,11 @@ class ClientSession extends ChangeNotifier {
     } else {
       c.replaceGame(game);
       c.setNotice(null);
+    }
+    // The chat so far (from the server), shown as already read.
+    final cc = controller;
+    if (cc != null && cc.chat.isEmpty && s.chat.isNotEmpty) {
+      cc.chat.addAll([for (final (from, text) in s.chat) ChatLine(from, text, DateTime(2000))]);
     }
     stage = ClientStage.playing;
     _tellFriends();

@@ -12,9 +12,9 @@
 // away, and that phone gets the whole game again.
 //
 // Messages are the app's own protocol (see lib/net/protocol.dart):
-//   phone -> server: hello, color, settings, want, resync, undo, again, hurry, emote,
+//   phone -> server: hello, color, settings, want, resync, undo, again, hurry, emote, chat,
 //                    away, here, and from the room's creator: addbot, rmbot, go, end
-//   server -> phone: lobby, start, did, photo, hurried, emoted, err, refuse,
+//   server -> phone: lobby, start, did, photo, hurried, emoted, said, err, refuse,
 //                    bye, keeper
 
 import { notifyCode, verifyFriend } from './friends.js';
@@ -50,6 +50,7 @@ export class Table {
     this.log = null; // the moves, [player, action]
     this.photos = new Map(); // token -> picture (kept in memory only: they can be big)
     this.lastHurry = new Map();
+    this.lastChat = new Map();
     this.lastEmote = new Map();
   }
 
@@ -168,6 +169,7 @@ export class Table {
 
   startFor(i) {
     return {
+      chat: this.t.chat || [],
       t: 'start',
       seed: this.t.seed,
       set: this.t.set,
@@ -327,6 +329,24 @@ export class Table {
         if (!Number.isInteger(e) || now - (this.lastEmote.get(i) || 0) < 900) return;
         this.lastEmote.set(i, now);
         return this.everyone({ t: 'emoted', from: i, e });
+      }
+      case 'chat': {
+        // The game's chat: passed on to everyone, kept for a while for whoever
+        // comes back to the game.
+        const text = String(m.m || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 200);
+        const now = Date.now();
+        if (!text || !this.t.started || now - (this.lastChat.get(i) || 0) < 400) return;
+        this.lastChat.set(i, now);
+        this.t.chat = [...(this.t.chat || []), [i, text]].slice(-60);
+        await this.save();
+        this.everyone({ t: 'said', from: i, m: text });
+        // Players who aren't looking get it as a notification.
+        for (let w = 0; w < this.t.seats.length; w++) {
+          const s = this.t.seats[w];
+          if (w === i || s.bot || !s.fc || this.present(s.token)) continue;
+          await notifyCode(this.env, s.fc, me.name + ' in ' + this.t.name, text, { type: 'turn', room: this.t.code });
+        }
+        return;
       }
       case 'away':
       case 'here': {
