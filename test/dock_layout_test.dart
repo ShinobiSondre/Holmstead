@@ -47,6 +47,15 @@ void main() {
         await tester.tap(find.byIcon(Icons.groups));
         await tester.pump();
         expect(l.isSmall(Panel.info), isFalse);
+        // The history tucks away on its own; the players stay.
+        await tester.tap(find.byKey(const ValueKey('tuck-history')));
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        expect(l.isSmall(Panel.history), isTrue);
+        expect(l.isSmall(Panel.info), isFalse);
+        expect(find.byIcon(Icons.history), findsWidgets);
+        l.toggleSmall(Panel.history);
+        await tester.pump();
         await tester.pumpWidget(const SizedBox());
       }
     }

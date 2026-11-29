@@ -715,7 +715,14 @@ class _GameScreenState extends State<GameScreen> {
     Widget side(Dock d) {
       final panels = [for (final p in Panel.values) if (l.dockOf(p) == d) p];
       if (panels.isEmpty) return const SizedBox.shrink();
-      final parts = [for (final p in panels) _dockPanel(p, d)];
+      // At a side, the history and the players share one column (history
+      // above), each with its own tuck button.
+      final shared = (d == Dock.left || d == Dock.right) && panels.contains(Panel.info) && panels.contains(Panel.history);
+      final parts = [
+        for (final p in panels)
+          if (!shared || p != Panel.history)
+            p == Panel.info && shared ? _infoAndHistoryColumn(d) : _dockPanel(p, d)
+      ];
       return d == Dock.top || d == Dock.bottom
           ? Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: parts)
           : Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: d == Dock.right ? parts.reversed.toList() : parts);
@@ -760,6 +767,7 @@ class _GameScreenState extends State<GameScreen> {
     final Widget body = switch (p) {
       Panel.menu => across ? Padding(padding: const EdgeInsets.fromLTRB(4, 2, 4, 2), child: _topButtons()) : _menuColumn(),
       Panel.info => across ? _infoRow() : _infoColumn(),
+      Panel.history => across ? _historyRow() : _historyColumn(),
       Panel.tools => across ? ToolRow(controller: c) : Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: ToolColumn(controller: c)),
       Panel.hand => HandBar(controller: c, sideTools: true),
     };
@@ -808,9 +816,12 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   /// Bank, history and players, docked at a side.
+  /// The width of a panel docked at a side.
+  double get _sideWidth => min(250.0, MediaQuery.sizeOf(context).width * 0.4);
+
   Widget _infoColumn() => SizedBox(
         // At most a good third of the screen, so the board keeps its room.
-        width: min(250.0, MediaQuery.sizeOf(context).width * 0.4),
+        width: _sideWidth,
         child: SafeArea(
           top: false,
           left: false,
@@ -819,27 +830,65 @@ class _GameScreenState extends State<GameScreen> {
             padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               FittedBox(fit: BoxFit.scaleDown, child: BankPanel(key: _bankKey, controller: c, cardWidth: 20)),
-              const SizedBox(height: 6),
               Expanded(
-                child: LayoutBuilder(
-                  builder: (context, box) => ListView(padding: EdgeInsets.zero, children: [
-                    // The history gets what the players leave, but never less than a few lines.
-                    SizedBox(
-                      height: max(110.0, box.maxHeight - c.game.playerCount * 66.0),
-                      child: PanelBox(padding: EdgeInsets.zero, child: GameLog(controller: c)),
+                child: ListView(padding: EdgeInsets.zero, children: [
+                  for (var p = 0; p < c.game.playerCount; p++)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: PlayerPanel(key: _panelKeys[p], controller: c, player: p, compact: true),
                     ),
-                    for (var p = 0; p < c.game.playerCount; p++)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6),
-                        child: PlayerPanel(key: _panelKeys[p], controller: c, player: p, compact: true),
-                      ),
-                  ]),
-                ),
+                ]),
               ),
             ]),
           ),
         ),
       );
+
+  /// The game's history, docked at a side.
+  Widget _historyColumn() => SizedBox(
+        width: _sideWidth,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(6, 6, 6, 2),
+          child: PanelBox(padding: EdgeInsets.zero, child: GameLog(controller: c)),
+        ),
+      );
+
+  /// The history, docked at the top or bottom: a few lines.
+  Widget _historyRow() => Padding(
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+        child: SizedBox(
+          height: min(120.0, MediaQuery.sizeOf(context).height * 0.16),
+          child: PanelBox(padding: EdgeInsets.zero, child: GameLog(controller: c)),
+        ),
+      );
+
+  /// History and players at the same side: one column, the history on top
+  /// taking what the players leave. Either can be tucked away alone.
+  Widget _infoAndHistoryColumn(Dock d) {
+    final l = GameLayout.instance;
+    final historySmall = l.isSmall(Panel.history) && !l.editing;
+    final infoSmall = l.isSmall(Panel.info) && !l.editing;
+    return SizedBox(
+      width: historySmall && infoSmall ? null : _sideWidth,
+      child: LayoutBuilder(builder: (context, box) {
+        // The players get what they need (up to two thirds), the history the rest.
+        final playersNeed = 52.0 + c.game.playerCount * 78.0 + 34;
+        final playersHeight = min(playersNeed, box.maxHeight * 0.66);
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (historySmall)
+            _dockPanel(Panel.history, d)
+          else
+            Expanded(child: _dockPanel(Panel.history, d)),
+          if (infoSmall)
+            _dockPanel(Panel.info, d)
+          else if (historySmall)
+            Expanded(child: _dockPanel(Panel.info, d))
+          else
+            SizedBox(height: max(120.0, playersHeight), child: _dockPanel(Panel.info, d)),
+        ]);
+      }),
+    );
+  }
 
   /// Players, bank and the latest move, docked at the top or bottom.
   Widget _infoRow() => LayoutBuilder(builder: (context, box) {
@@ -858,7 +907,8 @@ class _GameScreenState extends State<GameScreen> {
             ]),
             const SizedBox(height: 4),
             FittedBox(fit: BoxFit.scaleDown, child: BankPanel(key: _bankKey, controller: c, cardWidth: 18)),
-            _LatestEvent(c),
+            // History tucked away: the latest move still shows here.
+            if (GameLayout.instance.isSmall(Panel.history)) _LatestEvent(c),
           ]),
           ),
         );

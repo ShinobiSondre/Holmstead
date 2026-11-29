@@ -118,6 +118,8 @@ void main() {
     // Own layouts: panels dragged to the edges, some tucked away, and editing.
     for (final (name, docks, small, editing) in const [
       ('dock-thumb', {Panel.menu: Dock.left, Panel.info: Dock.top, Panel.tools: Dock.right, Panel.hand: Dock.bottom}, <Panel>{}, false),
+      ('dock-split', {Panel.menu: Dock.left, Panel.info: Dock.right, Panel.tools: Dock.bottom, Panel.hand: Dock.bottom}, <Panel>{}, false),
+      ('dock-no-history', {Panel.menu: Dock.left, Panel.info: Dock.right, Panel.tools: Dock.bottom, Panel.hand: Dock.bottom}, {Panel.history}, false),
       ('dock-tucked', {Panel.menu: Dock.bottom, Panel.info: Dock.right, Panel.tools: Dock.left, Panel.hand: Dock.bottom}, {Panel.menu, Panel.info}, false),
       ('dock-editing', <Panel, Dock>{}, <Panel>{}, true),
     ]) {

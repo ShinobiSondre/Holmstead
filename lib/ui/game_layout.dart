@@ -13,14 +13,15 @@ enum ToolbarPlace { bottom, right, left }
 enum HistoryPlace { line, above, below }
 
 /// The parts of the game screen that can be moved around (own layout).
-enum Panel { menu, info, tools, hand }
+enum Panel { menu, info, history, tools, hand }
 
 /// The edges a panel can sit at.
 enum Dock { top, bottom, left, right }
 
 String panelName(Panel p) => switch (p) {
       Panel.menu => tr('Buttons', 'Knapper'),
-      Panel.info => tr('Players and history', 'Spillere og historikk'),
+      Panel.info => tr('Players and bank', 'Spillere og bank'),
+      Panel.history => tr('History', 'Historikk'),
       Panel.tools => tr('Build buttons', 'Byggeknapper'),
       Panel.hand => tr('Your cards', 'Kortene dine'),
     };
@@ -28,6 +29,7 @@ String panelName(Panel p) => switch (p) {
 IconData panelIcon(Panel p) => switch (p) {
       Panel.menu => Icons.apps,
       Panel.info => Icons.groups,
+      Panel.history => Icons.history,
       Panel.tools => Icons.construction,
       Panel.hand => Icons.style,
     };
@@ -55,7 +57,13 @@ class GameLayout extends ChangeNotifier {
   /// Moving panels around right now (not kept).
   bool editing = false;
 
-  static const defaultDocks = {Panel.menu: Dock.top, Panel.info: Dock.right, Panel.tools: Dock.bottom, Panel.hand: Dock.bottom};
+  static const defaultDocks = {
+    Panel.menu: Dock.top,
+    Panel.info: Dock.right,
+    Panel.history: Dock.right,
+    Panel.tools: Dock.bottom,
+    Panel.hand: Dock.bottom,
+  };
   final Map<Panel, Dock> _docks = {...defaultDocks};
   final Set<Panel> _small = {};
 
@@ -76,9 +84,12 @@ class GameLayout extends ChangeNotifier {
         final d = Dock.values.where((d) => d.name == docks[p.name]).firstOrNull;
         if (d != null && allows(p, d)) _docks[p] = d;
       }
+      // Saved before the history had a panel of its own: it stays with the players.
+      if (docks['history'] == null) _docks[Panel.history] = dockOf(Panel.info);
     }
     final small = f['tucked'];
     if (small is List) _small.addAll(Panel.values.where((p) => small.contains(p.name)));
+    if (small is List && small.contains('info') && !(docks is Map && docks['history'] != null)) _small.add(Panel.history);
     notifyListeners();
   }
 
@@ -104,6 +115,8 @@ class GameLayout extends ChangeNotifier {
     _docks
       ..clear()
       ..addAll({...defaultDocks, ...docks});
+    // The history goes with the players unless it's placed itself.
+    if (!docks.containsKey(Panel.history) && docks.containsKey(Panel.info)) _docks[Panel.history] = docks[Panel.info]!;
     _small
       ..clear()
       ..addAll(small);
