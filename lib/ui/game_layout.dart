@@ -12,7 +12,37 @@ enum ToolbarPlace { bottom, right, left }
 /// box of it above or below the board.
 enum HistoryPlace { line, above, below }
 
+/// The parts of the game screen that can be moved around (own layout).
+enum Panel { menu, info, tools, hand }
+
+/// The edges a panel can sit at.
+enum Dock { top, bottom, left, right }
+
+String panelName(Panel p) => switch (p) {
+      Panel.menu => tr('Buttons', 'Knapper'),
+      Panel.info => tr('Players and history', 'Spillere og historikk'),
+      Panel.tools => tr('Build buttons', 'Byggeknapper'),
+      Panel.hand => tr('Your cards', 'Kortene dine'),
+    };
+
+IconData panelIcon(Panel p) => switch (p) {
+      Panel.menu => Icons.apps,
+      Panel.info => Icons.groups,
+      Panel.tools => Icons.construction,
+      Panel.hand => Icons.style,
+    };
+
+String dockName(Dock d) => switch (d) {
+      Dock.top => tr('Top', 'Øverst'),
+      Dock.bottom => tr('Bottom', 'Nederst'),
+      Dock.left => tr('Left', 'Venstre'),
+      Dock.right => tr('Right', 'Høyre'),
+    };
+
 /// The game screen's layout, picked by the player (kept on this phone).
+/// Automatic: the layout that suits the screen ([toolbar] and [history]
+/// tune it). Own ([custom]): each panel at the edge the player dragged it
+/// to, or tucked away to a small tab.
 class GameLayout extends ChangeNotifier {
   GameLayout._();
   static final instance = GameLayout._();
@@ -20,28 +50,116 @@ class GameLayout extends ChangeNotifier {
   ToolbarPlace toolbar = ToolbarPlace.bottom;
   HistoryPlace history = HistoryPlace.line;
 
+  bool custom = false;
+
+  /// Moving panels around right now (not kept).
+  bool editing = false;
+
+  static const defaultDocks = {Panel.menu: Dock.top, Panel.info: Dock.right, Panel.tools: Dock.bottom, Panel.hand: Dock.bottom};
+  final Map<Panel, Dock> _docks = {...defaultDocks};
+  final Set<Panel> _small = {};
+
+  Dock dockOf(Panel p) => _docks[p] ?? defaultDocks[p]!;
+  bool isSmall(Panel p) => _small.contains(p);
+
+  /// Your cards need a wide row: only the top or the bottom.
+  bool allows(Panel p, Dock d) => p != Panel.hand || d == Dock.top || d == Dock.bottom;
+
   Future<void> load() async {
     final f = await SavedGames.flags();
     toolbar = ToolbarPlace.values.firstWhere((t) => t.name == f['toolbar'], orElse: () => ToolbarPlace.bottom);
     history = HistoryPlace.values.firstWhere((h) => h.name == f['history'], orElse: () => HistoryPlace.line);
+    custom = f['customLayout'] == true;
+    final docks = f['docks'];
+    if (docks is Map) {
+      for (final p in Panel.values) {
+        final d = Dock.values.where((d) => d.name == docks[p.name]).firstOrNull;
+        if (d != null && allows(p, d)) _docks[p] = d;
+      }
+    }
+    final small = f['tucked'];
+    if (small is List) _small.addAll(Panel.values.where((p) => small.contains(p.name)));
     notifyListeners();
   }
 
+  void _save() => SavedGames.setFlags({
+        'toolbar': toolbar.name,
+        'history': history.name,
+        'customLayout': custom,
+        'docks': {for (final p in Panel.values) p.name: dockOf(p).name},
+        'tucked': [for (final p in _small) p.name],
+      });
+
+  /// The automatic layout, tuned.
   void set({ToolbarPlace? toolbar, HistoryPlace? history}) {
     if (toolbar != null) this.toolbar = toolbar;
     if (history != null) this.history = history;
-    SavedGames.setFlags({'toolbar': this.toolbar.name, 'history': this.history.name});
+    custom = false;
+    _save();
     notifyListeners();
   }
 
+  /// An own layout: where each panel goes, and which are tucked away.
+  void setDocks(Map<Panel, Dock> docks, {Set<Panel> small = const {}}) {
+    _docks
+      ..clear()
+      ..addAll({...defaultDocks, ...docks});
+    _small
+      ..clear()
+      ..addAll(small);
+    custom = true;
+    _save();
+    notifyListeners();
+  }
+
+  void dock(Panel p, Dock d) {
+    if (!allows(p, d)) return;
+    _docks[p] = d;
+    custom = true;
+    _save();
+    notifyListeners();
+  }
+
+  void toggleSmall(Panel p) {
+    _small.contains(p) ? _small.remove(p) : _small.add(p);
+    custom = true;
+    _save();
+    notifyListeners();
+  }
+
+  void startEditing() {
+    custom = true;
+    editing = true;
+    _save();
+    notifyListeners();
+  }
+
+  void stopEditing() {
+    editing = false;
+    notifyListeners();
+  }
+
+  void resetDocks() => setDocks(defaultDocks);
+
   /// Ready-made layouts, one tap each.
-  static List<(String, IconData, ToolbarPlace, HistoryPlace)> get templates => [
-        (tr('Standard', 'Standard'), Icons.view_agenda, ToolbarPlace.bottom, HistoryPlace.line),
-        (tr('Right thumb', 'Høyre tommel'), Icons.border_right, ToolbarPlace.right, HistoryPlace.line),
-        (tr('Left thumb', 'Venstre tommel'), Icons.border_left, ToolbarPlace.left, HistoryPlace.line),
-        (tr('History on top', 'Historikk øverst'), Icons.history, ToolbarPlace.bottom, HistoryPlace.above),
-        (tr('Side buttons + history', 'Sideknapper + historikk'), Icons.dashboard, ToolbarPlace.right, HistoryPlace.below),
-      ];
+  static List<(String, IconData, VoidCallback, bool Function())> get templates {
+    final l = instance;
+    bool docked(Map<Panel, Dock> d, [Set<Panel> small = const {}]) =>
+        l.custom && Panel.values.every((p) => l.dockOf(p) == (d[p] ?? defaultDocks[p])) && l._small.length == small.length && l._small.containsAll(small);
+    const rightThumb = {Panel.menu: Dock.top, Panel.info: Dock.left, Panel.tools: Dock.right, Panel.hand: Dock.bottom};
+    const leftThumb = {Panel.menu: Dock.top, Panel.info: Dock.right, Panel.tools: Dock.left, Panel.hand: Dock.bottom};
+    const buttonsBelow = {Panel.menu: Dock.bottom, Panel.info: Dock.top, Panel.tools: Dock.bottom, Panel.hand: Dock.bottom};
+    const bigBoard = {Panel.menu: Dock.top, Panel.info: Dock.right, Panel.tools: Dock.right, Panel.hand: Dock.bottom};
+    return [
+      (tr('Automatic', 'Automatisk'), Icons.auto_awesome, () => l.set(toolbar: ToolbarPlace.bottom, history: HistoryPlace.line),
+          () => !l.custom && l.toolbar == ToolbarPlace.bottom && l.history == HistoryPlace.line),
+      (tr('Right thumb', 'Høyre tommel'), Icons.border_right, () => l.setDocks(rightThumb), () => docked(rightThumb)),
+      (tr('Left thumb', 'Venstre tommel'), Icons.border_left, () => l.setDocks(leftThumb), () => docked(leftThumb)),
+      (tr('Buttons at the bottom', 'Knapper nederst'), Icons.border_bottom, () => l.setDocks(buttonsBelow), () => docked(buttonsBelow)),
+      (tr('Big board', 'Stort brett'), Icons.fullscreen, () => l.setDocks(bigBoard, small: {Panel.menu, Panel.info}),
+          () => docked(bigBoard, {Panel.menu, Panel.info})),
+    ];
+  }
 }
 
 /// Picks the game screen's layout, in a sheet.
@@ -63,14 +181,33 @@ Future<void> showLayoutPicker(BuildContext context) => showModalBottomSheet<void
                 Text(tr('Templates', 'Maler'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
                 const SizedBox(height: 6),
                 Wrap(spacing: 8, runSpacing: 8, children: [
-                  for (final (name, icon, t, h) in GameLayout.templates)
+                  for (final (name, icon, apply, selected) in GameLayout.templates)
                     ChoiceChip(
                       avatar: Icon(icon, size: 18),
                       label: Text(name),
-                      selected: l.toolbar == t && l.history == h,
-                      onSelected: (_) => l.set(toolbar: t, history: h),
+                      selected: selected(),
+                      onSelected: (_) => apply(),
                     ),
                 ]),
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(backgroundColor: Palette.accent, padding: const EdgeInsets.symmetric(vertical: 12)),
+                    onPressed: () {
+                      Navigator.pop(context);
+                      l.startEditing();
+                    },
+                    icon: const Icon(Icons.open_with),
+                    label: Text(tr('Edit: drag panels to any edge', 'Rediger: dra panelene til en kant'), style: const TextStyle(fontWeight: FontWeight.w800)),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                    tr('Your layout is kept on this phone. Double-tap the board to hide everything for a moment.',
+                        'Oppsettet lagres på denne telefonen. Dobbelttrykk på brettet for å skjule alt en stund.'),
+                    style: const TextStyle(color: Palette.inkSoft, fontSize: 12.5)),
+                if (!l.custom) ...[
                 const SizedBox(height: 16),
                 Text(tr('Build buttons', 'Byggeknapper'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
                 const SizedBox(height: 6),
@@ -97,6 +234,7 @@ Future<void> showLayoutPicker(BuildContext context) => showModalBottomSheet<void
                   selected: {l.history},
                   onSelectionChanged: (s) => l.set(history: s.first),
                 ),
+                ],
               ]);
             },
           ),

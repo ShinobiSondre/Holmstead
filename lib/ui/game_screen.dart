@@ -97,6 +97,7 @@ class _GameScreenState extends State<GameScreen> {
   void dispose() {
     _boardZoomed.dispose();
     GameLayout.instance.removeListener(_relayout);
+    _dragging.dispose();
     if (_fullBoard.value) SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge).catchError((_) {});
     _fullBoard.dispose();
     c.removeListener(_onChange);
@@ -213,6 +214,8 @@ class _GameScreenState extends State<GameScreen> {
                 child: LayoutBuilder(builder: (context, box) {
                   // Full-board mode (double-tap the board): nothing but the board.
                   if (_fullBoard.value) return _boardArea(full: true);
+                  // The player's own layout: panels dragged to the sides, or tucked away.
+                  if (GameLayout.instance.custom) return _dockLayout(box);
                   // Landscape (a laptop, a phone on its side, a fold opened
                   // sideways) gets the sidebar. Upright screens, from a fold's
                   // narrow cover screen to its nearly square inner screen, get
@@ -333,10 +336,11 @@ class _GameScreenState extends State<GameScreen> {
   /// The round buttons over the board. As many as fit are shown; on a narrow
   /// upright screen (a Galaxy Z Flip, say) the rest go in a "More" menu, so
   /// none are pushed off the edge.
-  Widget _topButtons() => LayoutBuilder(builder: (context, box) {
+  /// The round buttons (leave, stats, help...), as items for a row or column.
+  List<_TopItem> _topItems() {
         final s = Sounds.instance;
         final help = PlacementHelp.instance.value;
-        final items = <_TopItem>[
+        return <_TopItem>[
           _TopItem(
             rank: 0,
             button: IconButton(
@@ -454,6 +458,19 @@ class _GameScreenState extends State<GameScreen> {
             ],
           ),
         ];
+  }
+
+  /// The round buttons in a column (docked at a side).
+  Widget _menuColumn() => SizedBox(
+        width: 58,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(children: [for (final i in _topItems()) _RoundButton(child: i.button)]),
+        ),
+      );
+
+  Widget _topButtons() => LayoutBuilder(builder: (context, box) {
+        final items = _topItems();
         // Each round button takes 48 + 4 points.
         final room = (box.maxWidth / 52).floor();
         final ranked = [...items]..sort((a, b) => a.rank.compareTo(b.rank));
@@ -557,6 +574,95 @@ class _GameScreenState extends State<GameScreen> {
   /// The board fills the whole area. The buttons and the instruction float
   /// on top; the board leaves room for them when shown whole, and when zoomed
   /// in it reaches all the way to the top while the instruction fades out.
+  // --- The player's own layout: drag panels to an edge, or tuck them away ---
+
+  /// What's being dragged in layout editing, to light up the edges.
+  final _dragging = ValueNotifier<Panel?>(null);
+
+  Widget _dockLayout(BoxConstraints box) {
+    final l = GameLayout.instance;
+    Widget side(Dock d) {
+      final panels = [for (final p in Panel.values) if (l.dockOf(p) == d) p];
+      if (panels.isEmpty) return const SizedBox.shrink();
+      final parts = [for (final p in panels) _dockPanel(p, d)];
+      return d == Dock.top || d == Dock.bottom
+          ? Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: parts)
+          : Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: d == Dock.right ? parts.reversed.toList() : parts);
+    }
+
+    return Stack(children: [
+      Column(children: [
+        side(Dock.top),
+        Expanded(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            side(Dock.left),
+            Expanded(child: _boardArea(menu: false)),
+            side(Dock.right),
+          ]),
+        ),
+        side(Dock.bottom),
+      ]),
+      if (l.editing) Positioned.fill(child: _EditOverlay(dragging: _dragging)),
+    ]);
+  }
+
+  /// One panel at its edge: itself, or a little tab when tucked away.
+  Widget _dockPanel(Panel p, Dock d) {
+    final l = GameLayout.instance;
+    final across = d == Dock.top || d == Dock.bottom;
+    if (l.isSmall(p) && !l.editing) return _PanelTab(panel: p, dock: d, onTap: () => l.toggleSmall(p));
+    final Widget body = switch (p) {
+      Panel.menu => across ? Padding(padding: const EdgeInsets.fromLTRB(4, 2, 4, 2), child: _topButtons()) : _menuColumn(),
+      Panel.info => across ? _infoRow() : _infoColumn(),
+      Panel.tools => across ? ToolRow(controller: c) : Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: ToolColumn(controller: c)),
+      Panel.hand => HandBar(controller: c, sideTools: true),
+    };
+    if (!l.editing) return body;
+    return _EditFrame(panel: p, dragging: _dragging, small: l.isSmall(p), child: body);
+  }
+
+  /// Bank, history and players, docked at a side.
+  Widget _infoColumn() => SizedBox(
+        width: 250,
+        child: SafeArea(
+          top: false,
+          left: false,
+          right: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              FittedBox(fit: BoxFit.scaleDown, child: BankPanel(key: _bankKey, controller: c, cardWidth: 20)),
+              const SizedBox(height: 6),
+              Expanded(child: PanelBox(padding: EdgeInsets.zero, child: GameLog(controller: c))),
+              for (var p = 0; p < c.game.playerCount; p++)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: PlayerPanel(key: _panelKeys[p], controller: c, player: p, compact: true),
+                ),
+            ]),
+          ),
+        ),
+      );
+
+  /// Players, bank and the latest move, docked at the top or bottom.
+  Widget _infoRow() => LayoutBuilder(builder: (context, box) {
+        final n = c.game.playerCount;
+        final perRow = box.maxWidth >= 900 ? n.clamp(1, 6) : (box.maxWidth >= 560 ? 3 : 2);
+        final tileWidth = (box.maxWidth - 16 - 6 * (perRow - 1)) / perRow;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (var p = 0; p < n; p++)
+                SizedBox(width: tileWidth, child: PlayerPanel(key: _panelKeys[p], controller: c, player: p, compact: true)),
+            ]),
+            const SizedBox(height: 4),
+            FittedBox(fit: BoxFit.scaleDown, child: BankPanel(key: _bankKey, controller: c, cardWidth: 18)),
+            _LatestEvent(c),
+          ]),
+        );
+      });
+
   /// The chosen layout puts the build buttons in a column at the side.
   bool get _sideTools => GameLayout.instance.toolbar != ToolbarPlace.bottom;
 
@@ -597,9 +703,9 @@ class _GameScreenState extends State<GameScreen> {
     if (mounted) setState(() {});
   }
 
-  Widget _boardArea({bool tiny = false, bool full = false}) {
+  Widget _boardArea({bool tiny = false, bool full = false, bool menu = true}) {
     // On tiny screens the instruction floats over the board's edge.
-    final topRoom = full ? 8.0 : (tiny ? 56.0 : 100.0) + (c.game.isKnights ? 52 : 0);
+    final topRoom = full ? 8.0 : (!menu ? 48.0 : (tiny ? 56.0 : 100.0)) + (c.game.isKnights ? 52 : 0);
     final board = Positioned.fill(
       child: BoardView(key: _boardKey, controller: c, fitInsets: EdgeInsets.only(top: topRoom - 8), zoomed: _boardZoomed, fullBoard: _fullBoard),
     );
@@ -637,10 +743,11 @@ class _GameScreenState extends State<GameScreen> {
           left: 0,
           right: 0,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 2, 4, 0),
-              child: _topButtons(),
-            ),
+            if (menu)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 2, 4, 0),
+                child: _topButtons(),
+              ),
             // Taps go through the instruction to the board underneath.
             IgnorePointer(
               child: ValueListenableBuilder<bool>(
@@ -917,4 +1024,184 @@ class _LatestEvent extends StatelessWidget {
       ),
     );
   }
+}
+
+
+/// A panel tucked away: a little tab at its edge; tap to bring it back.
+class _PanelTab extends StatelessWidget {
+  final Panel panel;
+  final Dock dock;
+  final VoidCallback onTap;
+  const _PanelTab({required this.panel, required this.dock, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final across = dock == Dock.top || dock == Dock.bottom;
+    final arrow = switch (dock) {
+      Dock.top => Icons.expand_more,
+      Dock.bottom => Icons.expand_less,
+      Dock.left => Icons.chevron_right,
+      Dock.right => Icons.chevron_left,
+    };
+    final tab = Material(
+      color: Colors.black.withValues(alpha: 0.35),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: Flex(
+            direction: across ? Axis.horizontal : Axis.vertical,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(panelIcon(panel), color: Colors.white, size: 20),
+              const SizedBox(width: 2, height: 2),
+              Icon(arrow, color: Colors.white, size: 18),
+            ],
+          ),
+        ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.all(3),
+      child: Align(alignment: across ? Alignment.center : Alignment.center, widthFactor: 1, heightFactor: 1, child: tab),
+    );
+  }
+}
+
+/// A panel while the layout is being edited: a frame, a grip to drag it to
+/// another edge, and a button to tuck it away.
+class _EditFrame extends StatelessWidget {
+  final Panel panel;
+  final ValueNotifier<Panel?> dragging;
+  final bool small;
+  final Widget child;
+  const _EditFrame({required this.panel, required this.dragging, required this.small, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final chip = Material(
+      color: Palette.accent,
+      borderRadius: BorderRadius.circular(18),
+      elevation: 4,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.open_with, color: Colors.white, size: 18),
+          const SizedBox(width: 6),
+          Text(panelName(panel), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+        ]),
+      ),
+    );
+    return Stack(children: [
+      Opacity(opacity: small ? 0.35 : 1, child: IgnorePointer(child: child)),
+      Positioned.fill(
+        child: IgnorePointer(
+          child: Container(
+            decoration: BoxDecoration(
+              color: Palette.accent.withValues(alpha: 0.12),
+              border: Border.all(color: Palette.accent, width: 2),
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+        ),
+      ),
+      Positioned.fill(
+        child: Center(
+          child: Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, runSpacing: 6, children: [
+            Draggable<Panel>(
+              data: panel,
+              feedback: chip,
+              childWhenDragging: Opacity(opacity: 0.4, child: chip),
+              onDragStarted: () => dragging.value = panel,
+              onDragEnd: (_) => dragging.value = null,
+              onDraggableCanceled: (_, _) => dragging.value = null,
+              child: chip,
+            ),
+            Material(
+              color: Colors.white,
+              shape: const CircleBorder(),
+              elevation: 3,
+              child: IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: small ? tr('Show it', 'Vis den') : tr('Tuck it away', 'Skjul den'),
+                onPressed: () => GameLayout.instance.toggleSmall(panel),
+                icon: Icon(small ? Icons.open_in_full : Icons.close_fullscreen, color: Palette.accent, size: 20),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    ]);
+  }
+}
+
+/// While editing the layout: the four edges to drop a panel on, and Done.
+class _EditOverlay extends StatelessWidget {
+  final ValueNotifier<Panel?> dragging;
+  const _EditOverlay({required this.dragging});
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<Panel?>(
+        valueListenable: dragging,
+        builder: (context, p, _) => Stack(children: [
+          if (p != null)
+            for (final d in Dock.values)
+              if (GameLayout.instance.allows(p, d))
+                Positioned(
+                  top: d == Dock.bottom ? null : 0,
+                  bottom: d == Dock.top ? null : 0,
+                  left: d == Dock.right ? null : 0,
+                  right: d == Dock.left ? null : 0,
+                  height: d == Dock.top || d == Dock.bottom ? 110 : null,
+                  width: d == Dock.left || d == Dock.right ? 110 : null,
+                  child: DragTarget<Panel>(
+                    onWillAcceptWithDetails: (det) => GameLayout.instance.allows(det.data, d),
+                    onAcceptWithDetails: (det) => GameLayout.instance.dock(det.data, d),
+                    builder: (context, hovering, _) => Container(
+                      margin: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: Palette.gold.withValues(alpha: hovering.isEmpty ? 0.25 : 0.6),
+                        border: Border.all(color: Palette.gold, width: 3),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Center(
+                        child: Text(dockName(d),
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 16, shadows: [Shadow(blurRadius: 4)])),
+                      ),
+                    ),
+                  ),
+                ),
+          if (p == null)
+            Align(
+              alignment: const Alignment(0, -0.35),
+              child: Material(
+                color: Colors.black.withValues(alpha: 0.7),
+                borderRadius: BorderRadius.circular(16),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Text(tr('Drag a panel by its grip to any edge.\nTuck away what you don\'t need.', 'Dra et panel i håndtaket til en kant.\nSkjul det du ikke trenger.'),
+                        textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 10),
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      TextButton(
+                        onPressed: GameLayout.instance.resetDocks,
+                        child: Text(tr('Reset', 'Tilbakestill'), style: const TextStyle(color: Colors.white70)),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton.icon(
+                        style: FilledButton.styleFrom(backgroundColor: Palette.accent),
+                        onPressed: () => GameLayout.instance.stopEditing(),
+                        icon: const Icon(Icons.check),
+                        label: Text(tr('Done', 'Ferdig')),
+                      ),
+                    ]),
+                  ]),
+                ),
+              ),
+            ),
+        ]),
+      );
 }

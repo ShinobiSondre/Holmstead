@@ -1,0 +1,66 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hexlands/ui/game_controller.dart';
+import 'package:hexlands/ui/game_layout.dart';
+import 'package:hexlands/ui/game_screen.dart';
+
+void main() {
+  Future<void> open(WidgetTester tester, Size size) async {
+    tester.view.physicalSize = size * 3;
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final players = [const PlayerSetup('A', Color(0xFFE0443E)), const PlayerSetup('B', Color(0xFF2F6FDE)), const PlayerSetup('C', Color(0xFF2E9E4F))];
+    final c = GameController(players: players, seed: 4, hideHandsBetweenTurns: false);
+    c.dismissStartingRoll();
+    await tester.pumpWidget(MaterialApp(home: GameScreen(controller: c)));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  tearDown(() {
+    GameLayout.instance.stopEditing();
+    GameLayout.instance.set(toolbar: ToolbarPlace.bottom, history: HistoryPlace.line);
+  });
+
+  testWidgets('own layouts: panels at every edge, tucked away, on a phone and a fold', (tester) async {
+    final l = GameLayout.instance;
+    expect(l.allows(Panel.hand, Dock.left), isFalse, reason: 'cards need a wide row');
+    for (final size in const [Size(412, 915), Size(840, 760)]) {
+      for (final docks in const [
+        {Panel.menu: Dock.left, Panel.info: Dock.top, Panel.tools: Dock.right, Panel.hand: Dock.bottom},
+        {Panel.menu: Dock.bottom, Panel.info: Dock.left, Panel.tools: Dock.top, Panel.hand: Dock.top},
+        {Panel.menu: Dock.right, Panel.info: Dock.bottom, Panel.tools: Dock.left, Panel.hand: Dock.bottom},
+      ]) {
+        l.setDocks(docks);
+        await open(tester, size);
+        expect(tester.takeException(), isNull, reason: '$docks at $size');
+        // Tucked away: a tab, which brings the panel back.
+        l.toggleSmall(Panel.info);
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        expect(find.byIcon(Icons.groups), findsOneWidget);
+        await tester.tap(find.byIcon(Icons.groups));
+        await tester.pump();
+        expect(l.isSmall(Panel.info), isFalse);
+        await tester.pumpWidget(const SizedBox());
+      }
+    }
+  });
+
+  testWidgets('editing the layout: grips, tuck buttons and Done', (tester) async {
+    GameLayout.instance.startEditing();
+    await open(tester, const Size(412, 915));
+    expect(tester.takeException(), isNull);
+    expect(find.text('Done'), findsOneWidget);
+    expect(find.byType(Draggable<Panel>), findsNWidgets(Panel.values.length));
+    GameLayout.instance.dock(Panel.tools, Dock.left);
+    await tester.pump();
+    expect(GameLayout.instance.dockOf(Panel.tools), Dock.left);
+    await tester.tap(find.text('Done'));
+    await tester.pump();
+    expect(GameLayout.instance.editing, isFalse);
+    expect(GameLayout.instance.custom, isTrue, reason: 'the layout stays as it was made');
+    await tester.pumpWidget(const SizedBox());
+  });
+}

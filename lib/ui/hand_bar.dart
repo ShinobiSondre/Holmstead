@@ -39,6 +39,28 @@ class ToolColumn extends StatelessWidget {
       );
 }
 
+/// The build buttons in a row (docked at the top or bottom), scrolling
+/// sideways if there are many.
+class ToolRow extends StatelessWidget {
+  final GameController controller;
+  const ToolRow({super.key, required this.controller});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        decoration: BoxDecoration(
+          color: Palette.panel.withValues(alpha: 0.94),
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 6, offset: Offset(0, 2))],
+        ),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.all(6),
+          child: _Actions(controller, part: _Part.rest),
+        ),
+      );
+}
+
 /// The bottom bar: your cards on the left, actions and dice on the right.
 class HandBar extends StatelessWidget {
   final GameController controller;

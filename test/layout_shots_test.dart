@@ -115,6 +115,23 @@ void main() {
       }, skip: !_on);
     }
 
+    // Own layouts: panels dragged to the edges, some tucked away, and editing.
+    for (final (name, docks, small, editing) in const [
+      ('dock-thumb', {Panel.menu: Dock.left, Panel.info: Dock.top, Panel.tools: Dock.right, Panel.hand: Dock.bottom}, <Panel>{}, false),
+      ('dock-tucked', {Panel.menu: Dock.bottom, Panel.info: Dock.right, Panel.tools: Dock.left, Panel.hand: Dock.bottom}, {Panel.menu, Panel.info}, false),
+      ('dock-editing', <Panel, Dock>{}, <Panel>{}, true),
+    ]) {
+      testWidgets('$phone: $name', (tester) async {
+        GameLayout.instance.setDocks(docks, small: small);
+        if (editing) GameLayout.instance.startEditing();
+        await shoot(tester, '$phone-$name', size,
+            () => MaterialApp(debugShowCheckedModeBanner: false, home: GameScreen(controller: game(4, moves: 120))),
+            bar: bottomBar(phone));
+        GameLayout.instance.stopEditing();
+        GameLayout.instance.set(toolbar: ToolbarPlace.bottom, history: HistoryPlace.line);
+      }, skip: !_on);
+    }
+
     testWidgets('$phone: Plus page', (tester) async {
       Plus.instance.ownedForTests = true;
       await shoot(tester, '$phone-plus', size, () => const MaterialApp(debugShowCheckedModeBanner: false, home: PlusScreen()));
