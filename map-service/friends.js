@@ -91,8 +91,23 @@ export async function friendsFetch(request, env, ctx) {
       // Who's online: each open app says it's here (and in which room) when
       // it looks for invites, every 20 seconds; a closed one says it left.
       const room = typeof body.room === 'string' && /^[A-Z2-9]{5}$/.test(body.room.toUpperCase()) ? body.room.toUpperCase() : null;
-      await boardCall(env, body.here === false ? 'gone' : 'here', { code, room, open: body.open === true && !!room, playing: body.playing === true });
+      const went = await boardCall(env, body.here === false ? 'gone' : 'here', { code, room, open: body.open === true && !!room, playing: body.playing === true });
       const seen = await boardCall(env, 'seen', { codes: r.data.friends.map((f) => f.code) });
+      // Just came online (after a while away): friends who aren't in the app
+      // get a notification, at most once every two hours for this player.
+      if (went && went.announce) {
+        const tell = (async () => {
+          for (const f of r.data.friends) {
+            if (seen.online && seen.online[f.code]) continue;
+            const t = await call(env, f.code, 'onlinefor', { system: true });
+            if (t.status === 200 && t.data.push) {
+              await push(env, t.data.push, r.data.name + ' is online', 'Open Holmstead to play together.', { type: 'online', sender: code });
+            }
+          }
+        })();
+        if (ctx) ctx.waitUntil(tell);
+        else await tell;
+      }
       return json({ ...r.data, online: seen.online || {} });
     }
     case 'dismiss':
@@ -308,6 +323,7 @@ export class Player {
         const before = p.name;
         if (b.name !== undefined && b.name !== null) p.name = cleanName(b.name);
         if (b.push !== undefined) p.push = typeof b.push === 'string' && b.push.length < 4096 ? b.push : null;
+        if (typeof b.quietOnline === 'boolean') p.quietOnline = b.quietOnline;
         await this.save(p);
         return json({ ok: true, renamed: p.name !== before, name: p.name, friends: Object.keys(p.friends) });
       }
@@ -321,6 +337,8 @@ export class Player {
         return json({ push: p.push || null });
       case 'tokenfor':
         return json({ push: p.push || null });
+      case 'onlinefor':
+        return json({ push: p.quietOnline ? null : p.push || null });
       case 'result': {
         // One result every few minutes at most: no game is quicker.
         if (p.lastResult && now - p.lastResult < 4 * 60 * 1000) return json({ error: 'Too soon' }, 429);
@@ -400,6 +418,8 @@ export class Board {
     // Who's online right now: friend code -> when last seen, and where. Kept
     // in memory only: if this is ever reset, apps fill it again within 20 seconds.
     this.live = new Map();
+    // When each player's "is online" was last sent to their friends.
+    this.announced = new Map();
   }
 
   async fetch(request) {
@@ -410,12 +430,20 @@ export class Board {
     const rank = (rows) => rows.sort((x, y) => y.wins - x.wins || x.played - y.played || x.name.localeCompare(y.name));
     const ONLINE_MS = 70 * 1000;
     switch (op) {
-      case 'here':
-        this.live.set(b.code, { t: Date.now(), room: b.room || null, open: !!b.open, playing: !!b.playing });
+      case 'here': {
+        const now = Date.now();
+        const before = this.live.get(b.code);
+        // Back after being away (or gone) for ten minutes or more, and not
+        // announced in the last two hours: friends are told.
+        const back = !before || now - before.t > 10 * 60 * 1000;
+        const announce = back && now - (this.announced.get(b.code) || 0) > 2 * 60 * 60 * 1000;
+        if (announce) this.announced.set(b.code, now);
+        this.live.set(b.code, { t: now, room: b.room || null, open: !!b.open, playing: !!b.playing });
         if (this.live.size > 5000) {
-          for (const [c, v] of this.live) if (Date.now() - v.t > ONLINE_MS) this.live.delete(c);
+          for (const [c, v] of this.live) if (now - v.t > ONLINE_MS) this.live.delete(c);
         }
-        return json({ ok: true });
+        return json({ ok: true, announce });
+      }
       case 'gone':
         this.live.delete(b.code);
         return json({ ok: true });

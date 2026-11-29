@@ -101,6 +101,7 @@ class Friends extends ChangeNotifier with WidgetsBindingObserver {
     code = saved?['code'] as String?;
     _key = saved?['key'] as String?;
     _seen.addAll([for (final r in (saved?['seen'] as List? ?? const [])) '$r']);
+    onlineAlerts = saved?['onlineAlerts'] != false;
     WidgetsBinding.instance.addObserver(this);
     await _ensureRegistered();
     // The push token may have arrived before the friend code was loaded.
@@ -272,6 +273,21 @@ class Friends extends ChangeNotifier with WidgetsBindingObserver {
     if (code == null) return;
     try {
       await _post('update', {..._me, 'name': n});
+    } catch (_) {}
+  }
+
+  /// Whether to get a notification when a friend comes online (the app
+  /// closed). On unless switched off; kept on the server.
+  bool onlineAlerts = true;
+
+  Future<void> setOnlineAlerts(bool on) async {
+    onlineAlerts = on;
+    notifyListeners();
+    await _file.update({'onlineAlerts': on});
+    await _ensureRegistered();
+    if (code == null) return;
+    try {
+      await _post('update', {..._me, 'quietOnline': !on});
     } catch (_) {}
   }
 

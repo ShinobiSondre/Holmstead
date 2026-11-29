@@ -50,7 +50,7 @@ class Push {
     if ((m.data['type'] == 'invite' || m.data['type'] == 'turn') && room != null) {
       final go = onInviteTapped;
       go == null ? _pendingRoom = room : go(room);
-    } else if (m.data['type'] == 'friend') {
+    } else if (m.data['type'] == 'friend' || m.data['type'] == 'online') {
       final go = onFriendTapped;
       go == null ? _pendingFriend = true : go();
     }
