@@ -1720,6 +1720,37 @@ class GameController extends ChangeNotifier {
     ];
   }
 
+  /// Tapping one of your own roads (or ships): the places to build on
+  /// from it, the roads and ships going on from either end, and houses at
+  /// its ends. Null if [edge] isn't yours.
+  ({Set<int> vertices, Set<int> edges})? quickFromRoad(int edge) {
+    if (!canQuickBuild) return null;
+    final p = game.currentPlayer;
+    if (game.edgeOwner[edge] != p && game.shipOwner[edge] != p) return null;
+    final spots = quickSpots;
+    final b = game.board;
+    final ends = {b.edges[edge].a, b.edges[edge].b};
+    return (
+      vertices: {for (final v in ends) if (spots.vertices.contains(v)) v},
+      edges: {
+        for (final v in ends)
+          for (final e in b.vertices[v].edges)
+            if (e != edge && spots.edges.contains(e)) e
+      },
+    );
+  }
+
+  /// Tapping inside a tile: the places to build on around it.
+  ({Set<int> vertices, Set<int> edges}) quickAroundHex(int hex) {
+    final spots = quickSpots;
+    if (spots.vertices.isEmpty && spots.edges.isEmpty) return (vertices: const {}, edges: const {});
+    final b = game.board;
+    return (
+      vertices: {for (final v in b.hexes[hex].vertices) if (spots.vertices.contains(v)) v},
+      edges: {for (final e in spots.edges) if (b.edges[e].hexes.contains(hex)) e},
+    );
+  }
+
   void quickBuild(QuickBuild b) {
     if (!b.affordable) {
       explainBuild(b.kind);

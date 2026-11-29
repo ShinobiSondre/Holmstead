@@ -285,6 +285,10 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
         return box.localToGlobal(MatrixUtils.transformPoint(_zoom.value, geo.hexCenter(hex)));
       };
       final targets = c.targets;
+      // Spots lit up by tapping a road or a tile; gone once it's not time
+      // to build any more.
+      if (_quickShow != null && !c.canQuickBuild) _quickShow = null;
+      final shown = _quickShow ?? targets;
       // After placing, the board stays zoomed in: the player zooms out
       // themselves when they want to (pinch).
       if (_zoomedForPlacing && targets.vertices.isEmpty && targets.edges.isEmpty) _zoomedForPlacing = false;
@@ -306,7 +310,7 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
             child: Stack(children: [
               CustomPaint(
                 size: size,
-                painter: _BoardPainter(c.game, c.pieceColors, geo, targets, _pulse, c.actingKnight, c.diceShow,
+                painter: _BoardPainter(c.game, c.pieceColors, geo, shown, _pulse, c.actingKnight, c.diceShow,
                     help: PlacementHelp.instance.value && c.controls(c.game.currentPlayer),
                     effects: c.effects,
                     styles: [for (var p = 0; p < c.game.playerCount; p++) PieceStyles.forPlayer(c, p)]),
@@ -354,18 +358,54 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
     final h = nearest(targets.hexes, (id) => Offset(b.hexes[id].x, b.hexes[id].y), 0.9);
     if (h != null) return c.tapHex(h);
 
-    // On your turn: tap a corner, a side or your own house to build there.
+    // On your turn, building by tapping the board:
+    //  * spots lit up (by tapping a road or a tile): tap one to build there;
+    //  * your own road: lights up where you can build on from it;
+    //  * right on a corner or side: what can be built there;
+    //  * inside a tile: lights up where you can build around it.
+    final lit = _quickShow;
+    if (lit != null) {
+      final qv = nearest(lit.vertices, (id) => Offset(b.vertices[id].x, b.vertices[id].y), 0.45);
+      final qe = qv == null ? nearest(lit.edges, (id) => geo.edgeMid(id), 0.45) : null;
+      setState(() => _quickShow = null);
+      if (qv != null || qe != null) {
+        final options = c.quickBuildsAt(vertex: qv, edge: qe);
+        if (options.length == 1) {
+          c.quickBuild(options.single);
+        } else {
+          _showQuickBuild(options, pos);
+        }
+        return;
+      }
+      if (_isDoubleTap(pos)) _toggleFullBoard(p, size);
+      return;
+    }
     final spots = c.quickSpots;
     if (spots.vertices.isNotEmpty || spots.edges.isNotEmpty) {
-      final qv = nearest(spots.vertices, (id) => Offset(b.vertices[id].x, b.vertices[id].y), 0.35);
-      final qe = qv == null ? nearest(spots.edges, (id) => geo.edgeMid(id), 0.3) : null;
-      if (qv != null || qe != null) {
-        // Phones: zoom in first, as when placing, so the right spot is picked.
-        if (_zoomBeforePlacing && !_zoomedIn) {
-          _zoomTo(pos, size, _placeZoom);
+      final mine = c.game.currentPlayer;
+      final road = nearest(
+          [for (var e = 0; e < b.edges.length; e++) if (c.game.edgeOwner[e] == mine || c.game.shipOwner[e] == mine) e],
+          (id) => geo.edgeMid(id),
+          0.3);
+      final from = road == null ? null : c.quickFromRoad(road);
+      if (from != null && (from.vertices.isNotEmpty || from.edges.isNotEmpty)) {
+        _light(from, pos, size);
+        return;
+      }
+      final qv = nearest(spots.vertices, (id) => Offset(b.vertices[id].x, b.vertices[id].y), 0.3);
+      final qe = qv == null ? nearest(spots.edges, (id) => geo.edgeMid(id), 0.25) : null;
+      if ((qv != null || qe != null) && (!_zoomBeforePlacing || _zoomedIn)) {
+        _showQuickBuild(c.quickBuildsAt(vertex: qv, edge: qe), pos);
+        return;
+      }
+      final hex = nearest([for (var h = 0; h < b.hexes.length; h++) h], (id) => Offset(b.hexes[id].x, b.hexes[id].y), 0.95);
+      final around = hex == null ? null : c.quickAroundHex(hex);
+      if (around != null && (around.vertices.isNotEmpty || around.edges.isNotEmpty)) {
+        if (_isDoubleTap(pos)) {
+          _toggleFullBoard(p, size);
           return;
         }
-        _showQuickBuild(c.quickBuildsAt(vertex: qv, edge: qe), pos);
+        _light(around, pos, size);
         return;
       }
     }
@@ -373,14 +413,28 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
     // Two quick taps on the board where nothing can be placed: full-board
     // mode on or off. (Taps that place or pick something never count, so
     // a double-tap can't place a piece by accident.)
+    if (_isDoubleTap(pos)) _toggleFullBoard(p, size);
+  }
+
+  /// Whether this tap is the second of two quick ones in the same place.
+  bool _isDoubleTap(Offset pos) {
     final now = DateTime.now();
     final last = _lastEmptyTap;
     if (last != null && now.difference(last.$1) < const Duration(milliseconds: 350) && (last.$2 - pos).distance < 48) {
       _lastEmptyTap = null;
-      _toggleFullBoard(p, size);
-    } else {
-      _lastEmptyTap = (now, pos);
+      return true;
     }
+    _lastEmptyTap = (now, pos);
+    return false;
+  }
+
+  /// Spots lit up by tapping a road or a tile, to tap one and build there.
+  BoardTargets? _quickShow;
+
+  void _light(({Set<int> vertices, Set<int> edges}) spots, Offset pos, Size size) {
+    setState(() => _quickShow = BoardTargets(vertices: spots.vertices, edges: spots.edges));
+    // Phones: zoom in so the lit spots are easy to hit.
+    if (_zoomBeforePlacing && !_zoomedIn) _zoomTo(pos, size, _placeZoom);
   }
 
   /// The little menu of what can be built at the tapped spot.
