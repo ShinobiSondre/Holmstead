@@ -422,35 +422,38 @@ class _VpBadge extends StatelessWidget {
 class BankPanel extends StatelessWidget {
   final GameController controller;
   final double cardWidth;
-  const BankPanel({super.key, required this.controller, this.cardWidth = 24});
+
+  /// Top to bottom, for a narrow column at the side.
+  final bool vertical;
+  const BankPanel({super.key, required this.controller, this.cardWidth = 24, this.vertical = false});
 
   @override
   Widget build(BuildContext context) {
     final g = controller.game;
     return PanelBox(
-      padding: const EdgeInsets.fromLTRB(8, 10, 12, 6),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
+      padding: vertical ? const EdgeInsets.fromLTRB(6, 8, 6, 6) : const EdgeInsets.fromLTRB(8, 10, 12, 6),
+      child: Flex(direction: vertical ? Axis.vertical : Axis.horizontal, mainAxisSize: MainAxisSize.min, children: [
         const Icon(Icons.account_balance, size: 18, color: Palette.inkSoft),
-        const SizedBox(width: 8),
+        const SizedBox(width: 8, height: 8),
         for (final r in g.cardTypes) ...[
           ResourceCard(r, count: g.bank[r], width: cardWidth, dimmed: g.bank[r] == 0),
-          const SizedBox(width: 8),
+          const SizedBox(width: 8, height: 8),
         ],
         if (g.ck == null) ...[
           DevCardTile(icon: GameIcons.dev, label: tr('Development cards left', 'Utviklingskort igjen'), width: cardWidth),
           Padding(
-            padding: const EdgeInsets.only(left: 4),
+            padding: vertical ? const EdgeInsets.only(top: 2) : const EdgeInsets.only(left: 4),
             child: Text('${g.devDeck.length}', style: const TextStyle(fontWeight: FontWeight.w800)),
           ),
         ] else ...[
           for (final t in Track.values) ...[
             ProgressBack(t, width: cardWidth, count: g.ck!.decks[t]!.length),
-            const SizedBox(width: 8),
+            const SizedBox(width: 8, height: 8),
           ],
-          const SizedBox(width: 4),
+          const SizedBox(width: 4, height: 4),
           BarbarianTrack(g, size: cardWidth * 0.6),
         ],
-        const SizedBox(width: 12),
+        const SizedBox(width: 12, height: 10),
         Tooltip(
           message: tr('First to ${g.pointsToWin} victory points wins', 'Første til ${g.pointsToWin} seierspoeng vinner'),
           child: Row(mainAxisSize: MainAxisSize.min, children: [

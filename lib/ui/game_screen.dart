@@ -715,14 +715,7 @@ class _GameScreenState extends State<GameScreen> {
     Widget side(Dock d) {
       final panels = [for (final p in Panel.values) if (l.dockOf(p) == d) p];
       if (panels.isEmpty) return const SizedBox.shrink();
-      // At a side, the history and the players share one column (history
-      // above), each with its own tuck button.
-      final shared = (d == Dock.left || d == Dock.right) && panels.contains(Panel.info) && panels.contains(Panel.history);
-      final parts = [
-        for (final p in panels)
-          if (!shared || p != Panel.history)
-            p == Panel.info && shared ? _infoAndHistoryColumn(d) : _dockPanel(p, d)
-      ];
+      final parts = [for (final p in panels) _dockPanel(p, d)];
       return d == Dock.top || d == Dock.bottom
           ? Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: parts)
           : Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: d == Dock.right ? parts.reversed.toList() : parts);
@@ -824,26 +817,24 @@ class _GameScreenState extends State<GameScreen> {
   /// The width of a panel docked at a side.
   double get _sideWidth => min(250.0, MediaQuery.sizeOf(context).width * 0.4);
 
-  Widget _infoColumn() => SizedBox(
-        // At most a good third of the screen, so the board keeps its room.
-        width: _sideWidth,
-        child: SafeArea(
-          top: false,
-          left: false,
-          right: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              FittedBox(fit: BoxFit.scaleDown, child: BankPanel(key: _bankKey, controller: c, cardWidth: 20)),
-              Expanded(
-                child: ListView(padding: EdgeInsets.zero, children: [
-                  for (var p = 0; p < c.game.playerCount; p++)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: PlayerPanel(key: _panelKeys[p], controller: c, player: p, compact: true),
-                    ),
-                ]),
-              ),
+  /// The players as pictures (points and cards as badges), the bank
+  /// below them: a narrow column at the side.
+  Widget _infoColumn() => SafeArea(
+        top: false,
+        left: false,
+        right: false,
+        child: SizedBox(
+          width: 66,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
+            child: Column(children: [
+              for (var p = 0; p < c.game.playerCount; p++)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: PlayerPanel(key: _panelKeys[p], controller: c, player: p, avatarOnly: true),
+                ),
+              const SizedBox(height: 2),
+              FittedBox(fit: BoxFit.scaleDown, child: BankPanel(key: _bankKey, controller: c, cardWidth: 20, vertical: true)),
             ]),
           ),
         ),
@@ -867,40 +858,7 @@ class _GameScreenState extends State<GameScreen> {
         ),
       );
 
-  /// History and players at the same side: one column, the history on top
-  /// taking what the players leave. Either can be tucked away alone.
-  Widget _infoAndHistoryColumn(Dock d) {
-    final l = GameLayout.instance;
-    final historySmall = l.isSmall(Panel.history) && !l.editing;
-    final infoSmall = l.isSmall(Panel.info) && !l.editing;
-    // Both tucked away: just their two tabs.
-    if (historySmall && infoSmall) {
-      return Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.start, children: [
-        _dockPanel(Panel.history, d),
-        _dockPanel(Panel.info, d),
-      ]);
-    }
-    return SizedBox(
-      width: _sideWidth,
-      child: LayoutBuilder(builder: (context, box) {
-        // The players get what they need (up to two thirds), the history the rest.
-        final playersNeed = 52.0 + c.game.playerCount * 78.0 + 34;
-        final playersHeight = min(playersNeed, box.maxHeight * 0.66);
-        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (historySmall)
-            _dockPanel(Panel.history, d)
-          else
-            Expanded(child: _dockPanel(Panel.history, d)),
-          if (infoSmall)
-            _dockPanel(Panel.info, d)
-          else if (historySmall)
-            Expanded(child: _dockPanel(Panel.info, d))
-          else
-            SizedBox(height: max(120.0, playersHeight), child: _dockPanel(Panel.info, d)),
-        ]);
-      }),
-    );
-  }
+
 
   /// Players, bank and the latest move, docked at the top or bottom.
   Widget _infoRow() => Padding(
