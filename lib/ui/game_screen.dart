@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../net/friends.dart';
 import '../net/push.dart';
+import '../net/game_turns.dart';
 import '../net/saved_games.dart';
 import '../engine/settings.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
@@ -96,7 +97,10 @@ class _GameScreenState extends State<GameScreen> {
     super.initState();
     c.addListener(_onChange);
     _fullBoard.addListener(_onFullBoard);
-    if (widget.inviteRoom != null) Push.onOtherGame = _otherGameNews;
+    if (widget.inviteRoom != null) {
+      Push.onOtherGame = _otherGameNews;
+      GameTurns.instance.watch(widget.inviteRoom);
+    }
     GameLayout.instance.addListener(_relayout);
     // A sleeping phone drops its Bluetooth connection, so keep the screen on.
     WakelockPlus.enable().catchError((_) {});
@@ -105,6 +109,7 @@ class _GameScreenState extends State<GameScreen> {
   @override
   void dispose() {
     if (Push.onOtherGame == _otherGameNews) Push.onOtherGame = null;
+    if (widget.inviteRoom != null) GameTurns.instance.stop(widget.inviteRoom);
     _boardZoomed.dispose();
     GameLayout.instance.removeListener(_relayout);
     _dragging.dispose();
@@ -168,6 +173,7 @@ class _GameScreenState extends State<GameScreen> {
   /// with a button to go there. This game keeps your seat.
   void _otherGameNews(String room, String title, String body) {
     if (!mounted || room == widget.inviteRoom) return;
+    GameTurns.instance.check();
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
@@ -181,7 +187,11 @@ class _GameScreenState extends State<GameScreen> {
   /// to start another game with the same people.
   Future<void> _showMyGames() async {
     final here = widget.inviteRoom;
-    final others = [for (final g in await SavedGames.joinedOnlineGames()) if (g.code != here) g];
+    final turns = GameTurns.instance;
+    turns.check();
+    final others = [for (final g in await SavedGames.joinedOnlineGames()) if (g.code != here) g]
+      // Games waiting for you first.
+      ..sort((a, b) => (turns.isYourTurn(b.code) ? 1 : 0) - (turns.isYourTurn(a.code) ? 1 : 0));
     if (!mounted) return;
     final me = c.localSeat;
     final people = [for (var p = 0; p < c.game.playerCount; p++) if (p != me) c.nameOf(p)];
@@ -197,7 +207,7 @@ class _GameScreenState extends State<GameScreen> {
             Row(children: [
               const Icon(Icons.layers, color: Palette.accent),
               const SizedBox(width: 8),
-              Text(tr('Your games', 'Spillene dine'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
+              Text(tr('Switch games', 'Bytt spill'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
             ]),
             const SizedBox(height: 4),
             Text(
@@ -223,11 +233,18 @@ class _GameScreenState extends State<GameScreen> {
               Text(tr('Your other games', 'De andre spillene dine'), style: const TextStyle(fontWeight: FontWeight.w900)),
               for (final g in others)
                 Card(
+                  color: turns.isYourTurn(g.code) ? const Color(0xFFFFF1C4) : null,
+                  shape: turns.isYourTurn(g.code)
+                      ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: Palette.gold, width: 2.5))
+                      : null,
                   child: ListTile(
                     key: ValueKey('game-${g.code}'),
-                    leading: const Icon(Icons.casino, color: Palette.accent),
+                    leading: Icon(turns.isYourTurn(g.code) ? Icons.notifications_active : Icons.casino,
+                        color: turns.isYourTurn(g.code) ? Palette.gold : Palette.accent),
                     title: Text(g.name, style: const TextStyle(fontWeight: FontWeight.w800)),
-                    subtitle: Text(tr('Code ${g.code}', 'Kode ${g.code}')),
+                    subtitle: Text(turns.isYourTurn(g.code)
+                        ? tr('Your turn! · ${g.code}', 'Din tur! · ${g.code}')
+                        : tr('Waiting for the others · ${g.code}', 'Venter på de andre · ${g.code}')),
                     trailing: FilledButton(
                       onPressed: () {
                         Navigator.pop(sheet);
@@ -497,14 +514,14 @@ class _GameScreenState extends State<GameScreen> {
             ),
           if (widget.inviteRoom != null)
             _TopItem(
-              rank: 4,
-              button: IconButton(
-                tooltip: tr('Your games', 'Spillene dine'),
-                color: Colors.white,
-                onPressed: _showMyGames,
-                icon: const Icon(Icons.layers),
-              ),
-              entries: () => [(Icons.layers, tr('Your games', 'Spillene dine'), _showMyGames)],
+              rank: 1,
+              button: _SwitchGamesButton(onPressed: _showMyGames),
+              entries: () {
+                final n = GameTurns.instance.yourTurn.length;
+                return [
+                  (Icons.swap_horiz, n > 0 ? tr('Switch games ($n waiting for you)', 'Bytt spill ($n venter på deg)') : tr('Switch games', 'Bytt spill'), _showMyGames)
+                ];
+              },
             ),
           if (c.hasChat)
             _TopItem(
@@ -1012,6 +1029,58 @@ class _EventDie extends StatelessWidget {
         child: Icon(gate == null ? GameIcons.barbarianShip : Icons.door_front_door,
             color: gate == null ? Palette.barbarian : Palette.onColor(color), size: 22),
       ),
+    );
+  }
+}
+
+/// Switch games: lights up (and pulses) when another of your games is
+/// waiting for your move.
+class _SwitchGamesButton extends StatefulWidget {
+  final VoidCallback onPressed;
+  const _SwitchGamesButton({required this.onPressed});
+
+  @override
+  State<_SwitchGamesButton> createState() => _SwitchGamesButtonState();
+}
+
+class _SwitchGamesButtonState extends State<_SwitchGamesButton> with SingleTickerProviderStateMixin {
+  late final _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100));
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: GameTurns.instance,
+      builder: (context, _) {
+        final n = GameTurns.instance.yourTurn.length;
+        if (n > 0 && !_pulse.isAnimating) _pulse.repeat(reverse: true);
+        if (n == 0 && _pulse.isAnimating) _pulse.stop();
+        final button = IconButton(
+          key: const ValueKey('switch-games'),
+          tooltip: n > 0 ? tr('Your turn in another game!', 'Din tur i et annet spill!') : tr('Switch games', 'Bytt spill'),
+          color: n > 0 ? Palette.ink : Colors.white,
+          onPressed: widget.onPressed,
+          icon: Badge(isLabelVisible: n > 0, label: Text('$n'), child: const Icon(Icons.swap_horiz)),
+        );
+        if (n == 0) return button;
+        return AnimatedBuilder(
+          animation: _pulse,
+          builder: (context, child) => DecoratedBox(
+            decoration: BoxDecoration(
+              color: Palette.gold,
+              shape: BoxShape.circle,
+              boxShadow: [BoxShadow(color: Palette.gold.withValues(alpha: 0.9), blurRadius: 6 + 12 * _pulse.value, spreadRadius: 1 + 4 * _pulse.value)],
+            ),
+            child: child,
+          ),
+          child: button,
+        );
+      },
     );
   }
 }

@@ -99,7 +99,21 @@ export class Table {
     if (!this.t) return json({ error: 'No such game' }, 404);
     const join = url.pathname.endsWith('/join');
     if (!join) {
-      return json({ name: this.t.name, locked: !!this.t.pw, started: this.t.started, table: true });
+      const info = { name: this.t.name, locked: !!this.t.pw, started: this.t.started, table: true };
+      // A player asking about a game they're in (from another game): is it
+      // waiting for them?
+      if (request.method === 'POST') {
+        let token = '';
+        try {
+          token = String((JSON.parse(await request.text()) || {}).token || '');
+        } catch {}
+        const i = token ? this.t.seats.findIndex((s) => s.token === token && !s.bot) : -1;
+        info.seated = i >= 0;
+        info.over = !!this.t.over;
+        info.mine = i >= 0 && this.t.started && !this.t.over && (this.t.wait || []).includes(i);
+        info.moves = this.log.length;
+      }
+      return json(info);
     }
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
     if (this.t.pw && (await sha(this.t.code + ':' + (url.searchParams.get('pw') || ''))) !== this.t.pw) {
