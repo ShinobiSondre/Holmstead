@@ -793,10 +793,28 @@ class _GameScreenState extends State<GameScreen> {
         ),
       ),
     );
+    // At the top or bottom: a little tab in the middle of the edge that
+    // faces the board, so the whole width is left for the panel.
+    final tab = Material(
+      color: Colors.black.withValues(alpha: 0.45),
+      borderRadius: d == Dock.bottom
+          ? const BorderRadius.vertical(top: Radius.circular(10))
+          : const BorderRadius.vertical(bottom: Radius.circular(10)),
+      child: InkWell(
+        key: ValueKey('tuck-${p.name}'),
+        onTap: () => GameLayout.instance.toggleSmall(p),
+        child: SizedBox(
+          width: 52,
+          height: 20,
+          child: Icon(d == Dock.bottom ? Icons.expand_more : Icons.expand_less, color: Colors.white, size: 18),
+        ),
+      ),
+    );
     final Widget framed = across
-        ? Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-            Expanded(child: body),
-            Padding(padding: const EdgeInsets.only(right: 4, left: 2), child: button),
+        ? Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (d == Dock.bottom) Center(child: tab),
+            body,
+            if (d == Dock.top) Center(child: tab),
           ])
         : Column(mainAxisSize: MainAxisSize.max, children: [
             Expanded(child: body),
