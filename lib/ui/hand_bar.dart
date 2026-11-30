@@ -570,7 +570,8 @@ class _Actions extends StatelessWidget {
         ?         _RollNudge(
           key: ValueKey('roll-${g.turn}-$p'),
           active: rollPhase,
-          onNudge: () => c.showInfo(tr("It's your turn: roll the dice!", 'Det er din tur: kast terningene!')),
+          // Just the glowing, bouncing Roll button: no text box as well.
+          onNudge: () {},
           child: _BigButton(
             label: tr('Roll', 'Kast'),
             icon: Icons.casino,
