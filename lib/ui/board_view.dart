@@ -381,12 +381,7 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
       final qe = qv == null ? nearest(lit.edges, (id) => geo.edgeMid(id), 0.45) : null;
       setState(() => _quickShow = null);
       if (qv != null || qe != null) {
-        final options = c.quickBuildsAt(vertex: qv, edge: qe);
-        if (options.length == 1) {
-          c.quickBuild(options.single);
-        } else {
-          _showQuickBuild(options, pos);
-        }
+        _buildNow(c.quickBuildsAt(vertex: qv, edge: qe));
         return;
       }
       if (_isDoubleTap(pos)) _toggleFullBoard(p, size);
@@ -404,10 +399,19 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
         _light(from, pos, size);
         return;
       }
+      // A marked spot (you have the cards): build there at once. Any other
+      // spot you could build on: what's needed, or the build menu.
+      final hint = _buildHints(c);
+      final hv = nearest(hint.vertices, (id) => Offset(b.vertices[id].x, b.vertices[id].y), 0.4);
+      final he = hv == null ? nearest(hint.edges, (id) => geo.edgeMid(id), 0.35) : null;
+      if (hv != null || he != null) {
+        _buildNow(c.quickBuildsAt(vertex: hv, edge: he));
+        return;
+      }
       final qv = nearest(spots.vertices, (id) => Offset(b.vertices[id].x, b.vertices[id].y), 0.3);
       final qe = qv == null ? nearest(spots.edges, (id) => geo.edgeMid(id), 0.25) : null;
       if ((qv != null || qe != null) && (!_zoomBeforePlacing || _zoomedIn)) {
-        _showQuickBuild(c.quickBuildsAt(vertex: qv, edge: qe), pos);
+        _buildNow(c.quickBuildsAt(vertex: qv, edge: qe));
         return;
       }
       final hex = nearest([for (var h = 0; h < b.hexes.length; h++) h], (id) => Offset(b.hexes[id].x, b.hexes[id].y), 0.95);
@@ -426,6 +430,16 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
     // mode on or off. (Taps that place or pick something never count, so
     // a double-tap can't place a piece by accident.)
     if (_isDoubleTap(pos)) _toggleFullBoard(p, size);
+  }
+
+  /// Builds the first thing that fits (a road before a ship on a coast,
+  /// what you have the cards for first); without the cards, says what's
+  /// missing. No menu to tap through.
+  void _buildNow(List<QuickBuild> options) {
+    if (options.isEmpty) return;
+    final c = widget.controller;
+    final pick = options.where((o) => o.affordable).firstOrNull ?? options.first;
+    c.quickBuild(pick);
   }
 
   /// Where the player could build right now, with the cards in hand (only
@@ -466,47 +480,6 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
     if (_zoomBeforePlacing && !_zoomedIn) _zoomTo(pos, size, _placeZoom);
   }
 
-  /// The little menu of what can be built at the tapped spot.
-  Future<void> _showQuickBuild(List<QuickBuild> options, Offset pos) async {
-    if (options.isEmpty) return;
-    final c = widget.controller;
-    final box = context.findRenderObject() as RenderBox?;
-    final overlay = Overlay.maybeOf(context)?.context.findRenderObject() as RenderBox?;
-    if (box == null || overlay == null) return;
-    final at = box.localToGlobal(MatrixUtils.transformPoint(_zoom.value, pos), ancestor: overlay);
-    String title(PieceKind k) => switch (k) {
-          PieceKind.city => tr('Upgrade to a city', 'Oppgrader til by'),
-          PieceKind.settlement => tr('Build a house', 'Bygg et hus'),
-          PieceKind.ship => tr('Build a ship', 'Bygg et skip'),
-          _ => tr('Build a road', 'Bygg en vei'),
-        };
-    String cost(PieceKind k) => Costs.of(k).entries.map((e) => '${e.value} ${resourceName(e.key)}').join(', ');
-    final picked = await showMenu<QuickBuild>(
-      context: context,
-      position: RelativeRect.fromRect(Rect.fromCenter(center: at, width: 2, height: 2), Offset.zero & overlay.size),
-      items: [
-        for (final o in options)
-          PopupMenuItem(
-            value: o,
-            child: Opacity(
-              opacity: o.affordable ? 1 : 0.5,
-              child: Row(children: [
-                PieceIcon(o.kind, c.colorOf(c.game.currentPlayer), size: 28),
-                const SizedBox(width: 12),
-                Flexible(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                    Text(title(o.kind), style: const TextStyle(fontWeight: FontWeight.w800)),
-                    Text(o.affordable ? cost(o.kind) : tr('Needs ${cost(o.kind)}', 'Trenger ${cost(o.kind)}'),
-                        style: const TextStyle(fontSize: 12, color: Palette.inkSoft)),
-                  ]),
-                ),
-              ]),
-            ),
-          ),
-      ],
-    );
-    if (picked != null && mounted) c.quickBuild(picked);
-  }
 
   /// When and where the last tap that hit nothing was, to spot a double-tap.
   (DateTime, Offset)? _lastEmptyTap;
@@ -1225,20 +1198,21 @@ class _BoardPainter extends CustomPainter {
     }
   }
 
-  /// A little house, white, for marking where a house can go.
-  void _houseGlyph(Canvas canvas, Offset c, double r, Color color) {
-    final path = Path()
-      ..moveTo(c.dx - r * 0.55, c.dy + r * 0.45)
-      ..lineTo(c.dx - r * 0.55, c.dy - r * 0.05)
-      ..lineTo(c.dx, c.dy - r * 0.55)
-      ..lineTo(c.dx + r * 0.55, c.dy - r * 0.05)
-      ..lineTo(c.dx + r * 0.55, c.dy + r * 0.45)
-      ..close();
-    canvas.drawPath(path, Paint()..color = color);
+  /// The breathing dot marking a corner where something can be built.
+  void _spotDot(Canvas canvas, Offset c, double t, Color color) {
+    final r = u * (0.08 + 0.02 * t);
+    canvas.drawCircle(c, r, Paint()..color = Colors.white.withValues(alpha: 0.45 + 0.35 * t));
+    canvas.drawCircle(
+        c,
+        r,
+        Paint()
+          ..color = Palette.darker(color, 0.25).withValues(alpha: 0.85)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = u * 0.025);
   }
 
-  /// Soft marks where the player could build with what they have: tap the
-  /// map to build there.
+  /// Where the player could build with what they have, marked the same way
+  /// as the spots for the first houses and roads: tap one to build there.
   void _drawHints(Canvas canvas) {
     if (hints.vertices.isEmpty && hints.edges.isEmpty) return;
     final t = pulse.value;
@@ -1247,18 +1221,15 @@ class _BoardPainter extends CustomPainter {
       final e = game.board.edges[id];
       final a = geo.vertex(e.a), b = geo.vertex(e.b);
       canvas.drawLine(
-          Offset.lerp(a, b, 0.32)!,
-          Offset.lerp(a, b, 0.68)!,
+          Offset.lerp(a, b, 0.3)!,
+          Offset.lerp(a, b, 0.7)!,
           Paint()
-            ..color = color.withValues(alpha: 0.25 + 0.2 * t)
-            ..strokeWidth = u * 0.07
+            ..color = Colors.white.withValues(alpha: 0.35 + 0.35 * t)
+            ..strokeWidth = u * 0.08
             ..strokeCap = StrokeCap.round);
     }
     for (final id in hints.vertices) {
-      final c = geo.vertex(id);
-      final r = u * 0.11;
-      canvas.drawCircle(c, r, Paint()..color = color.withValues(alpha: 0.35 + 0.25 * t));
-      _houseGlyph(canvas, c, r * 0.9, Colors.white.withValues(alpha: 0.8));
+      _spotDot(canvas, geo.vertex(id), t, color);
     }
   }
 
@@ -1267,23 +1238,14 @@ class _BoardPainter extends CustomPainter {
     final t = pulse.value;
     final color = colors[game.currentPlayer];
 
-    // Where a road can go: a road in your color, breathing, with a white edge.
     for (final id in targets.edges) {
       final e = game.board.edges[id];
       final a = geo.vertex(e.a), b = geo.vertex(e.b);
-      final from = Offset.lerp(a, b, 0.22)!, to = Offset.lerp(a, b, 0.78)!;
       canvas.drawLine(
-          from,
-          to,
+          Offset.lerp(a, b, 0.3)!,
+          Offset.lerp(a, b, 0.7)!,
           Paint()
-            ..color = Colors.white.withValues(alpha: 0.55 + 0.35 * t)
-            ..strokeWidth = u * 0.13
-            ..strokeCap = StrokeCap.round);
-      canvas.drawLine(
-          from,
-          to,
-          Paint()
-            ..color = color.withValues(alpha: 0.55 + 0.35 * t)
+            ..color = Colors.white.withValues(alpha: 0.35 + 0.35 * t)
             ..strokeWidth = u * 0.08
             ..strokeCap = StrokeCap.round);
     }
@@ -1308,19 +1270,7 @@ class _BoardPainter extends CustomPainter {
         _drawStar(canvas, c, size, Palette.gold.withValues(alpha: rank == 0 ? 1 : 0.75));
         continue;
       }
-      // A ring spreading out like a ripple, and a house in your color.
-      final ripple = (pulse.value + (id % 7) / 7) % 1;
-      canvas.drawCircle(
-          c,
-          u * (0.13 + 0.14 * ripple),
-          Paint()
-            ..color = Colors.white.withValues(alpha: 0.6 * (1 - ripple))
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = u * 0.03);
-      final r = u * (0.13 + 0.015 * t);
-      canvas.drawCircle(c, r, Paint()..color = Colors.white.withValues(alpha: 0.9));
-      canvas.drawCircle(c, r * 0.82, Paint()..color = color);
-      _houseGlyph(canvas, c, r * 0.75, Colors.white);
+      _spotDot(canvas, c, t, color);
     }
     for (final id in targets.hexes) {
       canvas.drawPath(
