@@ -85,6 +85,26 @@ class _ChatSheetState extends State<ChatSheet> {
                         itemBuilder: (context, i) => ChatBubble(c, c.chat[c.chat.length - 1 - i]),
                       ),
               ),
+              // Emoji that fly across everyone's board, one tap each.
+              SizedBox(
+                height: 46,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  children: [
+                    for (var i = 0; i < emojis.length; i++)
+                      InkWell(
+                        key: ValueKey('chat-emoji-$i'),
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () {
+                          Navigator.pop(context);
+                          c.emote(i);
+                        },
+                        child: SizedBox(width: 44, height: 44, child: Center(child: Text(emojis[i], style: const TextStyle(fontSize: 26)))),
+                      ),
+                  ],
+                ),
+              ),
               SizedBox(
                 height: 40,
                 child: ListView(

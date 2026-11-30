@@ -187,21 +187,15 @@ class _GameScreenState extends State<GameScreen> {
   Widget? _switchGames({bool small = false}) =>
       widget.inviteRoom == null ? null : _SwitchGamesButton(onPressed: _showMyGames, size: small ? 38 : 48);
 
-  /// Chat and emoji, in the row above the cards.
+  /// Chat (with emoji at the top), in the row above the cards. Games on
+  /// one phone have no chat: the button sends an emoji.
   List<Widget> _barButtons() => [
-        if (c.hasChat)
-          BarButton(
-            icon: Icons.chat_bubble,
-            tooltip: tr('Chat', 'Chat'),
-            badge: c.unreadChat,
-            color: Palette.accent,
-            onTap: () => showChat(context, c),
-          ),
         BarButton(
-          icon: Icons.emoji_emotions,
-          tooltip: tr('Send an emoji', 'Send en emoji'),
-          color: Palette.gold,
-          onTap: () => showEmojiPicker(context, c),
+          icon: c.hasChat ? Icons.chat_bubble : Icons.emoji_emotions,
+          tooltip: c.hasChat ? tr('Chat and emoji', 'Chat og emoji') : tr('Send an emoji', 'Send en emoji'),
+          badge: c.hasChat ? c.unreadChat : 0,
+          color: c.hasChat ? Palette.accent : Palette.gold,
+          onTap: () => c.hasChat ? showChat(context, c) : showEmojiPicker(context, c),
         ),
       ];
 

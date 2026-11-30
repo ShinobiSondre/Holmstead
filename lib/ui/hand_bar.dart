@@ -99,7 +99,7 @@ class HandBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hand = _Hand(controller);
-    final Widget main = sideTools ? _Actions(controller, part: _Part.main) : _Actions(controller);
+    final Widget main = sideTools ? _Actions(controller, part: _Part.main, compact: true) : _Actions(controller);
     final extra = beside;
     // With only the main button here (the build buttons are elsewhere, or
     // tucked away): a development card button beside it, so buying one
@@ -537,7 +537,10 @@ enum _Part { all, rest, main }
 class _Actions extends StatelessWidget {
   final GameController c;
   final _Part part;
-  const _Actions(this.c, {this.part = _Part.all});
+  /// The main button as a square icon (End turn, Roll), for the row above
+  /// the cards.
+  final bool compact;
+  const _Actions(this.c, {this.part = _Part.all, this.compact = false});
 
   @override
   Widget build(BuildContext context) {
@@ -566,6 +569,7 @@ class _Actions extends StatelessWidget {
     final Widget main = g.phase == Phase.specialBuild
         ?         _BigButton(
           label: tr('Done', 'Ferdig'),
+          iconOnly: compact,
           icon: Icons.check,
           color: const Color(0xFF3F51B5),
           onTap: bonus ? () => c.act(p, const EndTurn()) : null,
@@ -579,18 +583,29 @@ class _Actions extends StatelessWidget {
           onNudge: () {},
           child: _BigButton(
             label: tr('Roll', 'Kast'),
+            iconOnly: compact,
             icon: Icons.casino,
             color: Palette.accent,
             onTap: rollPhase ? () => c.act(p, const RollDice()) : null,
             onBlocked: c.explainRoll,
           ),
         )
-      :         _BigButton(
-          label: tr('End turn', 'Avslutt tur'),
-          icon: Icons.skip_next,
-          color: const Color(0xFF3F51B5),
-          onTap: inMain ? () => c.act(p, const EndTurn()) : null,
-          onBlocked: c.explainEndTurn,
+      : _RollNudge(
+          // Lights up and pulses once there's nothing more you can build or
+          // buy; otherwise after two minutes it lights up and wiggles too.
+          key: ValueKey('end-${g.turn}-$p-${inMain && _doneAll(c)}'),
+          active: inMain && g.tradeOffer == null,
+          wait: _doneAll(c) ? Duration.zero : const Duration(minutes: 2),
+          quiet: _doneAll(c),
+          onNudge: () {},
+          child: _BigButton(
+            label: tr('End turn', 'Avslutt tur'),
+            iconOnly: compact,
+            icon: Icons.skip_next,
+            color: const Color(0xFF3F51B5),
+            onTap: inMain ? () => c.act(p, const EndTurn()) : null,
+            onBlocked: c.explainEndTurn,
+          ),
         );
     if (part == _Part.main) return main;
     return Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
@@ -764,6 +779,14 @@ class _Actions extends StatelessWidget {
     ];
   }
 
+  /// Nothing left to build or buy with the cards in hand.
+  static bool _doneAll(GameController c) =>
+      !c.canBuild(PieceKind.road) &&
+      !c.canBuild(PieceKind.settlement) &&
+      !c.canBuild(PieceKind.city) &&
+      !(c.game.isSeafarers && c.canBuild(PieceKind.ship)) &&
+      !(c.game.ck == null && c.game.canBuyDevCard(c.game.currentPlayer));
+
   static String _costText(ResourceSet s) => s.entries.map((e) => '${e.value} ${resourceName(e.key)}').join(', ');
 }
 
@@ -932,14 +955,19 @@ class _RollNudge extends StatefulWidget {
   final bool active;
   final VoidCallback onNudge;
   final Widget child;
-  const _RollNudge({super.key, required this.active, required this.onNudge, required this.child});
+
+  /// How long before it starts; and [quiet]: no sound or buzz.
+  final Duration wait;
+  final bool quiet;
+  const _RollNudge(
+      {super.key, required this.active, required this.onNudge, required this.child, this.wait = const Duration(seconds: 5), this.quiet = false});
 
   @override
   State<_RollNudge> createState() => _RollNudgeState();
 }
 
 class _RollNudgeState extends State<_RollNudge> with SingleTickerProviderStateMixin {
-  static const _wait = Duration(seconds: 5), _again = Duration(seconds: 15);
+  static const _again = Duration(seconds: 15);
   late final AnimationController _shake = AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
   Timer? _timer;
   bool _nudging = false;
@@ -965,15 +993,17 @@ class _RollNudgeState extends State<_RollNudge> with SingleTickerProviderStateMi
       _shake.value = 0;
       return;
     }
-    _timer = Timer(_wait, _nudge);
+    _timer = Timer(widget.wait, _nudge);
   }
 
   void _nudge() {
     if (!mounted || !widget.active) return;
     setState(() => _nudging = true);
     _shake.repeat();
-    Sounds.instance.play(Sfx.yourTurn);
-    HapticFeedback.heavyImpact().catchError((_) {});
+    if (!widget.quiet) {
+      Sounds.instance.play(Sfx.yourTurn);
+      HapticFeedback.heavyImpact().catchError((_) {});
+    }
     widget.onNudge();
     _timer = Timer(_again, _nudge);
   }
@@ -994,8 +1024,9 @@ class _RollNudgeState extends State<_RollNudge> with SingleTickerProviderStateMi
       builder: (context, child) {
         final t = _shake.value;
         // A quick wiggle at the start of each beat, then a soft pulse.
-        final wiggle = t < 0.35 ? sin(t / 0.35 * pi * 4) * 0.08 * (1 - t / 0.35) : 0.0;
-        final pulse = 1 + 0.07 * sin(t * pi * 2).abs();
+        // Quiet: only the glow (lit up, not moving).
+        final wiggle = widget.quiet ? 0.0 : (t < 0.35 ? sin(t / 0.35 * pi * 4) * 0.08 * (1 - t / 0.35) : 0.0);
+        final pulse = widget.quiet ? 1.0 : 1 + 0.07 * sin(t * pi * 2).abs();
         return Transform.rotate(
           angle: wiggle,
           child: Transform.scale(
@@ -1024,11 +1055,31 @@ class _BigButton extends StatelessWidget {
 
   /// Tapped while greyed out: explains why it can't be used.
   final VoidCallback? onBlocked;
-  const _BigButton({required this.label, required this.icon, required this.color, this.onTap, this.onBlocked});
+
+  /// Just the icon, in a square (the label as a tooltip).
+  final bool iconOnly;
+  const _BigButton({required this.label, required this.icon, required this.color, this.onTap, this.onBlocked, this.iconOnly = false});
 
   @override
   Widget build(BuildContext context) {
     final enabled = onTap != null;
+    if (iconOnly) {
+      return Tooltip(
+        message: label,
+        child: Opacity(
+          opacity: enabled ? 1 : 0.45,
+          child: Material(
+            color: color,
+            borderRadius: BorderRadius.circular(10),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: onTap ?? onBlocked,
+              child: SizedBox(width: 46, height: 38, child: Icon(icon, color: Colors.white, size: 24)),
+            ),
+          ),
+        ),
+      );
+    }
     return SizedBox(
       height: 46,
       child: Opacity(
