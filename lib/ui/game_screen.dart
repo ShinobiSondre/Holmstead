@@ -184,7 +184,26 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   /// Switch games, beside the main button (online games only).
-  Widget? _switchGames() => widget.inviteRoom == null ? null : _SwitchGamesButton(onPressed: _showMyGames);
+  Widget? _switchGames({bool small = false}) =>
+      widget.inviteRoom == null ? null : _SwitchGamesButton(onPressed: _showMyGames, size: small ? 38 : 48);
+
+  /// Chat and emoji, in the row above the cards.
+  List<Widget> _barButtons() => [
+        if (c.hasChat)
+          BarButton(
+            icon: Icons.chat_bubble,
+            tooltip: tr('Chat', 'Chat'),
+            badge: c.unreadChat,
+            color: Palette.accent,
+            onTap: () => showChat(context, c),
+          ),
+        BarButton(
+          icon: Icons.emoji_emotions,
+          tooltip: tr('Send an emoji', 'Send en emoji'),
+          color: Palette.gold,
+          onTap: () => showEmojiPicker(context, c),
+        ),
+      ];
 
   /// The other online games this phone is in, to switch to, and a button
   /// to start another game with the same people.
@@ -759,7 +778,7 @@ class _GameScreenState extends State<GameScreen> {
       Panel.info => across ? _infoRow() : _infoColumn(),
       Panel.history => across ? _historyRow() : _historyColumn(),
       Panel.tools => across ? ToolRow(controller: c, seeThrough: true) : Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: ToolColumn(controller: c)),
-      Panel.hand => HandBar(controller: c, sideTools: true, seeThrough: true, beside: _switchGames()),
+      Panel.hand => HandBar(controller: c, sideTools: true, seeThrough: true, beside: _switchGames(small: true), topRow: _barButtons()),
     };
     if (!l.editing) return _withTuck(p, d, body);
     return _EditFrame(panel: p, dragging: _dragging, small: l.isSmall(p), child: body);
@@ -1052,7 +1071,8 @@ class _EventDie extends StatelessWidget {
 /// waiting for your move.
 class _SwitchGamesButton extends StatefulWidget {
   final VoidCallback onPressed;
-  const _SwitchGamesButton({required this.onPressed});
+  final double size;
+  const _SwitchGamesButton({required this.onPressed, this.size = 48});
 
   @override
   State<_SwitchGamesButton> createState() => _SwitchGamesButtonState();
@@ -1085,13 +1105,13 @@ class _SwitchGamesButtonState extends State<_SwitchGamesButton> with SingleTicke
               borderRadius: BorderRadius.circular(12),
               onTap: widget.onPressed,
               child: SizedBox(
-                width: 48,
-                height: 48,
+                width: widget.size,
+                height: widget.size,
                 child: Center(
                   child: Badge(
                     isLabelVisible: n > 0,
                     label: Text('$n'),
-                    child: Icon(Icons.hive, color: n > 0 ? Palette.ink : Colors.white, size: 26),
+                    child: Icon(Icons.hive, color: n > 0 ? Palette.ink : Colors.white, size: widget.size * 0.54),
                   ),
                 ),
               ),

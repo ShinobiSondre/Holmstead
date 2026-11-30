@@ -82,6 +82,10 @@ class HandBar extends StatelessWidget {
 
   /// A button beside the main one (Roll, End turn): switch games.
   final Widget? beside;
+
+  /// Small buttons for the row above the cards (chat, emoji), with only the
+  /// main button here ([sideTools]).
+  final List<Widget> topRow;
   const HandBar(
       {super.key,
       required this.controller,
@@ -89,7 +93,8 @@ class HandBar extends StatelessWidget {
       this.compact = false,
       this.sideTools = false,
       this.seeThrough = false,
-      this.beside});
+      this.beside,
+      this.topRow = const []});
 
   @override
   Widget build(BuildContext context) {
@@ -99,7 +104,7 @@ class HandBar extends StatelessWidget {
     // With only the main button here (the build buttons are elsewhere, or
     // tucked away): a development card button beside it, so buying one
     // doesn't need the build buttons.
-    final dev = sideTools && !controller.game.isKnights ? DevCardButton(controller: controller) : null;
+    final dev = sideTools && !controller.game.isKnights ? DevCardButton(controller: controller, size: 38) : null;
     // Beside the main button when only that is here; with the whole row of
     // buttons, beside the cards instead (no room next to the buttons).
     final actions = !sideTools || (extra == null && dev == null)
@@ -120,7 +125,32 @@ class HandBar extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: sideTools
-            ? Row(children: [Expanded(child: hand), const SizedBox(width: 8), actions])
+            // The buttons in a thin row above the cards, the cards below
+            // with the whole width.
+            ? Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  reverse: true,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    for (final w in topRow) ...[w, const SizedBox(width: 6)],
+                    _ActionButton(
+                      key: const ValueKey('bar-undo'),
+                      size: 38,
+                      tooltip: tr('Undo your last move', 'Angre siste trekk'),
+                      enabled: controller.canUndo,
+                      onTap: controller.undo,
+                      onBlocked: controller.explainUndo,
+                      child: const Icon(Icons.undo, size: 20, color: Palette.ink),
+                    ),
+                    const SizedBox(width: 6),
+                    if (dev != null) ...[dev, const SizedBox(width: 6)],
+                    if (extra != null) ...[extra, const SizedBox(width: 6)],
+                    main,
+                  ]),
+                ),
+                const SizedBox(height: 6),
+                hand,
+              ])
             : compact
             ? Column(mainAxisSize: MainAxisSize.min, children: [
                 hand,
@@ -727,7 +757,8 @@ class _Actions extends StatelessWidget {
 /// Buy a development card, in one tap (beside the main button).
 class DevCardButton extends StatelessWidget {
   final GameController controller;
-  const DevCardButton({super.key, required this.controller});
+  final double size;
+  const DevCardButton({super.key, required this.controller, this.size = 46});
 
   @override
   Widget build(BuildContext context) {
@@ -742,9 +773,40 @@ class DevCardButton extends StatelessWidget {
       onTap: () => c.act(p, const BuyDevCard()),
       onBlocked: c.explainDevCardBuy,
       badge: g.devDeck.length,
-      child: const Icon(GameIcons.dev, size: 24, color: Palette.devCard),
+      size: size,
+      child: Icon(GameIcons.dev, size: size * 0.52, color: Palette.devCard),
     );
   }
+}
+
+/// A small square button for the row above the cards (chat, emoji).
+class BarButton extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+  final Color color;
+  final int badge;
+  const BarButton({super.key, required this.icon, required this.tooltip, required this.onTap, this.color = Palette.ink, this.badge = 0});
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: tooltip,
+        child: Material(
+          color: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: const BorderSide(color: Palette.panelBorder)),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: onTap,
+            child: SizedBox(
+              width: 38,
+              height: 38,
+              child: Center(
+                child: Badge(isLabelVisible: badge > 0, label: Text('$badge'), child: Icon(icon, size: 20, color: color)),
+              ),
+            ),
+          ),
+        ),
+      );
 }
 
 class _ActionButton extends StatelessWidget {
@@ -757,8 +819,10 @@ class _ActionButton extends StatelessWidget {
 
   /// Tapped while greyed out: explains why it can't be used.
   final VoidCallback? onBlocked;
+  final double size;
   const _ActionButton({
     super.key,
+    this.size = 46,
     required this.child,
     required this.tooltip,
     required this.enabled,
@@ -783,8 +847,8 @@ class _ActionButton extends StatelessWidget {
               borderRadius: BorderRadius.circular(10),
               onTap: enabled ? onTap : onBlocked,
               child: SizedBox(
-                width: 46,
-                height: 46,
+                width: size,
+                height: size,
                 child: Stack(children: [
                   Center(child: child),
                   if (badge != null)
