@@ -57,9 +57,9 @@ class GameLayout extends ChangeNotifier {
   /// Moving panels around right now (not kept).
   bool editing = false;
 
-  /// The layout everyone starts with: players as pictures along the top,
-  /// the buttons and the history tucked into tabs at the sides, build
-  /// buttons and cards along the bottom. Upright or sideways alike.
+  /// The layout everyone starts with ("Automatic"): players as pictures
+  /// along the top, the buttons, the history and the build buttons tucked
+  /// into tabs, the cards along the bottom. Upright or sideways alike.
   static const defaultDocks = {
     Panel.menu: Dock.left,
     Panel.info: Dock.top,
@@ -67,11 +67,11 @@ class GameLayout extends ChangeNotifier {
     Panel.tools: Dock.bottom,
     Panel.hand: Dock.bottom,
   };
-  static const defaultSmall = {Panel.menu, Panel.history};
+  static const defaultSmall = {Panel.menu, Panel.history, Panel.tools};
 
   /// Raised when the default changes: everyone's saved layout is replaced
   /// by the new default once.
-  static const layoutVersion = 2;
+  static const layoutVersion = 3;
   final Map<Panel, Dock> _docks = {...defaultDocks};
   final Set<Panel> _small = {};
 
@@ -176,25 +176,19 @@ class GameLayout extends ChangeNotifier {
 
   void resetDocks() => setDocks(defaultDocks, small: defaultSmall);
 
-  /// Ready-made layouts, one tap each.
+  /// Ready-made layouts, one tap each: just the default for now.
   static List<(String, IconData, VoidCallback, bool Function())> get templates {
     final l = instance;
-    bool docked(Map<Panel, Dock> d, [Set<Panel> small = const {}]) =>
-        l.custom && Panel.values.every((p) => l.dockOf(p) == (d[p] ?? defaultDocks[p])) && l._small.length == small.length && l._small.containsAll(small);
-    const rightThumb = {Panel.menu: Dock.top, Panel.info: Dock.left, Panel.tools: Dock.right, Panel.hand: Dock.bottom};
-    const leftThumb = {Panel.menu: Dock.top, Panel.info: Dock.right, Panel.tools: Dock.left, Panel.hand: Dock.bottom};
-    const buttonsBelow = {Panel.menu: Dock.bottom, Panel.info: Dock.top, Panel.tools: Dock.bottom, Panel.hand: Dock.bottom};
-    const bigBoard = {Panel.menu: Dock.top, Panel.info: Dock.right, Panel.tools: Dock.right, Panel.hand: Dock.bottom};
+    bool isDefault() =>
+        l.custom &&
+        Panel.values.every((p) => l.dockOf(p) == defaultDocks[p]) &&
+        l._small.length == defaultSmall.length &&
+        l._small.containsAll(defaultSmall);
     return [
-      (tr('Automatic', 'Automatisk'), Icons.auto_awesome, () => l.set(toolbar: ToolbarPlace.bottom, history: HistoryPlace.line),
-          () => !l.custom && l.toolbar == ToolbarPlace.bottom && l.history == HistoryPlace.line),
-      (tr('Right thumb', 'Høyre tommel'), Icons.border_right, () => l.setDocks(rightThumb), () => docked(rightThumb)),
-      (tr('Left thumb', 'Venstre tommel'), Icons.border_left, () => l.setDocks(leftThumb), () => docked(leftThumb)),
-      (tr('Buttons at the bottom', 'Knapper nederst'), Icons.border_bottom, () => l.setDocks(buttonsBelow), () => docked(buttonsBelow)),
-      (tr('Big board', 'Stort brett'), Icons.fullscreen, () => l.setDocks(bigBoard, small: {Panel.menu, Panel.info}),
-          () => docked(bigBoard, {Panel.menu, Panel.info})),
+      (tr('Automatic', 'Automatisk'), Icons.auto_awesome, l.resetDocks, isDefault),
     ];
   }
+
 }
 
 /// Picks the game screen's layout, in a sheet.
@@ -242,34 +236,6 @@ Future<void> showLayoutPicker(BuildContext context) => showModalBottomSheet<void
                     tr('Your layout is kept on this phone. Double-tap the board to hide everything for a moment.',
                         'Oppsettet lagres på denne telefonen. Dobbelttrykk på brettet for å skjule alt en stund.'),
                     style: const TextStyle(color: Palette.inkSoft, fontSize: 12.5)),
-                if (!l.custom) ...[
-                const SizedBox(height: 16),
-                Text(tr('Build buttons', 'Byggeknapper'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-                const SizedBox(height: 6),
-                SegmentedButton<ToolbarPlace>(
-                  segments: [
-                    ButtonSegment(value: ToolbarPlace.bottom, icon: const Icon(Icons.border_bottom), label: Text(tr('Bottom', 'Nederst'))),
-                    ButtonSegment(value: ToolbarPlace.right, icon: const Icon(Icons.border_right), label: Text(tr('Right', 'Høyre'))),
-                    ButtonSegment(value: ToolbarPlace.left, icon: const Icon(Icons.border_left), label: Text(tr('Left', 'Venstre'))),
-                  ],
-                  selected: {l.toolbar},
-                  onSelectionChanged: (s) => l.set(toolbar: s.first),
-                ),
-                const SizedBox(height: 16),
-                Text(tr('Game history', 'Spillhistorikk'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-                Text(tr('On upright screens. Held sideways, it stays in the side panel.', 'På stående skjermer. Liggende står den i sidepanelet.'),
-                    style: const TextStyle(color: Palette.inkSoft, fontSize: 12.5)),
-                const SizedBox(height: 6),
-                SegmentedButton<HistoryPlace>(
-                  segments: [
-                    ButtonSegment(value: HistoryPlace.line, icon: const Icon(Icons.short_text), label: Text(tr('One line', 'Én linje'))),
-                    ButtonSegment(value: HistoryPlace.above, icon: const Icon(Icons.vertical_align_top), label: Text(tr('Above', 'Over'))),
-                    ButtonSegment(value: HistoryPlace.below, icon: const Icon(Icons.vertical_align_bottom), label: Text(tr('Below', 'Under'))),
-                  ],
-                  selected: {l.history},
-                  onSelectionChanged: (s) => l.set(history: s.first),
-                ),
-                ],
               ]);
             },
           ),

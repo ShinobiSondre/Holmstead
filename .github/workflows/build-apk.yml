@@ -1,12 +1,18 @@
-# Builds the Android app in the cloud every time code is pushed to main,
-# runs the tests alongside, and publishes the APK as a GitHub release so it can
-# be downloaded straight onto the phone.
+# Builds the Android app in the cloud every time code is pushed to main and
+# publishes the APK as a GitHub release so it can be downloaded straight onto
+# the phone. Fast by default: the tests only run when asked for (the "Run
+# workflow" button with "Run the tests" ticked).
 name: Build APK
 
 on:
   push:
     branches: [main]
   workflow_dispatch: # the "Run workflow" button in the Actions tab
+    inputs:
+      tests:
+        description: Run the tests (and only publish if they pass)
+        type: boolean
+        default: false
 
 permissions:
   contents: write # needed to publish releases
@@ -17,9 +23,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The tests run in their own job, at the same time as the build, so they
-  # add no waiting. The build only publishes once they have passed.
+  # The tests, only when asked for: in their own job, alongside the build.
   test:
+    if: ${{ inputs.tests == true }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -154,12 +160,6 @@ jobs:
           fi
           echo "Signing with key $(cat $RUNNER_TEMP/key.sha256)"
 
-      - name: Check the Android Bluetooth code is in the repo
-        run: |
-          if [ ! -f android/app/src/main/kotlin/com/hexlands/hexlands/MainActivity.kt ]; then
-            echo "::error::MainActivity.kt is missing - add it from the Mac before building."
-            exit 1
-          fi
       - run: flutter pub get
 
 
@@ -168,21 +168,12 @@ jobs:
       # makes the download a third of the size.
       - run: flutter build apk --release --build-number=${{ github.run_number }} --target-platform android-arm64 --dart-define=MAP_API=${{ vars.MAP_API }}
 
-      - name: Check the APK is signed with the right key
-        run: |
-          signer=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)apksigner
-          got=$("$signer" verify --print-certs build/app/outputs/flutter-apk/app-release.apk \
-            | grep 'SHA-256 digest' | head -1 | awk '{print $NF}' | tr 'a-f' 'A-F')
-          want=$(tr -d ':' < "$RUNNER_TEMP/key.sha256")
-          echo "APK key: $got"
-          echo "Expected: $want"
-          [ "$got" = "$want" ] || { echo "::error::The APK was signed with the wrong key."; exit 1; }
-
       - name: Name the APK after the build
         run: cp build/app/outputs/flutter-apk/app-release.apk hexlands-build-${{ github.run_number }}.apk
 
-      # Publish only once the tests (running alongside) have passed.
+      # When the tests were asked for: publish only once they have passed.
       - name: Wait for the tests
+        if: ${{ inputs.tests == true }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

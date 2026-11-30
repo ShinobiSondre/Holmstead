@@ -21,6 +21,7 @@ void main() {
     expect(l.dockOf(Panel.tools), Dock.bottom);
     expect(l.isSmall(Panel.menu), isTrue);
     expect(l.isSmall(Panel.history), isTrue);
+    expect(l.isSmall(Panel.tools), isTrue);
     expect(l.isSmall(Panel.info), isFalse);
 
     // After that, their own changes stay.
