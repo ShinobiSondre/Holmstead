@@ -737,7 +737,7 @@ class DevCardButton extends StatelessWidget {
     final canBuildNow = c.myTurn && (g.phase == Phase.main || g.phase == Phase.specialBuild);
     return _ActionButton(
       key: const ValueKey('buy-dev-card'),
-      tooltip: tr('Buy a development card: ${_costText(Costs.devCard)}', 'Kjøp et utviklingskort: ${_costText(Costs.devCard)}'),
+      tooltip: tr('Buy a development card: ${_Actions._costText(Costs.devCard)}', 'Kjøp et utviklingskort: ${_Actions._costText(Costs.devCard)}'),
       enabled: canBuildNow && g.canBuyDevCard(p),
       onTap: () => c.act(p, const BuyDevCard()),
       onBlocked: c.explainDevCardBuy,
