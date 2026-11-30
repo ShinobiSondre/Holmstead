@@ -324,7 +324,8 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
                 painter: _BoardPainter(c.game, c.pieceColors, geo, shown, _pulse, c.actingKnight, c.diceShow,
                     help: PlacementHelp.instance.value && c.controls(c.game.currentPlayer),
                     effects: c.effects,
-                    styles: [for (var p = 0; p < c.game.playerCount; p++) PieceStyles.forPlayer(c, p)]),
+                    styles: [for (var p = 0; p < c.game.playerCount; p++) PieceStyles.forPlayer(c, p)],
+                    hints: _quickShow == null ? _buildHints(c) : BoardTargets.none),
               ),
               IgnorePointer(
                 child: CustomPaint(size: size, painter: _EffectsPainter(c, geo, _fx)),
@@ -425,6 +426,23 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
     // mode on or off. (Taps that place or pick something never count, so
     // a double-tap can't place a piece by accident.)
     if (_isDoubleTap(pos)) _toggleFullBoard(p, size);
+  }
+
+  /// Where the player could build right now, with the cards in hand (only
+  /// on their turn, with no build button on).
+  BoardTargets _buildHints(GameController c) {
+    if (!c.canQuickBuild) return BoardTargets.none;
+    final g = c.game, p = g.currentPlayer;
+    return BoardTargets(
+      vertices: {
+        if (c.canBuild(PieceKind.settlement)) ...g.legalSettlementSpots(p),
+        if (c.canBuild(PieceKind.city)) ...g.legalCitySpots(p),
+      },
+      edges: {
+        if (c.canBuild(PieceKind.road)) ...g.legalRoadSpots(p),
+        if (c.canBuild(PieceKind.ship)) ...g.legalShipSpots(p),
+      },
+    );
   }
 
   /// Whether this tap is the second of two quick ones in the same place.
@@ -610,10 +628,14 @@ class _BoardPainter extends CustomPainter {
   /// Each player's house style (Plus), when the detailed skin is on.
   final List<PieceStyle> styles;
 
+  /// On your turn: where you could build right now with the cards you
+  /// have, shown softly so it's clear the map can be tapped.
+  final BoardTargets hints;
+
   PieceStyle _style(int p) => p < styles.length ? styles[p] : PieceStyle.farm;
 
   _BoardPainter(this.game, this.colors, this.geo, this.targets, this.pulse, this.selectedKnight, this.dice,
-      {this.help = false, this.effects = const [], this.styles = const []})
+      {this.help = false, this.effects = const [], this.styles = const [], this.hints = BoardTargets.none})
       : super(repaint: pulse);
 
   bool _arriving(EffectKind kind, bool Function(BoardEffect e) where, double until) {
@@ -1203,18 +1225,65 @@ class _BoardPainter extends CustomPainter {
     }
   }
 
-  void _drawTargets(Canvas canvas) {
+  /// A little house, white, for marking where a house can go.
+  void _houseGlyph(Canvas canvas, Offset c, double r, Color color) {
+    final path = Path()
+      ..moveTo(c.dx - r * 0.55, c.dy + r * 0.45)
+      ..lineTo(c.dx - r * 0.55, c.dy - r * 0.05)
+      ..lineTo(c.dx, c.dy - r * 0.55)
+      ..lineTo(c.dx + r * 0.55, c.dy - r * 0.05)
+      ..lineTo(c.dx + r * 0.55, c.dy + r * 0.45)
+      ..close();
+    canvas.drawPath(path, Paint()..color = color);
+  }
+
+  /// Soft marks where the player could build with what they have: tap the
+  /// map to build there.
+  void _drawHints(Canvas canvas) {
+    if (hints.vertices.isEmpty && hints.edges.isEmpty) return;
     final t = pulse.value;
     final color = colors[game.currentPlayer];
-
-    for (final id in targets.edges) {
+    for (final id in hints.edges) {
       final e = game.board.edges[id];
       final a = geo.vertex(e.a), b = geo.vertex(e.b);
       canvas.drawLine(
-          Offset.lerp(a, b, 0.3)!,
-          Offset.lerp(a, b, 0.7)!,
+          Offset.lerp(a, b, 0.32)!,
+          Offset.lerp(a, b, 0.68)!,
           Paint()
-            ..color = Colors.white.withValues(alpha: 0.35 + 0.35 * t)
+            ..color = color.withValues(alpha: 0.25 + 0.2 * t)
+            ..strokeWidth = u * 0.07
+            ..strokeCap = StrokeCap.round);
+    }
+    for (final id in hints.vertices) {
+      final c = geo.vertex(id);
+      final r = u * 0.11;
+      canvas.drawCircle(c, r, Paint()..color = color.withValues(alpha: 0.35 + 0.25 * t));
+      _houseGlyph(canvas, c, r * 0.9, Colors.white.withValues(alpha: 0.8));
+    }
+  }
+
+  void _drawTargets(Canvas canvas) {
+    _drawHints(canvas);
+    final t = pulse.value;
+    final color = colors[game.currentPlayer];
+
+    // Where a road can go: a road in your color, breathing, with a white edge.
+    for (final id in targets.edges) {
+      final e = game.board.edges[id];
+      final a = geo.vertex(e.a), b = geo.vertex(e.b);
+      final from = Offset.lerp(a, b, 0.22)!, to = Offset.lerp(a, b, 0.78)!;
+      canvas.drawLine(
+          from,
+          to,
+          Paint()
+            ..color = Colors.white.withValues(alpha: 0.55 + 0.35 * t)
+            ..strokeWidth = u * 0.13
+            ..strokeCap = StrokeCap.round);
+      canvas.drawLine(
+          from,
+          to,
+          Paint()
+            ..color = color.withValues(alpha: 0.55 + 0.35 * t)
             ..strokeWidth = u * 0.08
             ..strokeCap = StrokeCap.round);
     }
@@ -1239,15 +1308,19 @@ class _BoardPainter extends CustomPainter {
         _drawStar(canvas, c, size, Palette.gold.withValues(alpha: rank == 0 ? 1 : 0.75));
         continue;
       }
-      final r = u * (0.08 + 0.02 * t);
-      canvas.drawCircle(c, r, Paint()..color = Colors.white.withValues(alpha: 0.45 + 0.35 * t));
+      // A ring spreading out like a ripple, and a house in your color.
+      final ripple = (pulse.value + (id % 7) / 7) % 1;
       canvas.drawCircle(
           c,
-          r,
+          u * (0.13 + 0.14 * ripple),
           Paint()
-            ..color = Palette.darker(color, 0.25).withValues(alpha: 0.85)
+            ..color = Colors.white.withValues(alpha: 0.6 * (1 - ripple))
             ..style = PaintingStyle.stroke
-            ..strokeWidth = u * 0.025);
+            ..strokeWidth = u * 0.03);
+      final r = u * (0.13 + 0.015 * t);
+      canvas.drawCircle(c, r, Paint()..color = Colors.white.withValues(alpha: 0.9));
+      canvas.drawCircle(c, r * 0.82, Paint()..color = color);
+      _houseGlyph(canvas, c, r * 0.75, Colors.white);
     }
     for (final id in targets.hexes) {
       canvas.drawPath(
