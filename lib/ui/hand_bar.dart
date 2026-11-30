@@ -128,30 +128,35 @@ class HandBar extends StatelessWidget {
             // The buttons in a thin row above the cards, the cards below
             // with the whole width.
             ? Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                // Pieces left on the left, the buttons on the right; both
+                // shrink a little on narrow screens so every button shows.
                 Row(children: [
-                  // How many pieces you have left, on the left of the row.
-                  Flexible(child: PiecesLeft(controller: controller)),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  reverse: true,
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    for (final w in topRow) ...[w, const SizedBox(width: 6)],
-                    _ActionButton(
-                      key: const ValueKey('bar-undo'),
-                      size: 38,
-                      tooltip: tr('Undo your last move', 'Angre siste trekk'),
-                      enabled: controller.canUndo,
-                      onTap: controller.undo,
-                      onBlocked: controller.explainUndo,
-                      child: const Icon(Icons.undo, size: 20, color: Palette.ink),
-                    ),
-                    const SizedBox(width: 6),
-                    if (dev != null) ...[dev, const SizedBox(width: 6)],
-                    if (extra != null) ...[extra, const SizedBox(width: 6)],
-                    main,
-                  ]),
+                  Flexible(flex: 2, child: PiecesLeft(controller: controller)),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    flex: 5,
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          for (final w in topRow) ...[w, const SizedBox(width: 6)],
+                          _ActionButton(
+                            key: const ValueKey('bar-undo'),
+                            size: 38,
+                            tooltip: tr('Undo your last move', 'Angre siste trekk'),
+                            enabled: controller.canUndo,
+                            onTap: controller.undo,
+                            onBlocked: controller.explainUndo,
+                            child: const Icon(Icons.undo, size: 20, color: Palette.ink),
+                          ),
+                          const SizedBox(width: 6),
+                          if (dev != null) ...[dev, const SizedBox(width: 6)],
+                          if (extra != null) ...[extra, const SizedBox(width: 6)],
+                          main,
+                        ]),
+                      ),
                     ),
                   ),
                 ]),

@@ -839,8 +839,9 @@ class _GameScreenState extends State<GameScreen> {
             Expanded(child: body),
             Padding(padding: const EdgeInsets.only(bottom: 4, top: 2), child: button),
           ]);
-    // The players lie straight on the map; the others get a faint shade.
-    if (p == Panel.info) return framed;
+    // Panels at the top or bottom lie straight on the map (their own bars
+    // are see-through); those at the sides get a faint shade.
+    if (p == Panel.info || across) return framed;
     return DecoratedBox(decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.18)), child: framed);
   }
 
