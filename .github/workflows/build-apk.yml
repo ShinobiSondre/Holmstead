@@ -20,7 +20,7 @@ permissions:
 
 concurrency:
   group: build-apk
-  cancel-in-progress: true
+  cancel-in-progress: false # a newer push waits its turn instead of stopping this one
 
 jobs:
   # The tests, only when asked for: in their own job, alongside the build.
