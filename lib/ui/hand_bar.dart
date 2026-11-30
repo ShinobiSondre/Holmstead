@@ -43,15 +43,18 @@ class ToolColumn extends StatelessWidget {
 /// sideways if there are many.
 class ToolRow extends StatelessWidget {
   final GameController controller;
-  const ToolRow({super.key, required this.controller});
+
+  /// A faint, see-through bar: the map shows through, the buttons stay solid.
+  final bool seeThrough;
+  const ToolRow({super.key, required this.controller, this.seeThrough = false});
 
   @override
   Widget build(BuildContext context) => Container(
         margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
         decoration: BoxDecoration(
-          color: Palette.panel.withValues(alpha: 0.94),
+          color: Palette.panel.withValues(alpha: seeThrough ? 0.22 : 0.94),
           borderRadius: BorderRadius.circular(14),
-          boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 6, offset: Offset(0, 2))],
+          boxShadow: seeThrough ? null : const [BoxShadow(color: Colors.black26, blurRadius: 6, offset: Offset(0, 2))],
         ),
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -73,17 +76,32 @@ class HandBar extends StatelessWidget {
   /// The build buttons are in a column at the side ([ToolColumn]): only the
   /// main button (Roll, End turn) stays here, beside the cards.
   final bool sideTools;
-  const HandBar({super.key, required this.controller, this.stacked = false, this.compact = false, this.sideTools = false});
+
+  /// A faint, see-through bar: the map shows through, the cards stay solid.
+  final bool seeThrough;
+
+  /// A button beside the main one (Roll, End turn): switch games.
+  final Widget? beside;
+  const HandBar(
+      {super.key,
+      required this.controller,
+      this.stacked = false,
+      this.compact = false,
+      this.sideTools = false,
+      this.seeThrough = false,
+      this.beside});
 
   @override
   Widget build(BuildContext context) {
     final hand = _Hand(controller);
-    final actions = sideTools ? _Actions(controller, part: _Part.main) : _Actions(controller);
+    final Widget main = sideTools ? _Actions(controller, part: _Part.main) : _Actions(controller);
+    final extra = beside;
+    final actions = extra == null ? main : Row(mainAxisSize: MainAxisSize.min, children: [extra, const SizedBox(width: 8), main]);
     return Container(
-      decoration: const BoxDecoration(
-        color: Palette.panel,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
-        boxShadow: [BoxShadow(color: Colors.black38, blurRadius: 8, offset: Offset(0, -2))],
+      decoration: BoxDecoration(
+        color: seeThrough ? Palette.panel.withValues(alpha: 0.22) : Palette.panel,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
+        boxShadow: seeThrough ? null : const [BoxShadow(color: Colors.black38, blurRadius: 8, offset: Offset(0, -2))],
       ),
       padding: compact ? const EdgeInsets.fromLTRB(6, 4, 6, 4) : const EdgeInsets.fromLTRB(10, 12, 10, 8),
       child: SafeArea(
@@ -99,6 +117,7 @@ class HandBar extends StatelessWidget {
                     child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: _Actions(controller, part: _Part.rest)),
                   ),
                   const SizedBox(width: 6),
+                  if (extra != null) ...[extra, const SizedBox(width: 6)],
                   _Actions(controller, part: _Part.main),
                 ]),
               ])

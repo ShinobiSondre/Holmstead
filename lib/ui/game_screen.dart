@@ -183,6 +183,9 @@ class _GameScreenState extends State<GameScreen> {
       ));
   }
 
+  /// Switch games, beside the main button (online games only).
+  Widget? _switchGames() => widget.inviteRoom == null ? null : _SwitchGamesButton(onPressed: _showMyGames);
+
   /// The other online games this phone is in, to switch to, and a button
   /// to start another game with the same people.
   Future<void> _showMyGames() async {
@@ -205,7 +208,7 @@ class _GameScreenState extends State<GameScreen> {
           constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheet).height * 0.7),
           child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(12, 14, 12, 12), children: [
             Row(children: [
-              const Icon(Icons.layers, color: Palette.accent),
+              const Icon(Icons.hive, color: Palette.accent),
               const SizedBox(width: 8),
               Text(tr('Switch games', 'Bytt spill'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
             ]),
@@ -394,7 +397,7 @@ class _GameScreenState extends State<GameScreen> {
       Expanded(
         child: Column(children: [
           Expanded(child: _withTools(_boardArea())),
-          HandBar(controller: c, stacked: !short && box.maxWidth - side < 760, sideTools: _sideTools),
+          HandBar(controller: c, stacked: !short && box.maxWidth - side < 760, sideTools: _sideTools, beside: _switchGames()),
         ]),
       ),
       SizedBox(
@@ -449,7 +452,7 @@ class _GameScreenState extends State<GameScreen> {
       if (GameLayout.instance.history == HistoryPlace.above) _historyBox(),
       Expanded(child: _withTools(_boardArea())),
       if (GameLayout.instance.history == HistoryPlace.below) _historyBox() else if (GameLayout.instance.history == HistoryPlace.line) _LatestEvent(c),
-      HandBar(controller: c, stacked: !roomy, sideTools: _sideTools),
+      HandBar(controller: c, stacked: !roomy, sideTools: _sideTools, beside: _switchGames()),
     ]);
   }
 
@@ -511,17 +514,6 @@ class _GameScreenState extends State<GameScreen> {
                 icon: const Icon(Icons.group_add),
               ),
               entries: () => [(Icons.group_add, tr('Invite friends', 'Inviter venner'), () => showFriends(context, inviteRoom: widget.inviteRoom))],
-            ),
-          if (widget.inviteRoom != null)
-            _TopItem(
-              rank: 1,
-              button: _SwitchGamesButton(onPressed: _showMyGames),
-              entries: () {
-                final n = GameTurns.instance.yourTurn.length;
-                return [
-                  (Icons.swap_horiz, n > 0 ? tr('Switch games ($n waiting for you)', 'Bytt spill ($n venter på deg)') : tr('Switch games', 'Bytt spill'), _showMyGames)
-                ];
-              },
             ),
           if (c.hasChat)
             _TopItem(
@@ -672,7 +664,7 @@ class _GameScreenState extends State<GameScreen> {
       if (GameLayout.instance.history == HistoryPlace.above) _historyBox(height: 70),
       Expanded(child: _withTools(_boardArea(tiny: true))),
       if (GameLayout.instance.history == HistoryPlace.below) _historyBox(height: 70),
-      HandBar(controller: c, compact: !_sideTools, sideTools: _sideTools),
+      HandBar(controller: c, compact: !_sideTools, sideTools: _sideTools, beside: _switchGames()),
     ]);
   }
 
@@ -766,8 +758,8 @@ class _GameScreenState extends State<GameScreen> {
       Panel.menu => across ? Padding(padding: const EdgeInsets.fromLTRB(4, 2, 4, 2), child: _topButtons()) : _menuColumn(),
       Panel.info => across ? _infoRow() : _infoColumn(),
       Panel.history => across ? _historyRow() : _historyColumn(),
-      Panel.tools => across ? ToolRow(controller: c) : Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: ToolColumn(controller: c)),
-      Panel.hand => HandBar(controller: c, sideTools: true),
+      Panel.tools => across ? ToolRow(controller: c, seeThrough: true) : Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: ToolColumn(controller: c)),
+      Panel.hand => HandBar(controller: c, sideTools: true, seeThrough: true, beside: _switchGames()),
     };
     if (!l.editing) return _withTuck(p, d, body);
     return _EditFrame(panel: p, dragging: _dragging, small: l.isSmall(p), child: body);
@@ -810,6 +802,8 @@ class _GameScreenState extends State<GameScreen> {
             Expanded(child: body),
             Padding(padding: const EdgeInsets.only(bottom: 4, top: 2), child: button),
           ]);
+    // The players lie straight on the map; the others get a faint shade.
+    if (p == Panel.info) return framed;
     return DecoratedBox(decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.18)), child: framed);
   }
 
@@ -1063,21 +1057,36 @@ class _SwitchGamesButtonState extends State<_SwitchGamesButton> with SingleTicke
         final n = GameTurns.instance.yourTurn.length;
         if (n > 0 && !_pulse.isAnimating) _pulse.repeat(reverse: true);
         if (n == 0 && _pulse.isAnimating) _pulse.stop();
-        final button = IconButton(
-          key: const ValueKey('switch-games'),
-          tooltip: n > 0 ? tr('Your turn in another game!', 'Din tur i et annet spill!') : tr('Switch games', 'Bytt spill'),
-          color: n > 0 ? Palette.ink : Colors.white,
-          onPressed: widget.onPressed,
-          icon: Badge(isLabelVisible: n > 0, label: Text('$n'), child: const Icon(Icons.swap_horiz)),
+        final button = Tooltip(
+          message: n > 0 ? tr('Your turn in another game!', 'Din tur i et annet spill!') : tr('Switch games', 'Bytt spill'),
+          child: Material(
+            color: n > 0 ? Palette.gold : const Color(0xFF3C3489),
+            borderRadius: BorderRadius.circular(12),
+            child: InkWell(
+              key: const ValueKey('switch-games'),
+              borderRadius: BorderRadius.circular(12),
+              onTap: widget.onPressed,
+              child: SizedBox(
+                width: 48,
+                height: 48,
+                child: Center(
+                  child: Badge(
+                    isLabelVisible: n > 0,
+                    label: Text('$n'),
+                    child: Icon(Icons.hive, color: n > 0 ? Palette.ink : Colors.white, size: 26),
+                  ),
+                ),
+              ),
+            ),
+          ),
         );
         if (n == 0) return button;
         return AnimatedBuilder(
           animation: _pulse,
           builder: (context, child) => DecoratedBox(
             decoration: BoxDecoration(
-              color: Palette.gold,
-              shape: BoxShape.circle,
-              boxShadow: [BoxShadow(color: Palette.gold.withValues(alpha: 0.9), blurRadius: 6 + 12 * _pulse.value, spreadRadius: 1 + 4 * _pulse.value)],
+              borderRadius: BorderRadius.circular(12),
+              boxShadow: [BoxShadow(color: Palette.gold.withValues(alpha: 0.9), blurRadius: 6 + 12 * _pulse.value, spreadRadius: 1 + 3 * _pulse.value)],
             ),
             child: child,
           ),

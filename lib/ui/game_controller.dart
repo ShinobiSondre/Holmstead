@@ -573,7 +573,8 @@ class GameController extends ChangeNotifier {
         case AwardChanged(award: Award.longestRoad, :final player?):
           _effect(BoardEffect(EffectKind.roadGlow, player: player, length: const Duration(milliseconds: 2800)));
         case TurnStarted(:final player):
-          if (!game.isSetup || game.setupStep == 0) turnShow = TurnShow(player);
+          // (No "Your turn!" banner across the screen: the glowing Roll
+          // button and the player's ring say whose turn it is.)
           if (!game.isSetup) pointsHistory.add(List.of(now.points));
         case GameWon(:final player):
           victoryAt = DateTime.now();

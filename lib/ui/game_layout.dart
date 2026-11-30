@@ -57,13 +57,21 @@ class GameLayout extends ChangeNotifier {
   /// Moving panels around right now (not kept).
   bool editing = false;
 
+  /// The layout everyone starts with: players as pictures along the top,
+  /// the buttons and the history tucked into tabs at the sides, build
+  /// buttons and cards along the bottom. Upright or sideways alike.
   static const defaultDocks = {
-    Panel.menu: Dock.top,
-    Panel.info: Dock.right,
+    Panel.menu: Dock.left,
+    Panel.info: Dock.top,
     Panel.history: Dock.right,
     Panel.tools: Dock.bottom,
     Panel.hand: Dock.bottom,
   };
+  static const defaultSmall = {Panel.menu, Panel.history};
+
+  /// Raised when the default changes: everyone's saved layout is replaced
+  /// by the new default once.
+  static const layoutVersion = 2;
   final Map<Panel, Dock> _docks = {...defaultDocks};
   final Set<Panel> _small = {};
 
@@ -75,6 +83,19 @@ class GameLayout extends ChangeNotifier {
 
   Future<void> load() async {
     final f = await SavedGames.flags();
+    if (f['layoutVersion'] != layoutVersion) {
+      // A new default: start everyone on it (they can change it again).
+      _docks
+        ..clear()
+        ..addAll(defaultDocks);
+      _small
+        ..clear()
+        ..addAll(defaultSmall);
+      custom = true;
+      _save();
+      notifyListeners();
+      return;
+    }
     toolbar = ToolbarPlace.values.firstWhere((t) => t.name == f['toolbar'], orElse: () => ToolbarPlace.bottom);
     history = HistoryPlace.values.firstWhere((h) => h.name == f['history'], orElse: () => HistoryPlace.line);
     custom = f['customLayout'] == true;
@@ -99,6 +120,7 @@ class GameLayout extends ChangeNotifier {
         'customLayout': custom,
         'docks': {for (final p in Panel.values) p.name: dockOf(p).name},
         'tucked': [for (final p in _small) p.name],
+        'layoutVersion': layoutVersion,
       });
 
   /// The automatic layout, tuned.
@@ -152,7 +174,7 @@ class GameLayout extends ChangeNotifier {
     notifyListeners();
   }
 
-  void resetDocks() => setDocks(defaultDocks);
+  void resetDocks() => setDocks(defaultDocks, small: defaultSmall);
 
   /// Ready-made layouts, one tap each.
   static List<(String, IconData, VoidCallback, bool Function())> get templates {
