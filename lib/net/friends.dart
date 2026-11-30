@@ -342,6 +342,15 @@ class Friends extends ChangeNotifier with WidgetsBindingObserver {
     return RegExp(r'^[A-Z2-9]{8}$').hasMatch(c) ? c : null;
   }
 
+  /// What a friend code's QR code holds.
+  static String qrText(String code) => 'holmstead://friend/$code';
+
+  /// The friend code in a scanned QR code (ours, or just a code), or null.
+  static String? codeFromQr(String raw) {
+    final m = RegExp(r'friend/([A-Za-z2-9]{8})').firstMatch(raw);
+    return m != null ? m.group(1)!.toUpperCase() : cleanCode(raw);
+  }
+
   /// A friend code shown in two halves: ABCD-EFGH.
   static String pretty(String code) => code.length == 8 ? '${code.substring(0, 4)}-${code.substring(4)}' : code;
 }

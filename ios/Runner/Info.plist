@@ -52,7 +52,7 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Holmstead uses a photo you pick as your player picture.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Holmstead can take a photo for your player picture.</string>
+	<string>Holmstead uses the camera for your player picture and to scan friends' QR codes.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>bluetooth-central</string>

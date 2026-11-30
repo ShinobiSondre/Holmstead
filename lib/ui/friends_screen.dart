@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:flutter/services.dart';
 
 import '../net/friends.dart';
@@ -37,6 +39,23 @@ class _FriendsScreenState extends State<FriendsScreen> {
   }
 
   void _say(String text) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+
+  /// Scan a friend's QR code (shown on their Friends screen) to add them.
+  Future<void> _scanFriend() async {
+    final raw = await Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => const _QrScanPage()));
+    if (raw == null || !mounted) return;
+    final code = Friends.codeFromQr(raw);
+    if (code == null) {
+      setState(() => _addError = tr("That QR code isn't a Holmstead friend code.", 'Den QR-koden er ikke en Holmstead-vennekode.'));
+      return;
+    }
+    if (code == Friends.instance.code) {
+      setState(() => _addError = tr("That's your own code.", 'Det er din egen kode.'));
+      return;
+    }
+    _add.text = Friends.pretty(code);
+    await _addFriend();
+  }
 
   Future<void> _addFriend() async {
     final code = Friends.cleanCode(_add.text);
@@ -193,6 +212,16 @@ class _FriendsScreenState extends State<FriendsScreen> {
                       child: Text(tr('Add', 'Legg til')),
                     ),
                   ]),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 46)),
+                      onPressed: _busy ? null : _scanFriend,
+                      icon: const Icon(Icons.qr_code_scanner),
+                      label: Text(tr("Scan a friend's QR code", 'Skann QR-koden til en venn'), style: const TextStyle(fontWeight: FontWeight.w800)),
+                    ),
+                  ),
                   _heading(tr('Friends (${f.friends.length})', 'Venner (${f.friends.length})')),
                   if (f.friends.isEmpty)
                     Text(
@@ -300,7 +329,16 @@ class _FriendsScreenState extends State<FriendsScreen> {
               icon: const Icon(Icons.copy),
             ),
           ]),
-          Text(tr('Friends add you with this code.', 'Venner legger deg til med denne koden.'), style: const TextStyle(color: Palette.inkSoft, fontSize: 12.5)),
+          Text(tr('Friends add you with this code, or by scanning the QR code.', 'Venner legger deg til med denne koden, eller ved å skanne QR-koden.'),
+              textAlign: TextAlign.center, style: const TextStyle(color: Palette.inkSoft, fontSize: 12.5)),
+          const SizedBox(height: 8),
+          QrImageView(
+            data: Friends.qrText(code),
+            size: 170,
+            backgroundColor: Colors.white,
+            eyeStyle: const QrEyeStyle(eyeShape: QrEyeShape.square, color: Palette.ink),
+            dataModuleStyle: const QrDataModuleStyle(dataModuleShape: QrDataModuleShape.square, color: Palette.ink),
+          ),
           const SizedBox(height: 8),
           FilledButton.icon(
             onPressed: () => Social.share(
@@ -309,6 +347,70 @@ class _FriendsScreenState extends State<FriendsScreen> {
                     'Spill Holmstead med meg! Legg meg til med vennekoden ${Friends.pretty(code)}. Last ned spillet: ${Social.storeLink}')),
             icon: const Icon(Icons.share),
             label: Text(tr('Share with a friend', 'Del med en venn'), style: const TextStyle(fontWeight: FontWeight.w800)),
+          ),
+        ]),
+      );
+}
+
+/// The camera, looking for a friend's QR code; returns what it read.
+class _QrScanPage extends StatefulWidget {
+  const _QrScanPage();
+
+  @override
+  State<_QrScanPage> createState() => _QrScanPageState();
+}
+
+class _QrScanPageState extends State<_QrScanPage> {
+  final _camera = MobileScannerController(formats: const [BarcodeFormat.qrCode]);
+  bool _done = false;
+
+  @override
+  void dispose() {
+    _camera.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: Colors.black,
+        appBar: AppBar(title: Text(tr("Scan a friend's QR code", 'Skann QR-koden til en venn'))),
+        body: Stack(children: [
+          MobileScanner(
+            controller: _camera,
+            onDetect: (capture) {
+              if (_done) return;
+              final raw = capture.barcodes.map((b) => b.rawValue).whereType<String>().firstOrNull;
+              if (raw == null) return;
+              _done = true;
+              Navigator.of(context).pop(raw);
+            },
+            errorBuilder: (context, error) => Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                    tr("The camera couldn't start. Allow Holmstead to use the camera in your settings, or type the code instead.",
+                        'Kameraet kunne ikke starte. Gi Holmstead lov til å bruke kameraet i innstillingene, eller skriv inn koden.'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white, fontSize: 16)),
+              ),
+            ),
+          ),
+          // A frame to aim with.
+          IgnorePointer(
+            child: Center(
+              child: Container(
+                width: 240,
+                height: 240,
+                decoration: BoxDecoration(border: Border.all(color: Colors.white, width: 3), borderRadius: BorderRadius.circular(20)),
+              ),
+            ),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 40,
+            child: Text(tr('Point the camera at the QR code on their Friends screen.', 'Pek kameraet mot QR-koden på venneskjermen deres.'),
+                textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700)),
           ),
         ]),
       );
