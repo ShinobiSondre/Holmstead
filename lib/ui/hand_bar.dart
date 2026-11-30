@@ -128,7 +128,12 @@ class HandBar extends StatelessWidget {
             // The buttons in a thin row above the cards, the cards below
             // with the whole width.
             ? Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                SingleChildScrollView(
+                Row(children: [
+                  // How many pieces you have left, on the left of the row.
+                  Flexible(child: PiecesLeft(controller: controller)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   reverse: true,
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -147,7 +152,9 @@ class HandBar extends StatelessWidget {
                     if (extra != null) ...[extra, const SizedBox(width: 6)],
                     main,
                   ]),
-                ),
+                    ),
+                  ),
+                ]),
                 const SizedBox(height: 6),
                 hand,
               ])
@@ -775,6 +782,51 @@ class DevCardButton extends StatelessWidget {
       badge: g.devDeck.length,
       size: size,
       child: Icon(GameIcons.dev, size: size * 0.52, color: Palette.devCard),
+    );
+  }
+}
+
+/// How many houses, cities, roads (and ships) the player on this phone has
+/// left, as little pieces in their color with a number.
+class PiecesLeft extends StatelessWidget {
+  final GameController controller;
+  const PiecesLeft({super.key, required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    final g = c.game;
+    final me = c.viewer;
+    if (me < 0 || me >= g.playerCount) return const SizedBox.shrink();
+    final pl = g.players[me];
+    final color = c.colorOf(me);
+    Widget chip(PieceKind kind, int left, String what) => Tooltip(
+          message: tr('$left $what left', '$left $what igjen'),
+          child: Container(
+            margin: const EdgeInsets.only(right: 5),
+            padding: const EdgeInsets.fromLTRB(5, 2, 8, 2),
+            decoration: BoxDecoration(
+              color: Palette.panel,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Palette.panelBorder),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              PieceIcon(kind, color, size: 20),
+              const SizedBox(width: 3),
+              Text('$left',
+                  style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: left == 0 ? Palette.tokenRed : Palette.ink)),
+            ]),
+          ),
+        );
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        chip(PieceKind.settlement, pl.settlementsLeft, tr('houses', 'hus')),
+        chip(PieceKind.city, pl.citiesLeft, tr('cities', 'byer')),
+        chip(PieceKind.road, pl.roadsLeft, tr('roads', 'veier')),
+        if (g.isSeafarers) chip(PieceKind.ship, pl.shipsLeft, tr('ships', 'skip')),
+      ]),
     );
   }
 }
