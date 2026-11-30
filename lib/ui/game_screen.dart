@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -21,6 +22,8 @@ import 'fx_layer.dart';
 import 'game_controller.dart';
 import 'game_layout.dart';
 import 'hand_bar.dart';
+import 'switch_voyage.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'knights_ui.dart';
 import 'how_to_play.dart';
 import 'palette.dart';
@@ -104,6 +107,8 @@ class _GameScreenState extends State<GameScreen> {
     GameLayout.instance.addListener(_relayout);
     // A sleeping phone drops its Bluetooth connection, so keep the screen on.
     WakelockPlus.enable().catchError((_) {});
+    // Arrived here by switching games: the boat can land.
+    if (SwitchVoyage.active) WidgetsBinding.instance.addPostFrameCallback((_) => SwitchVoyage.arrived());
   }
 
   @override
@@ -179,8 +184,24 @@ class _GameScreenState extends State<GameScreen> {
       ..showSnackBar(SnackBar(
         duration: const Duration(seconds: 8),
         content: Text([title, body].where((t) => t.isNotEmpty).join(' · ')),
-        action: SnackBarAction(label: tr('Go there', 'Gå dit'), onPressed: () => Friends.onJoin?.call(room)),
+        action: SnackBarAction(label: tr('Go there', 'Gå dit'), onPressed: () => _switchTo(room, room)),
       ));
+  }
+
+  /// The whole game screen, to take a picture of it when switching games.
+  final _shotKey = GlobalKey();
+
+  /// Off to another online game: a picture of this one shrinks away, the
+  /// longship sails across, and the other game comes up.
+  void _switchTo(String code, String name) {
+    ui.Image? shot;
+    try {
+      final box = _shotKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+      shot = box?.toImageSync(pixelRatio: 1);
+    } catch (_) {}
+    final me = c.localSeat;
+    SwitchVoyage.start(context, from: shot, to: name, color: c.colorOf(me ?? c.game.currentPlayer));
+    Friends.onJoin?.call(code);
   }
 
   /// Switch games, beside the main button (online games only).
@@ -264,7 +285,7 @@ class _GameScreenState extends State<GameScreen> {
                     trailing: FilledButton(
                       onPressed: () {
                         Navigator.pop(sheet);
-                        Friends.onJoin?.call(g.code);
+                        _switchTo(g.code, g.name);
                       },
                       child: Text(tr('Go', 'Gå')),
                     ),
@@ -338,7 +359,9 @@ class _GameScreenState extends State<GameScreen> {
         if (!didPop) _confirmLeave();
       },
       child: Scaffold(
-      body: AnimatedBuilder(
+      body: RepaintBoundary(
+        key: _shotKey,
+        child: AnimatedBuilder(
         animation: c,
         builder: (context, _) {
           final overlay = phaseOverlay(c, onNewGame: () => _leave(endForAll: true));
@@ -388,7 +411,7 @@ class _GameScreenState extends State<GameScreen> {
                 Positioned(top: 0, left: 0, right: 0, child: SafeArea(child: _NoticeBanner(c.notice!))),
             ]);
         },
-      ),
+      )),
       ),
     );
   }
