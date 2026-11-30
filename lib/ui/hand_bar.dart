@@ -805,13 +805,14 @@ class PiecesLeft extends StatelessWidget {
           child: Container(
             margin: const EdgeInsets.only(right: 5),
             padding: const EdgeInsets.fromLTRB(5, 2, 8, 2),
+            // None left: the whole chip turns red, so it's seen at once.
             decoration: BoxDecoration(
-              color: Palette.panel,
+              color: left == 0 ? const Color(0xFFFCE3E1) : Palette.panel,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: Palette.panelBorder),
+              border: Border.all(color: left == 0 ? Palette.tokenRed : Palette.panelBorder, width: left == 0 ? 2 : 1),
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              PieceIcon(kind, color, size: 20),
+              Opacity(opacity: left == 0 ? 0.45 : 1, child: PieceIcon(kind, color, size: 20)),
               const SizedBox(width: 3),
               Text('$left',
                   style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: left == 0 ? Palette.tokenRed : Palette.ink)),
