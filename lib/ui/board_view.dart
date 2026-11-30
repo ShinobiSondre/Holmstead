@@ -8,6 +8,7 @@ import '../engine/board.dart';
 import '../engine/game.dart';
 import '../engine/types.dart';
 import 'game_controller.dart';
+import 'classic_tiles.dart';
 import 'detailed_tiles.dart';
 import 'detailed_pieces.dart';
 import 'piece_styles.dart';
@@ -679,11 +680,17 @@ class _BoardPainter extends CustomPainter {
 
     // Holmstead Plus: detailed tiles where trees sway and sheep wander.
     final detailed = TileStyle.on;
+    // Holmstead Plus: the classic board, painted tiles in cream frames.
+    final classic = ClassicTiles.on;
     for (final h in board.hexes) {
       if (h.isSea || game.fog.contains(h.id)) continue;
       final path = geo.hexPath(h, 0.97);
       final color = Palette.terrain(h.terrain);
       final center = geo.hexCenter(h.id);
+      if (classic && ClassicTiles.supports(h.terrain)) {
+        ClassicTiles.paint(canvas, h.id, h.terrain, path, geo.hexPath(h, 0.97 * 0.86), center, u * 0.97 * 0.86);
+        continue;
+      }
       if (detailed && DetailedTiles.supports(h.terrain)) {
         DetailedTiles.paint(canvas, h.id, h.terrain, path, center, u, now, color);
         canvas.drawPath(
@@ -862,6 +869,7 @@ class _BoardPainter extends CustomPainter {
   }
 
   void _drawToken(Canvas canvas, Offset c, int n) {
+    if (ClassicTiles.on) return _drawClassicToken(canvas, c, n);
     final r = u * 0.3;
     canvas.drawCircle(c + Offset(0, u * 0.02), r, Paint()..color = Colors.black26);
     canvas.drawCircle(c, r, Paint()..color = Palette.token);
@@ -881,6 +889,34 @@ class _BoardPainter extends CustomPainter {
     final startX = c.dx - (pips - 1) * pipR * 1.5;
     for (var i = 0; i < pips; i++) {
       canvas.drawCircle(Offset(startX + i * pipR * 3, c.dy + u * 0.17), pipR, Paint()..color = color);
+    }
+  }
+
+  /// The classic board's token: a cream disc with a printed serif number.
+  void _drawClassicToken(Canvas canvas, Offset c, int n) {
+    final r = u * 0.3;
+    canvas.drawCircle(c + Offset(u * 0.02, u * 0.03), r, Paint()..color = Colors.black.withValues(alpha: 0.3));
+    canvas.drawCircle(
+        c,
+        r,
+        Paint()
+          ..shader = ui.Gradient.radial(c - Offset(r * 0.3, r * 0.3), r * 1.1, [const Color(0xFFF8F0DC), const Color(0xFFE2D4B0)]));
+    canvas.drawCircle(
+        c,
+        r,
+        Paint()
+          ..color = const Color(0xFF785F37).withValues(alpha: 0.5)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = u * 0.012);
+    final red = n == 6 || n == 8;
+    final color = red ? const Color(0xFFB3202A) : const Color(0xFF231A12);
+    PiecePainter.text(canvas, '$n', c - Offset(0, u * 0.045),
+        TextStyle(fontSize: u * 0.3, fontWeight: FontWeight.w700, color: color, fontFamily: 'serif', fontFamilyFallback: const ['Georgia', 'Times New Roman']));
+    final pips = 6 - (7 - n).abs();
+    final pipR = u * 0.02;
+    final startX = c.dx - (pips - 1) * pipR * 1.5;
+    for (var i = 0; i < pips; i++) {
+      canvas.drawCircle(Offset(startX + i * pipR * 3, c.dy + u * 0.18), pipR, Paint()..color = color);
     }
   }
 

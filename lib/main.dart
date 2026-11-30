@@ -9,6 +9,7 @@ import 'ui/setup_screen.dart';
 import 'ui/sounds.dart';
 import 'ui/updater.dart';
 import 'ui/themes.dart';
+import 'ui/classic_tiles.dart';
 import 'ui/detailed_tiles.dart';
 import 'ui/weather.dart';
 import 'ui/piece_styles.dart';
@@ -32,6 +33,7 @@ Future<void> main() async {
   } catch (_) {}
   try {
     await TileStyle.instance.load();
+    await ClassicTiles.instance.load();
   } catch (_) {}
   try {
     await Weather.instance.load();

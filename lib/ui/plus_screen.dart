@@ -9,6 +9,7 @@ import 'map_maker.dart';
 import 'plus_effects.dart';
 import 'palette.dart';
 import 'themes.dart';
+import 'classic_tiles.dart';
 import 'detailed_tiles.dart';
 import 'weather.dart';
 import 'piece_styles.dart';
@@ -224,8 +225,21 @@ class SkinsPicker extends StatelessWidget {
   Widget build(BuildContext context) {
     final plus = Plus.instance;
     return AnimatedBuilder(
-      animation: Listenable.merge([plus, Themes.instance, TileStyle.instance, TileStyle.moving, Weather.instance, PieceStyles.instance]),
+      animation: Listenable.merge([plus, Themes.instance, ClassicTiles.instance, TileStyle.instance, TileStyle.moving, Weather.instance, PieceStyles.instance]),
       builder: (context, _) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SwitchListTile(
+          key: const ValueKey('classic-board'),
+          contentPadding: EdgeInsets.zero,
+          secondary: const Icon(Icons.casino, color: Palette.accent),
+          title: Text(tr('Classic board', 'Klassisk brett'), style: const TextStyle(fontWeight: FontWeight.w800)),
+          subtitle: Text(tr('Painted tiles in cream frames and printed number tokens, like the board on your table.',
+              'Malte ruter i kremhvite rammer og trykte tallbrikker, som brettet på bordet ditt.')),
+          value: ClassicTiles.instance.value && plus.owned,
+          onChanged: (v) async {
+            if (!await requirePlus(context, tr('Classic board', 'Klassisk brett'))) return;
+            ClassicTiles.instance.set(v);
+          },
+        ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           secondary: const Icon(Icons.forest, color: Palette.accent),
