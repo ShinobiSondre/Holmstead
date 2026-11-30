@@ -1224,7 +1224,7 @@ class _BoardPainter extends CustomPainter {
           Offset.lerp(a, b, 0.3)!,
           Offset.lerp(a, b, 0.7)!,
           Paint()
-            ..color = Colors.white.withValues(alpha: 0.35 + 0.35 * t)
+            ..color = Colors.white.withValues(alpha: 0.65 + 0.3 * t)
             ..strokeWidth = u * 0.08
             ..strokeCap = StrokeCap.round);
     }
@@ -1245,7 +1245,7 @@ class _BoardPainter extends CustomPainter {
           Offset.lerp(a, b, 0.3)!,
           Offset.lerp(a, b, 0.7)!,
           Paint()
-            ..color = Colors.white.withValues(alpha: 0.35 + 0.35 * t)
+            ..color = Colors.white.withValues(alpha: 0.65 + 0.3 * t)
             ..strokeWidth = u * 0.08
             ..strokeCap = StrokeCap.round);
     }

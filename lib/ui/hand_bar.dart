@@ -96,9 +96,19 @@ class HandBar extends StatelessWidget {
     final hand = _Hand(controller);
     final Widget main = sideTools ? _Actions(controller, part: _Part.main) : _Actions(controller);
     final extra = beside;
+    // With only the main button here (the build buttons are elsewhere, or
+    // tucked away): a development card button beside it, so buying one
+    // doesn't need the build buttons.
+    final dev = sideTools && !controller.game.isKnights ? DevCardButton(controller: controller) : null;
     // Beside the main button when only that is here; with the whole row of
     // buttons, beside the cards instead (no room next to the buttons).
-    final actions = extra == null || !sideTools ? main : Row(mainAxisSize: MainAxisSize.min, children: [extra, const SizedBox(width: 8), main]);
+    final actions = !sideTools || (extra == null && dev == null)
+        ? main
+        : Row(mainAxisSize: MainAxisSize.min, children: [
+            if (dev != null) ...[dev, const SizedBox(width: 8)],
+            if (extra != null) ...[extra, const SizedBox(width: 8)],
+            main,
+          ]);
     final Widget cards = extra == null || sideTools || compact ? hand : Row(children: [Expanded(child: hand), const SizedBox(width: 8), extra]);
     return Container(
       decoration: BoxDecoration(
@@ -714,6 +724,29 @@ class _Actions extends StatelessWidget {
   static String _costText(ResourceSet s) => s.entries.map((e) => '${e.value} ${resourceName(e.key)}').join(', ');
 }
 
+/// Buy a development card, in one tap (beside the main button).
+class DevCardButton extends StatelessWidget {
+  final GameController controller;
+  const DevCardButton({super.key, required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    final g = c.game;
+    final p = g.currentPlayer;
+    final canBuildNow = c.myTurn && (g.phase == Phase.main || g.phase == Phase.specialBuild);
+    return _ActionButton(
+      key: const ValueKey('buy-dev-card'),
+      tooltip: tr('Buy a development card: ${_costText(Costs.devCard)}', 'Kjøp et utviklingskort: ${_costText(Costs.devCard)}'),
+      enabled: canBuildNow && g.canBuyDevCard(p),
+      onTap: () => c.act(p, const BuyDevCard()),
+      onBlocked: c.explainDevCardBuy,
+      badge: g.devDeck.length,
+      child: const Icon(GameIcons.dev, size: 24, color: Palette.devCard),
+    );
+  }
+}
+
 class _ActionButton extends StatelessWidget {
   final Widget child;
   final String tooltip;
@@ -725,6 +758,7 @@ class _ActionButton extends StatelessWidget {
   /// Tapped while greyed out: explains why it can't be used.
   final VoidCallback? onBlocked;
   const _ActionButton({
+    super.key,
     required this.child,
     required this.tooltip,
     required this.enabled,
