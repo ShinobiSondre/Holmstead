@@ -174,19 +174,14 @@ class _GameScreenState extends State<GameScreen> {
 
   // --- Several online games at once -------------------------------------------
 
-  /// News from another online game (your turn there, a message): a bar
-  /// with a button to go there. This game keeps your seat.
+  /// News from another online game (your turn there, a message): the
+  /// switch games button lights up (no bar over the cards).
   void _otherGameNews(String room, String title, String body) {
+    // No bar over the cards: the switch games button lights up instead.
     if (!mounted || room == widget.inviteRoom) return;
     GameTurns.instance.check();
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        duration: const Duration(seconds: 8),
-        content: Text([title, body].where((t) => t.isNotEmpty).join(' · ')),
-        action: SnackBarAction(label: tr('Go there', 'Gå dit'), onPressed: () => _switchTo(room, room)),
-      ));
   }
+
 
   /// The whole game screen, to take a picture of it when switching games.
   final _shotKey = GlobalKey();
