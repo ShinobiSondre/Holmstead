@@ -83,7 +83,9 @@ void main() {
     final c = host.start();
     final rng = Random(3);
     var moves = 0;
-    for (var i = 0; i < 400 && c.game.phase != Phase.gameOver; i++) {
+    // Many moves, but stopping well short of someone winning (a won game
+    // isn't one to come back to, so its save is cleared).
+    for (var i = 0; i < 400 && moves < 80 && c.game.phase != Phase.gameOver; i++) {
       final (p, a) = randomMove(c.game, rng);
       if (c.submit!(p, a) == null) moves++;
     }

@@ -96,7 +96,10 @@ class HandBar extends StatelessWidget {
     final hand = _Hand(controller);
     final Widget main = sideTools ? _Actions(controller, part: _Part.main) : _Actions(controller);
     final extra = beside;
-    final actions = extra == null ? main : Row(mainAxisSize: MainAxisSize.min, children: [extra, const SizedBox(width: 8), main]);
+    // Beside the main button when only that is here; with the whole row of
+    // buttons, beside the cards instead (no room next to the buttons).
+    final actions = extra == null || !sideTools ? main : Row(mainAxisSize: MainAxisSize.min, children: [extra, const SizedBox(width: 8), main]);
+    final Widget cards = extra == null || sideTools || compact ? hand : Row(children: [Expanded(child: hand), const SizedBox(width: 8), extra]);
     return Container(
       decoration: BoxDecoration(
         color: seeThrough ? Palette.panel.withValues(alpha: 0.22) : Palette.panel,
@@ -122,8 +125,8 @@ class HandBar extends StatelessWidget {
                 ]),
               ])
             : stacked
-            ? Column(mainAxisSize: MainAxisSize.min, children: [hand, const SizedBox(height: 10), actions])
-            : Row(children: [Expanded(child: hand), const SizedBox(width: 10), actions]),
+            ? Column(mainAxisSize: MainAxisSize.min, children: [cards, const SizedBox(height: 10), actions])
+            : Row(children: [Expanded(child: cards), const SizedBox(width: 10), actions]),
       ),
     );
   }
