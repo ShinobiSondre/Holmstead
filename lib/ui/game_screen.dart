@@ -824,7 +824,7 @@ class _GameScreenState extends State<GameScreen> {
         left: false,
         right: false,
         child: SizedBox(
-          width: 66,
+          width: 80,
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
             child: Column(children: [

@@ -110,7 +110,7 @@ class PlayerPanel extends StatelessWidget {
       final cards = controller.shownCardCount(player);
       final tooMany = cards > g.discardLimit(player);
       Widget badge(Widget child, Color bg) => Container(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
             decoration: BoxDecoration(
               color: bg,
               borderRadius: BorderRadius.circular(8),
@@ -123,12 +123,12 @@ class PlayerPanel extends StatelessWidget {
         child: GestureDetector(
           onTap: () => showPlayerDetails(context, controller, player),
           child: SizedBox(
-            width: 54,
-            height: 50,
+            width: 70,
+            height: 64,
             child: Stack(clipBehavior: Clip.none, children: [
               Positioned(
-                left: 4,
-                top: 6,
+                left: 5,
+                top: 8,
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 250),
                   padding: const EdgeInsets.all(2),
@@ -139,14 +139,14 @@ class PlayerPanel extends StatelessWidget {
                         ? [BoxShadow(color: color.withValues(alpha: 0.85), blurRadius: 10, spreadRadius: 2)]
                         : const [BoxShadow(color: Colors.black38, blurRadius: 3, offset: Offset(0, 1))],
                   ),
-                  child: PlayerAvatar(pl.name, color, size: 36),
+                  child: PlayerAvatar(pl.name, color, size: 48),
                 ),
               ),
               // Points, top right.
               Positioned(
                 right: 0,
                 top: 0,
-                child: badge(Text('$vp', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12, height: 1.15)),
+                child: badge(Text('$vp', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 15, height: 1.15)),
                     Palette.ink),
               ),
               // Cards in hand, bottom right (red when over the limit).
@@ -155,9 +155,9 @@ class PlayerPanel extends StatelessWidget {
                 bottom: 0,
                 child: badge(
                     Row(mainAxisSize: MainAxisSize.min, children: [
-                      Icon(GameIcons.cards, size: 11, color: tooMany ? Colors.white : Palette.inkSoft),
+                      Icon(GameIcons.cards, size: 14, color: tooMany ? Colors.white : Palette.inkSoft),
                       Text('$cards',
-                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, height: 1.15, color: tooMany ? Colors.white : Palette.ink)),
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, height: 1.15, color: tooMany ? Colors.white : Palette.ink)),
                     ]),
                     tooMany ? Palette.tokenRed : Palette.panel),
               ),
@@ -166,7 +166,7 @@ class PlayerPanel extends StatelessWidget {
                 const Positioned(
                   left: 0,
                   bottom: 0,
-                  child: Icon(Icons.emoji_events, size: 16, color: Palette.gold, shadows: [Shadow(color: Colors.black54, blurRadius: 2)]),
+                  child: Icon(Icons.emoji_events, size: 20, color: Palette.gold, shadows: [Shadow(color: Colors.black54, blurRadius: 2)]),
                 ),
             ]),
           ),
