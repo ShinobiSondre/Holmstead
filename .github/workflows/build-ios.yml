@@ -1,0 +1,53 @@
+# Builds the iPhone app and publishes it as an .ipa on the releases repo
+# ("iphone-latest"). It is not signed: an iPhone only installs it after it has
+# been signed with an Apple ID, for example with Sideloadly or AltStore on a
+# computer (a free Apple ID works, but has to sign again every 7 days).
+# With a paid Apple developer account it could go to TestFlight instead.
+# Mac build time costs ten times as much, so this only runs by hand from the
+# Actions tab.
+name: Build iPhone app
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  iphone:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build ios --release --no-codesign --build-number=${{ github.run_number }} --dart-define=MAP_API=${{ vars.MAP_API }}
+
+      - name: Pack the app as an .ipa
+        run: |
+          mkdir -p Payload
+          cp -R build/ios/iphoneos/Runner.app Payload/
+          zip -qr Holmstead-iphone.ipa Payload
+          cp Holmstead-iphone.ipa Holmstead-iphone-${{ github.run_number }}.ipa
+          ls -la Holmstead-iphone*.ipa
+
+      - name: Publish as the newest iPhone app
+        uses: softprops/action-gh-release@v2
+        with:
+          repository: ShinobiSondre/Hexlands-releases
+          token: ${{ env.RELEASES_TOKEN }}
+          tag_name: iphone-latest
+          name: Holmstead for iPhone ${{ github.run_number }}
+          body: |
+            The newest iPhone app (${{ github.sha }}), not signed yet. To install it: on a computer, open Sideloadly (or AltStore), plug in the iPhone, drop this .ipa in and sign in with your Apple ID. Then on the iPhone: Settings > General > VPN & Device Management > trust your Apple ID. With a free Apple ID it has to be signed again every 7 days.
+          files: |
+            Holmstead-iphone.ipa
+            Holmstead-iphone-${{ github.run_number }}.ipa
+          overwrite_files: true
+          prerelease: true
+          make_latest: false
