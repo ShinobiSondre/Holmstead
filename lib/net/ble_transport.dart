@@ -290,10 +290,33 @@ class BleClientLink implements ClientLink {
       _seen[id] = FoundGame(id, shown, e.peripheral);
       _found.add(_seen.values.toList());
     });
+    // A search left running (going back and in again, Try again) makes
+    // Android refuse a new one ("already started", code 1); stop it first.
     try {
-      await m.startDiscovery(serviceUUIDs: [_serviceUuid]);
-    } catch (e) {
-      throw LinkException("Couldn't search for games ($e). Check that Bluetooth is on.");
+      await m.stopDiscovery();
+    } catch (_) {}
+    for (var attempt = 0; ; attempt++) {
+      try {
+        await m.startDiscovery(serviceUUIDs: [_serviceUuid]);
+        return;
+      } catch (e) {
+        final text = '$e';
+        final code = RegExp(r'error code: (\d+)').firstMatch(text)?.group(1);
+        // Already searching: the results keep coming, so carry on.
+        if (code == '1' && attempt > 0) return;
+        if (attempt < 3 && (code == '1' || code == '2' || code == '6')) {
+          // 1: still running, 2: Bluetooth busy starting up, 6: Android
+          // allows only a few searches every 30 seconds. Wait and retry.
+          try {
+            await m.stopDiscovery();
+          } catch (_) {}
+          await Future<void>.delayed(Duration(milliseconds: code == '6' ? 6000 : 700));
+          continue;
+        }
+        throw LinkException(code == '6'
+            ? "Bluetooth was asked to search too often. Wait half a minute and tap Try again."
+            : "Couldn't search for games${code == null ? '' : ' (error $code)'}. Check that Bluetooth is on, then tap Try again.");
+      }
     }
   }
 
