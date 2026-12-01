@@ -1,7 +1,7 @@
-# Builds the Android app in the cloud every time code is pushed to main and
-# publishes the APK as a GitHub release so it can be downloaded straight onto
-# the phone. Fast by default: the tests only run when asked for (the "Run
-# workflow" button with "Run the tests" ticked).
+# Builds the Android app in the cloud every time code is pushed to main, runs
+# the tests alongside, and publishes the APK as a GitHub release (only when
+# the tests pass) so the app can update itself. The tests can be skipped for
+# a quick build by hand: "Run workflow" with "Run the tests" unticked.
 name: Build APK
 
 on:
@@ -12,7 +12,7 @@ on:
       tests:
         description: Run the tests (and only publish if they pass)
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: write # needed to publish releases
@@ -23,9 +23,10 @@ concurrency:
   cancel-in-progress: false # a newer push waits its turn instead of stopping this one
 
 jobs:
-  # The tests, only when asked for: in their own job, alongside the build.
+  # The tests run in their own job, at the same time as the build, so they
+  # add little waiting. The build only publishes once they have passed.
   test:
-    if: ${{ inputs.tests == true }}
+    if: ${{ github.event_name == 'push' || inputs.tests }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -171,9 +172,9 @@ jobs:
       - name: Name the APK after the build
         run: cp build/app/outputs/flutter-apk/app-release.apk hexlands-build-${{ github.run_number }}.apk
 
-      # When the tests were asked for: publish only once they have passed.
+      # Publish only once the tests (running alongside) have passed.
       - name: Wait for the tests
-        if: ${{ inputs.tests == true }}
+        if: ${{ github.event_name == 'push' || inputs.tests }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
