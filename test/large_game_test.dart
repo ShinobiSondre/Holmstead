@@ -93,8 +93,11 @@ void main() {
       ok(g.apply(owner, const EndTurn()));
       expect(g.phase, Phase.specialBuild);
       expect(g.events.last, isA<SpecialBuildStarted>());
+      // Everyone else in turn order (by the starting roll).
+      final order = g.turnOrder;
+      final at = order.indexOf(owner);
       for (var i = 1; i < 5; i++) {
-        final builder = (owner + i) % 5;
+        final builder = order[(at + i) % 5];
         expect(g.currentPlayer, builder);
         expect(g.turn, turn, reason: 'the bonus build is part of the same turn');
         // Building is allowed, trading and playing cards are not.
@@ -106,11 +109,11 @@ void main() {
         expect(g.apply(builder, ProposeTrade(ResourceSet.of(wood: 1), ResourceSet.of(ore: 1))), isNotNull);
         expect(g.apply(builder, const RollDice()), isNotNull);
         // Someone else can't build out of turn.
-        expect(g.apply((builder + 1) % 5, const EndTurn()), isNotNull);
+        expect(g.apply(order[(at + i + 1) % 5], const EndTurn()), isNotNull);
         ok(g.apply(builder, const EndTurn()));
       }
       expect(g.phase, Phase.roll);
-      expect(g.currentPlayer, (owner + 1) % 5);
+      expect(g.currentPlayer, order[(at + 1) % 5]);
       expect(g.turn, turn + 1);
       expect(g.hasRolled, isFalse);
     });
