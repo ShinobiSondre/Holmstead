@@ -29,6 +29,7 @@ export default {
     const url = new URL(request.url);
     try {
       if (request.method === 'GET' && url.pathname === '/') return json({ ok: true, service: 'holmstead' });
+      if (request.method === 'GET' && url.pathname === '/gifs') return await gifs(url, env);
       const online = await roomsFetch(request, env);
       if (online) return online;
       const friends = await friendsFetch(request, env, ctx);
@@ -44,6 +45,24 @@ export default {
     }
   },
 };
+
+// GIFs for the game chat, from GIPHY. The key stays here on the server
+// (set once with: npx wrangler secret put GIPHY_KEY), never in the app.
+// Returns GIF ids; the app shows them from GIPHY's media server.
+async function gifs(url, env) {
+  if (!env.GIPHY_KEY) return json({ error: 'GIFs are not set up on the server yet.' }, 503);
+  const q = (url.searchParams.get('q') || '').trim().slice(0, 50);
+  const api = new URL(q ? 'https://api.giphy.com/v1/gifs/search' : 'https://api.giphy.com/v1/gifs/trending');
+  api.searchParams.set('api_key', env.GIPHY_KEY);
+  if (q) api.searchParams.set('q', q);
+  api.searchParams.set('limit', '24');
+  api.searchParams.set('rating', 'pg-13');
+  const res = await fetch(api.toString(), { cf: { cacheTtl: 300 } });
+  if (!res.ok) return json({ error: 'GIPHY did not answer.' }, 502);
+  const data = await res.json();
+  const ids = (data.data || []).map((g) => g.id).filter((id) => /^[A-Za-z0-9]+$/.test(id));
+  return json({ ids });
+}
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });

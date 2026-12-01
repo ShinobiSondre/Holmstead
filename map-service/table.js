@@ -382,7 +382,8 @@ export class Table {
         for (let w = 0; w < this.t.seats.length; w++) {
           const s = this.t.seats[w];
           if (w === i || s.bot || !s.fc || this.present(s.token)) continue;
-          await notifyCode(this.env, s.fc, me.name + ' in ' + this.t.name, text, { type: 'turn', room: this.t.code });
+          const shown = text.startsWith('gif:') ? 'Sent a GIF' : text;
+          await notifyCode(this.env, s.fc, me.name + ' in ' + this.t.name, shown, { type: 'turn', room: this.t.code });
         }
         return;
       }

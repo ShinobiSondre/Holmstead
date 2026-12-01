@@ -1,4 +1,9 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+
+import '../net/online_transport.dart';
 
 import 'game_controller.dart';
 import 'i18n.dart';
@@ -138,7 +143,15 @@ class _ChatSheetState extends State<ChatSheet> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 6),
+                  IconButton(
+                    key: const ValueKey('chat-gif'),
+                    tooltip: tr('Send a GIF', 'Send en GIF'),
+                    onPressed: () async {
+                      final id = await pickGif(context);
+                      if (id != null) c.sendChat('$gifPrefix$id');
+                    },
+                    icon: const Icon(Icons.gif_box, color: Palette.accent, size: 30),
+                  ),
                   IconButton.filled(
                     style: IconButton.styleFrom(backgroundColor: Palette.accent),
                     onPressed: _send,
@@ -232,6 +245,12 @@ class ChatBubble extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
           if (!mine)
             Text(c.nameOf(line.from), style: TextStyle(fontWeight: FontWeight.w900, fontSize: 12, color: readableColor(color))),
+          if (gifId(line.text) case final id?)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: ClipRRect(borderRadius: BorderRadius.circular(8), child: GifImage(id, height: 120)),
+            )
+          else
           Row(mainAxisSize: MainAxisSize.min, children: [
             Flexible(child: Text(line.text, style: const TextStyle(fontSize: 15, color: Palette.ink))),
             if (reply) ...[
@@ -245,4 +264,162 @@ class ChatBubble extends StatelessWidget {
     if (!reply) return bubble;
     return GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => showEmojiReply(context, c, line), child: bubble);
   }
+}
+
+
+// --- GIFs -------------------------------------------------------------------
+
+/// A chat message that is a GIF: this prefix and a GIPHY id.
+const gifPrefix = 'gif:';
+
+/// The GIPHY id in a chat message, if it's a GIF.
+String? gifId(String text) {
+  if (!text.startsWith(gifPrefix)) return null;
+  final id = text.substring(gifPrefix.length);
+  return RegExp(r'^[A-Za-z0-9]{1,40}$').hasMatch(id) ? id : null;
+}
+
+/// A GIF from GIPHY, small and animated.
+class GifImage extends StatelessWidget {
+  final String id;
+  final double height;
+  const GifImage(this.id, {super.key, this.height = 120});
+
+  @override
+  Widget build(BuildContext context) => Image.network(
+        'https://media.giphy.com/media/$id/200.gif',
+        height: height,
+        fit: BoxFit.contain,
+        gaplessPlayback: true,
+        loadingBuilder: (context, child, p) => p == null
+            ? child
+            : SizedBox(height: height, width: height * 1.3, child: const Center(child: CircularProgressIndicator(strokeWidth: 2))),
+        errorBuilder: (context, _, _) => SizedBox(
+            height: 40, child: Center(child: Text(tr('GIF', 'GIF'), style: const TextStyle(color: Palette.inkSoft, fontWeight: FontWeight.w800)))),
+      );
+}
+
+/// Search GIFs (trending before you type) and pick one; its id, or null.
+Future<String?> pickGif(BuildContext context) => showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Palette.panel,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+      builder: (_) => const _GifPicker(),
+    );
+
+class _GifPicker extends StatefulWidget {
+  const _GifPicker();
+
+  @override
+  State<_GifPicker> createState() => _GifPickerState();
+}
+
+class _GifPickerState extends State<_GifPicker> {
+  final _q = TextEditingController();
+  List<String> _ids = const [];
+  String? _error;
+  bool _loading = true;
+  int _ask = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _search();
+  }
+
+  @override
+  void dispose() {
+    _q.dispose();
+    super.dispose();
+  }
+
+  Future<void> _search() async {
+    final ask = ++_ask;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
+    try {
+      final uri = Uri.parse(Online.api).replace(path: '/gifs', queryParameters: {'q': _q.text.trim()});
+      final res = await (await client.getUrl(uri)).close().timeout(const Duration(seconds: 10));
+      final j = jsonDecode(await res.transform(utf8.decoder).join()) as Map;
+      if (ask != _ask || !mounted) return;
+      setState(() {
+        _ids = [for (final id in (j['ids'] as List?) ?? const []) '$id'];
+        _error = j['error'] as String?;
+        _loading = false;
+      });
+    } catch (_) {
+      if (ask != _ask || !mounted) return;
+      setState(() {
+        _error = tr("Couldn't load GIFs. Check the connection.", 'Kunne ikke laste GIF-er. Sjekk tilkoblingen.');
+        _loading = false;
+      });
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        child: SafeArea(
+          child: SizedBox(
+            height: MediaQuery.sizeOf(context).height * 0.6,
+            child: Column(children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+                child: TextField(
+                  controller: _q,
+                  autofocus: false,
+                  textInputAction: TextInputAction.search,
+                  onSubmitted: (_) => _search(),
+                  decoration: InputDecoration(
+                    hintText: tr('Search GIFs', 'Søk etter GIF-er'),
+                    prefixIcon: const Icon(Icons.search),
+                    filled: true,
+                    fillColor: Colors.white,
+                    isDense: true,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: _loading
+                    ? const Center(child: CircularProgressIndicator())
+                    : _ids.isEmpty
+                        ? Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(20),
+                              child: Text(_error ?? tr('No GIFs found.', 'Fant ingen GIF-er.'),
+                                  textAlign: TextAlign.center, style: const TextStyle(color: Palette.inkSoft)),
+                            ),
+                          )
+                        : GridView.count(
+                            crossAxisCount: 3,
+                            padding: const EdgeInsets.all(8),
+                            mainAxisSpacing: 6,
+                            crossAxisSpacing: 6,
+                            children: [
+                              for (final id in _ids)
+                                InkWell(
+                                  onTap: () => Navigator.pop(context, id),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: ColoredBox(color: Colors.black12, child: GifImage(id, height: 110)),
+                                  ),
+                                ),
+                            ],
+                          ),
+              ),
+              const Padding(
+                padding: EdgeInsets.only(bottom: 6),
+                child: Text('Powered by GIPHY', style: TextStyle(fontSize: 11, color: Palette.inkSoft, fontWeight: FontWeight.w700)),
+              ),
+            ]),
+          ),
+        ),
+      );
 }
