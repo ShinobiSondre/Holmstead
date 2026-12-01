@@ -320,6 +320,8 @@ export class Table {
       }
       case 'again': {
         if (!this.t.started || !this.t.over) return;
+        // The room's creator can choose another kind of game for the next round.
+        if (owner && m.set && typeof m.set === 'object' && JSON.stringify(m.set).length < 20000) this.t.set = m.set;
         this.t.seed = this.newSeed();
         this.t.over = false;
         this.t.wait = [];

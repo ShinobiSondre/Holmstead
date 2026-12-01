@@ -50,7 +50,7 @@ sealed class Message {
       'away' => const Presence(away: true),
       'here' => const Presence(away: false),
       'keeper' => Keeper(j['on'] == true),
-      'again' => const RematchRequest(),
+      'again' => RematchRequest(settings: j['set'] is Map ? GameSettings.fromJson(Map<String, Object?>.from(j['set'] as Map)) : null),
       'lobby' => Lobby(
           [for (final n in j['names'] as List) n as String],
           j['you'] as int,
@@ -388,9 +388,12 @@ class Refused extends Message {
 
 /// A player asks the host for another game with the same people.
 class RematchRequest extends Message {
-  const RematchRequest();
+  /// The room's creator can change the game for the next round (another
+  /// map, islands, more points...); null: the same as before.
+  final GameSettings? settings;
+  const RematchRequest({this.settings});
   @override
-  Map<String, Object?> toJson() => {'t': 'again'};
+  Map<String, Object?> toJson() => {'t': 'again', if (settings != null) 'set': settings!.toJson()};
 }
 
 /// The host stopped. If [paused], the game is saved on the host and phones

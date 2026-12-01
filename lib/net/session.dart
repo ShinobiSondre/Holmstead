@@ -100,6 +100,7 @@ class HostSession extends ChangeNotifier {
     log.addAll(save.log);
     c.replaceGame(c.game);
     c.requestRematch = rematch;
+    c.requestRematchWith = rematch;
     controller = c;
     _updateNotice();
   }
@@ -455,7 +456,9 @@ class HostSession extends ChangeNotifier {
   /// Starts the game with everyone in the lobby. Returns the host's controller.
   GameController start() {
     seats.removeWhere((s) => s.peer == null && s.token != 'host' && !s.isBot);
-    final c = _makeController()..requestRematch = rematch;
+    final c = _makeController()
+      ..requestRematch = rematch
+      ..requestRematchWith = rematch;
     controller = c;
     for (var i = 1; i < seats.length; i++) {
       final peer = seats[i].peer;
@@ -468,9 +471,10 @@ class HostSession extends ChangeNotifier {
 
   /// Another game with the same people, settings and room: a fresh island
   /// and an empty log, sent to every phone like the first start.
-  void rematch() {
+  void rematch([GameSettings? next]) {
     final c = controller;
     if (c == null || c.game.phase != Phase.gameOver) return;
+    if (next != null && next.isValid) settings = next;
     seed = Random().nextInt(1 << 31);
     log.clear();
     final g = Game.create(playerNames: [for (final s in seats) s.name], seed: seed, settings: settings);
@@ -785,6 +789,8 @@ class ClientSession extends ChangeNotifier {
         ..runBots = _keeper
         ..requestChat = ((t) => link.send(Chat(t).encode()).catchError((_) {}))
         ..requestRematch = (() => link.send(const RematchRequest().encode()).catchError((_) {}))
+        // The room's creator may pick another kind of game for the next round.
+        ..requestRematchWith = isOwner ? ((s) => link.send(RematchRequest(settings: s).encode()).catchError((_) {})) : null
         ..replaceGame(game);
     } else if (rematch) {
       c.startOver(game);

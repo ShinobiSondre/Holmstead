@@ -11,6 +11,7 @@ import 'fx_layer.dart';
 import 'game_controller.dart';
 import 'knights_ui.dart';
 import 'palette.dart';
+import 'lobby_widgets.dart';
 import 'panels.dart';
 import 'pieces.dart';
 import 'recap.dart';
@@ -906,7 +907,7 @@ class GameOverOverlay extends StatelessWidget {
           if (c.requestRematch != null) ...[
             FilledButton.icon(
               style: FilledButton.styleFrom(backgroundColor: Palette.accent),
-              onPressed: c.requestRematch,
+              onPressed: () => playAgain(context, c),
               icon: const Icon(Icons.replay),
               label: Text(tr('Play again', 'Spill igjen')),
             ),
@@ -918,6 +919,60 @@ class GameOverOverlay extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// Play again with the same people. Whoever may choose (the host, the
+/// room's creator) can first change the game: another map, islands,
+/// expansions, points to win.
+Future<void> playAgain(BuildContext context, GameController c) async {
+  final withSettings = c.requestRematchWith;
+  if (withSettings == null) {
+    c.requestRematch?.call();
+    return;
+  }
+  var settings = c.game.settings;
+  final go = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Palette.panel,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
+    builder: (sheet) => StatefulBuilder(
+      builder: (sheet, setState) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheet).height * 0.85),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+              child: Text(tr('Next game', 'Neste spill'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text(tr('Same players. Change the game first if you like: another map, islands, more points...',
+                      'Samme spillere. Endre spillet først om du vil: et annet kart, øyer, flere poeng...'),
+                  style: const TextStyle(color: Palette.inkSoft)),
+            ),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                child: SettingsEditor(value: settings, onChanged: (v) => setState(() => settings = v)),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+              child: FilledButton.icon(
+                key: const ValueKey('start-next-game'),
+                style: FilledButton.styleFrom(backgroundColor: Palette.accent, padding: const EdgeInsets.symmetric(vertical: 14)),
+                onPressed: settings.isValid ? () => Navigator.pop(sheet, true) : null,
+                icon: const Icon(Icons.play_arrow),
+                label: Text(tr('Start the next game', 'Start neste spill'), style: const TextStyle(fontWeight: FontWeight.w800)),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    ),
+  );
+  if (go == true) withSettings(settings);
 }
 
 /// Which overlay (if any) the game phase calls for.

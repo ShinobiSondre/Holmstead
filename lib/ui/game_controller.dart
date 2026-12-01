@@ -1309,6 +1309,10 @@ class GameController extends ChangeNotifier {
   /// (set by the session). Null for games on one phone.
   VoidCallback? requestRematch;
 
+  /// The same, with other settings for the next game (set only for whoever
+  /// may choose them: the host, or the room's creator).
+  void Function(GameSettings settings)? requestRematchWith;
+
   /// A brand new game with the same players (a rematch): everything that
   /// belonged to the last game is cleared.
   void startOver(Game g) {
