@@ -872,7 +872,9 @@ class ClientSession extends ChangeNotifier {
                   at: _log.length,
                   digest: gameDigest(copy),
                   waiting: waitingOn(copy).toList(),
-                  over: copy.phase == Phase.gameOver)
+                  over: copy.phase == Phase.gameOver,
+                  points: [for (var p = 0; p < copy.playerCount; p++) copy.victoryPoints(p, includeHidden: false)],
+                  round: copy.turn ~/ max(1, copy.playerCount) + 1)
               .encode())
           .catchError((_) {});
       return null;

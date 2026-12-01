@@ -17,6 +17,9 @@ class GameTurns extends ChangeNotifier {
   List<OnlineGame> games = const [];
   final Map<String, bool> _mine = {};
 
+  /// What the server last said about each game: players, points, turn.
+  final Map<String, RoomInfo> info = {};
+
   /// The game being played now (not counted).
   String? _here;
   Timer? _timer;
@@ -77,6 +80,7 @@ class GameTurns extends ChangeNotifier {
                     return;
                   }
                   _mine[g.code] = j['mine'] == true;
+                  if (j['names'] is List) info[g.code] = RoomInfo.fromJson(Map<String, Object?>.from(j));
                 } catch (_) {
                   // No answer this time: keep what we knew.
                 }
@@ -102,5 +106,49 @@ class GameTurns extends ChangeNotifier {
       ..addAll(mine);
     _here = here;
     notifyListeners();
+  }
+}
+
+
+/// One of your games, as the server last described it.
+class RoomInfo {
+  final List<String> names;
+  final List<int> colors, points, waiting;
+  final int you, round;
+  final int? seed;
+  final Map<String, Object?>? settings;
+  const RoomInfo(
+      {required this.names,
+      required this.colors,
+      required this.points,
+      required this.waiting,
+      required this.you,
+      required this.round,
+      this.seed,
+      this.settings});
+
+  factory RoomInfo.fromJson(Map<String, Object?> j) {
+    List<int> ints(Object? v) => [for (final x in (v as List?) ?? const []) (x as num?)?.toInt() ?? 0];
+    return RoomInfo(
+      names: [for (final n in (j['names'] as List?) ?? const []) '$n'],
+      colors: ints(j['colors']),
+      points: ints(j['pts']),
+      waiting: ints(j['wait']),
+      you: (j['you'] as num?)?.toInt() ?? -1,
+      round: (j['round'] as num?)?.toInt() ?? 0,
+      seed: (j['seed'] as num?)?.toInt(),
+      settings: j['set'] is Map ? Map<String, Object?>.from(j['set'] as Map) : null,
+    );
+  }
+
+  int pointsOf(int p) => p < points.length ? points[p] : 0;
+
+  /// Who has the most points (null before anyone has any).
+  int? get leader {
+    int? best;
+    for (var p = 0; p < names.length; p++) {
+      if (pointsOf(p) > 0 && (best == null || pointsOf(p) > pointsOf(best))) best = p;
+    }
+    return best;
   }
 }

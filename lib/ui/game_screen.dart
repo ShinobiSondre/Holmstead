@@ -14,6 +14,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../engine/events.dart';
 import '../engine/game.dart';
+import '../engine/board.dart';
 import '../engine/types.dart';
 import 'board_view.dart';
 import 'chat.dart';
@@ -264,27 +265,14 @@ class _GameScreenState extends State<GameScreen> {
               const SizedBox(height: 8),
               Text(tr('Your other games', 'De andre spillene dine'), style: const TextStyle(fontWeight: FontWeight.w900)),
               for (final g in others)
-                Card(
-                  color: turns.isYourTurn(g.code) ? const Color(0xFFFFF1C4) : null,
-                  shape: turns.isYourTurn(g.code)
-                      ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: Palette.gold, width: 2.5))
-                      : null,
-                  child: ListTile(
-                    key: ValueKey('game-${g.code}'),
-                    leading: Icon(turns.isYourTurn(g.code) ? Icons.notifications_active : Icons.casino,
-                        color: turns.isYourTurn(g.code) ? Palette.gold : Palette.accent),
-                    title: Text(g.name, style: const TextStyle(fontWeight: FontWeight.w800)),
-                    subtitle: Text(turns.isYourTurn(g.code)
-                        ? tr('Your turn! · ${g.code}', 'Din tur! · ${g.code}')
-                        : tr('Waiting for the others · ${g.code}', 'Venter på de andre · ${g.code}')),
-                    trailing: FilledButton(
-                      onPressed: () {
-                        Navigator.pop(sheet);
-                        _switchTo(g.code, g.name);
-                      },
-                      child: Text(tr('Go', 'Gå')),
-                    ),
-                  ),
+                _RoomCard(
+                  game: g,
+                  info: turns.info[g.code],
+                  yourTurn: turns.isYourTurn(g.code),
+                  onGo: () {
+                    Navigator.pop(sheet);
+                    _switchTo(g.code, g.name);
+                  },
                 ),
             ],
           ]),
@@ -1077,6 +1065,157 @@ class _EventDie extends StatelessWidget {
             color: gate == null ? Palette.barbarian : Palette.onColor(color), size: 22),
       ),
     );
+  }
+}
+
+/// One of your other games in the switch games list: a little picture of
+/// its board, whose turn it is, the round, and everyone's points with a
+/// crown on the leader.
+class _RoomCard extends StatelessWidget {
+  final OnlineGame game;
+  final RoomInfo? info;
+  final bool yourTurn;
+  final VoidCallback onGo;
+  const _RoomCard({required this.game, required this.info, required this.yourTurn, required this.onGo});
+
+  @override
+  Widget build(BuildContext context) {
+    final i = info;
+    final waitingFor = i == null ? '' : [for (final p in i.waiting) if (p != i.you && p < i.names.length) i.names[p]].join(', ');
+    final status = yourTurn
+        ? tr('Your turn', 'Din tur')
+        : waitingFor.isNotEmpty
+            ? tr('Waiting for $waitingFor', 'Venter på $waitingFor')
+            : tr('Waiting for the others', 'Venter på de andre');
+    final leader = i?.leader;
+    return Card(
+      key: ValueKey('game-${game.code}'),
+      color: yourTurn ? const Color(0xFFFFF1C4) : null,
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: yourTurn ? const BorderSide(color: Palette.gold, width: 2.5) : BorderSide.none),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onGo,
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Row(children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: SizedBox(width: 64, height: 64, child: _MiniBoard(info: i)),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(game.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                Text(
+                    [status, if (i != null && i.round > 0) tr('round ${i.round}', 'runde ${i.round}')].join(' · '),
+                    style: TextStyle(fontSize: 12.5, color: yourTurn ? const Color(0xFF854F0B) : Palette.inkSoft, fontWeight: FontWeight.w600)),
+                if (i != null) ...[
+                  const SizedBox(height: 5),
+                  Wrap(spacing: 8, runSpacing: 4, children: [
+                    for (var p = 0; p < i.names.length; p++)
+                      Tooltip(
+                        message: i.names[p],
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          PlayerAvatar(i.names[p], Palette.playerChoices[i.colors.length > p ? i.colors[p].clamp(0, Palette.playerChoices.length - 1) : 0],
+                              size: 22),
+                          const SizedBox(width: 3),
+                          Text('${i.pointsOf(p)}', style: TextStyle(fontWeight: p == i.you ? FontWeight.w900 : FontWeight.w700, fontSize: 13)),
+                          if (p == leader) const Padding(padding: EdgeInsets.only(left: 2), child: Icon(Icons.emoji_events, size: 14, color: Palette.gold)),
+                        ]),
+                      ),
+                  ]),
+                ],
+              ]),
+            ),
+            const SizedBox(width: 6),
+            FilledButton(onPressed: onGo, child: Text(tr('Go', 'Gå'))),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// A tiny picture of a game's board, built from its seed and settings.
+class _MiniBoard extends StatelessWidget {
+  final RoomInfo? info;
+  const _MiniBoard({required this.info});
+
+  static final _boards = <String, Board?>{};
+
+  Board? _board() {
+    final i = info;
+    if (i == null || i.seed == null || i.settings == null) return null;
+    final key = '${i.seed}-${i.names.length}-${i.settings}';
+    return _boards.putIfAbsent(key, () {
+      try {
+        return Game.create(playerNames: i.names, seed: i.seed!, settings: GameSettings.fromJson(i.settings!)).board;
+      } catch (_) {
+        return null;
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(painter: _MiniBoardPainter(_board()));
+}
+
+class _MiniBoardPainter extends CustomPainter {
+  final Board? board;
+  _MiniBoardPainter(this.board);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF3D9FBF));
+    final b = board;
+    if (b == null) {
+      PiecePainterIcon.hive(canvas, size);
+      return;
+    }
+    final land = [for (final h in b.hexes) if (!h.isSea) h];
+    if (land.isEmpty) return;
+    var minX = double.infinity, maxX = -double.infinity, minY = double.infinity, maxY = -double.infinity;
+    for (final h in land) {
+      minX = min(minX, h.x);
+      maxX = max(maxX, h.x);
+      minY = min(minY, h.y);
+      maxY = max(maxY, h.y);
+    }
+    final scale = min((size.width - 8) / (maxX - minX + 2), (size.height - 8) / (maxY - minY + 2));
+    final c = Offset(size.width / 2, size.height / 2), mid = Offset((minX + maxX) / 2, (minY + maxY) / 2);
+    for (final h in land) {
+      final at = c + (Offset(h.x, h.y) - mid) * scale;
+      final path = Path();
+      for (var k = 0; k < 6; k++) {
+        final a = (60 * k - 30) * pi / 180;
+        final p = at + Offset(cos(a), sin(a)) * scale * 0.97;
+        k == 0 ? path.moveTo(p.dx, p.dy) : path.lineTo(p.dx, p.dy);
+      }
+      path.close();
+      canvas.drawPath(path, Paint()..color = Palette.terrain(h.terrain));
+      canvas.drawPath(
+          path,
+          Paint()
+            ..color = const Color(0xFFEFE0B4)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 0.8);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MiniBoardPainter old) => old.board != board;
+}
+
+/// Before the server has said anything about a game: the hex tiles icon.
+class PiecePainterIcon {
+  static void hive(Canvas canvas, Size size) {
+    final tp = TextPainter(
+      text: TextSpan(text: String.fromCharCode(Icons.hive.codePoint), style: TextStyle(fontFamily: Icons.hive.fontFamily, package: Icons.hive.fontPackage, fontSize: size.width * 0.5, color: Colors.white70)),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, Offset((size.width - tp.width) / 2, (size.height - tp.height) / 2));
   }
 }
 

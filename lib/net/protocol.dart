@@ -132,7 +132,12 @@ class WantAction extends Message {
   final String? digest;
   final List<int>? waiting;
   final bool over;
-  const WantAction(this.action, {this.player, this.at, this.digest, this.waiting, this.over = false});
+
+  /// Everyone's points (that all can see) and the round, after the move:
+  /// for the list of your other games.
+  final List<int>? points;
+  final int? round;
+  const WantAction(this.action, {this.player, this.at, this.digest, this.waiting, this.over = false, this.points, this.round});
   @override
   Map<String, Object?> toJson() => {
         't': 'want',
@@ -142,6 +147,8 @@ class WantAction extends Message {
         if (digest != null) 'h': digest,
         if (waiting != null) 'w': waiting,
         if (over) 'o': true,
+        if (points != null) 'v': points,
+        if (round != null) 'r': round,
       };
 }
 

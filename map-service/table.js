@@ -113,6 +113,19 @@ export class Table {
         info.over = !!this.t.over;
         info.mine = i >= 0 && this.t.started && !this.t.over && (this.t.wait || []).includes(i);
         info.moves = this.log.length;
+        if (i >= 0) {
+          // Who is in the game, their points, whose turn: for the cards in
+          // the list of your games (with the seed and settings, the phone
+          // draws a little picture of the board).
+          info.you = i;
+          info.names = this.t.seats.map((s) => s.name);
+          info.colors = this.t.seats.map((s) => s.color);
+          info.pts = this.t.pts || [];
+          info.round = this.t.round || 0;
+          info.wait = this.t.wait || [];
+          info.seed = this.t.seed;
+          info.set = this.t.set;
+        }
       }
       return json(info);
     }
@@ -467,6 +480,9 @@ export class Table {
     const wait = Array.isArray(m.w) ? m.w.filter((x) => Number.isInteger(x) && x >= 0 && x < this.t.seats.length) : [];
     const before = new Set(this.t.wait);
     this.t.wait = wait;
+    // Points and round, for players looking at the list of their games.
+    if (Array.isArray(m.v)) this.t.pts = m.v.slice(0, this.t.seats.length).map((v) => (Number.isInteger(v) ? v : 0));
+    if (Number.isInteger(m.r)) this.t.round = m.r;
     await this.save();
     await this.touch();
     // Tell whoever's turn it now is, if they aren't looking.
