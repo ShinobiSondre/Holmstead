@@ -69,6 +69,12 @@ class GameSettings {
   /// A map from the map maker instead of a generated board.
   final CustomMap? map;
 
+  /// Turn order by the starting roll: highest first, then the next highest
+  /// and so on (back the other way for the second houses). Off (games
+  /// from before): the highest roller starts and play goes around the
+  /// table in seat order.
+  final bool rollOrder;
+
   const GameSettings({
     this.pointsToWin = Rules.victoryPointsToWin,
     this.mode = GameMode.original,
@@ -80,6 +86,7 @@ class GameSettings {
     this.scenario = Scenario.none,
     this.twoPlayer = false,
     this.map,
+    this.rollOrder = true,
   });
 
   GameSettings copyWith({
@@ -94,6 +101,7 @@ class GameSettings {
     bool? twoPlayer,
     CustomMap? map,
     bool clearMap = false,
+    bool? rollOrder,
   }) =>
       GameSettings(
         pointsToWin: pointsToWin ?? this.pointsToWin,
@@ -106,6 +114,7 @@ class GameSettings {
         scenario: scenario ?? this.scenario,
         twoPlayer: twoPlayer ?? this.twoPlayer,
         map: clearMap ? null : (map ?? this.map),
+        rollOrder: rollOrder ?? this.rollOrder,
       );
 
   bool get isValid => pointsToWin >= Rules.minPointsToWin && pointsToWin <= Rules.maxPointsToWin;
@@ -121,6 +130,7 @@ class GameSettings {
         'scn': scenario.index,
         if (twoPlayer) 'duo': true,
         if (map != null) 'map': map!.toJson(),
+        if (rollOrder) 'ro': true,
       };
 
   factory GameSettings.fromJson(Map<String, Object?> j) => GameSettings(
@@ -134,6 +144,8 @@ class GameSettings {
         scenario: Scenario.values[(j['scn'] as int? ?? 0).clamp(0, Scenario.values.length - 1)],
         twoPlayer: j['duo'] as bool? ?? false,
         map: j['map'] is Map ? CustomMap.fromJson(Map<String, Object?>.from(j['map'] as Map)) : null,
+        // Saved before turn order by roll: kept as it was.
+        rollOrder: j['ro'] as bool? ?? false,
       );
 
   @override
@@ -148,9 +160,10 @@ class GameSettings {
       other.balancedDice == balancedDice &&
       other.scenario == scenario &&
       other.twoPlayer == twoPlayer &&
-      other.map == map;
+      other.map == map &&
+      other.rollOrder == rollOrder;
 
   @override
   int get hashCode =>
-      Object.hash(pointsToWin, mode, bigMap, knights, friendlyRobber, harbormaster, balancedDice, scenario, twoPlayer, map);
+      Object.hash(pointsToWin, mode, bigMap, knights, friendlyRobber, harbormaster, balancedDice, scenario, twoPlayer, map, rollOrder);
 }

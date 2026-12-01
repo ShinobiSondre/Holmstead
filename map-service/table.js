@@ -19,7 +19,7 @@
 
 import { notifyCode, verifyFriend } from './friends.js';
 
-export const TABLE_PROTOCOL = 16;
+export const TABLE_PROTOCOL = 17;
 const MAX_PLAYERS = 6;
 const FREE_COLORS = 6;
 const ALL_COLORS = 24;

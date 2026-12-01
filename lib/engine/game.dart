@@ -287,12 +287,12 @@ class Game {
         game.bank[c] = Rules.commoditiesPerType;
       }
     }
-    return game.._rollForFirstPlayer();
+    return game.._rollForFirstPlayer(seed);
   }
 
   /// Everyone rolls two dice; the highest total starts, ties roll again.
   /// The rolls come from the shared seed, so every phone gets the same result.
-  void _rollForFirstPlayer() {
+  void _rollForFirstPlayer(int? seed) {
     var rolling = [for (var i = 0; i < playerCount; i++) i];
     final rounds = <Map<int, (int, int)>>[];
     while (true) {
@@ -304,11 +304,58 @@ class Game {
     }
     firstPlayer = rolling.single;
     currentPlayer = firstPlayer;
-    events.add(StartingRoll(rounds, firstPlayer));
+    turnOrder = settings.rollOrder ? _orderByRoll(rounds, seed) : [for (var i = 0; i < playerCount; i++) (firstPlayer + i) % playerCount];
+    events.add(StartingRoll(rounds, firstPlayer, order: turnOrder));
   }
 
-  /// The player [steps] seats after the first player, going around the table.
-  int _seatFromFirst(int steps) => (firstPlayer + steps) % playerCount;
+  /// Everyone, highest starting roll first. A tie that the re-rolls for
+  /// first place didn't settle is settled by rolling again (from the seed,
+  /// but apart from the game's dice, so they stay as they were).
+  List<int> _orderByRoll(List<Map<int, (int, int)>> rounds, int? seed) {
+    final totals = {
+      for (var p = 0; p < playerCount; p++)
+        p: [for (final r in rounds) if (r.containsKey(p)) r[p]!.$1 + r[p]!.$2],
+    };
+    int compare(int a, int b) {
+      final x = totals[a]!, y = totals[b]!;
+      for (var i = 0; i < max(x.length, y.length); i++) {
+        final xa = i < x.length ? x[i] : -1, yb = i < y.length ? y[i] : -1;
+        if (xa != yb) return yb.compareTo(xa);
+      }
+      return 0;
+    }
+
+    final tie = Random(seed == null ? null : seed * 31 + 7);
+    final order = [for (var p = 0; p < playerCount; p++) p];
+    for (var guard = 0; guard < 50; guard++) {
+      order.sort(compare);
+      var settled = true;
+      for (var i = 1; i < order.length; i++) {
+        if (compare(order[i - 1], order[i]) == 0) {
+          settled = false;
+          final t = totals[order[i]]!;
+          // Both roll again; each keeps its own new total.
+          totals[order[i - 1]]!.add(tie.nextInt(6) + tie.nextInt(6) + 2);
+          t.add(tie.nextInt(6) + tie.nextInt(6) + 2);
+        }
+      }
+      if (settled) break;
+    }
+    return order;
+  }
+
+  /// Who plays in what order (by the starting roll, or around the table).
+  List<int> turnOrder = const [];
+
+  /// The player [steps] places after the first player in the turn order.
+  int _seatFromFirst(int steps) => turnOrder.isEmpty ? (firstPlayer + steps) % playerCount : turnOrder[steps % playerCount];
+
+  /// Who plays after [p].
+  int _next(int p) {
+    if (turnOrder.isEmpty) return (p + 1) % playerCount;
+    final i = turnOrder.indexOf(p);
+    return turnOrder[(i + 1) % playerCount];
+  }
 
   int get playerCount => players.length;
 
@@ -1046,7 +1093,7 @@ class Game {
       // Everyone else gets a bonus build, going round from the next player.
       specialBuildOwner = p;
       specialBuildersLeft = playerCount - 1;
-      currentPlayer = (p + 1) % playerCount;
+      currentPlayer = _next(p);
       phase = Phase.specialBuild;
       events.add(SpecialBuildStarted(p));
       return null;
@@ -1054,14 +1101,14 @@ class Game {
     if (phase == Phase.specialBuild) {
       specialBuildersLeft--;
       if (specialBuildersLeft > 0) {
-        currentPlayer = (currentPlayer + 1) % playerCount;
+        currentPlayer = _next(currentPlayer);
         return null;
       }
       // The bonus builds are done: the turn after the owner's starts.
       currentPlayer = specialBuildOwner!;
       specialBuildOwner = null;
     }
-    currentPlayer = (currentPlayer + 1) % playerCount;
+    currentPlayer = _next(currentPlayer);
     turn++;
     hasRolled = false;
     devCardPlayedThisTurn = false;

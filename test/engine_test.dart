@@ -77,7 +77,16 @@ void main() {
         ok(g.apply(p, PlaceRoad(g.legalRoadSpots(p).first)));
       }
       final f = g.firstPlayer;
-      expect(order, [f, (f + 1) % 3, (f + 2) % 3, (f + 2) % 3, (f + 1) % 3, f]);
+      // Highest roll first, then the next highest; back the other way.
+      final o = g.turnOrder;
+      expect(o.first, f);
+      expect(o.toSet(), {0, 1, 2});
+      expect(order, [o[0], o[1], o[2], o[2], o[1], o[0]]);
+      final roll = g.events.whereType<StartingRoll>().single;
+      final firstTotals = {for (final MapEntry(key: p, value: d) in roll.rounds.first.entries) p: d.$1 + d.$2};
+      for (var i = 1; i < 3; i++) {
+        expect(firstTotals[o[i - 1]]!, greaterThanOrEqualTo(firstTotals[o[i]]!), reason: 'higher rolls go first');
+      }
       expect(g.phase, Phase.roll);
       expect(g.currentPlayer, f);
       final starting = g.events.whereType<Produced>().where((e) => e.startingResources).length;

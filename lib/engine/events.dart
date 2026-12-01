@@ -13,7 +13,10 @@ sealed class GameEvent {
 class StartingRoll extends GameEvent {
   final List<Map<int, (int, int)>> rounds;
   final int first;
-  const StartingRoll(this.rounds, this.first);
+
+  /// Everyone in the order they play.
+  final List<int> order;
+  const StartingRoll(this.rounds, this.first, {this.order = const []});
 }
 
 class TurnStarted extends GameEvent {

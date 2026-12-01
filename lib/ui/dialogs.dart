@@ -377,7 +377,11 @@ class _StartingRollOverlayState extends State<StartingRollOverlay> with SingleTi
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Text(tr('Who goes first?', 'Hvem starter?'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
             const SizedBox(height: 4),
-            Text(tr('Everyone rolls the dice. Highest roll starts.', 'Alle kaster terningene. Høyest kast starter.'),
+            Text(
+                widget.roll.order.isNotEmpty && c.game.settings.rollOrder
+                    ? tr('Everyone rolls the dice. Highest roll starts, then the next highest.', 'Alle kaster terningene. Høyest kast starter, så den nest høyeste.')
+                    : tr('Everyone rolls the dice. Highest roll starts.', 'Alle kaster terningene. Høyest kast starter.'),
+                textAlign: TextAlign.center,
                 style: const TextStyle(color: Palette.inkSoft)),
             ...rows,
             const Divider(height: 24),
@@ -394,6 +398,20 @@ class _StartingRollOverlayState extends State<StartingRollOverlay> with SingleTi
                 ),
               ]),
             ),
+            // The whole order, once the dice have landed.
+            if (widget.roll.order.length > 2 && c.game.settings.rollOrder)
+              AnimatedOpacity(
+                duration: const Duration(milliseconds: 400),
+                opacity: allLanded ? 1 : 0,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    '${tr('Order', 'Rekkefølge')}: ${[for (final p in widget.roll.order) c.nameOf(p)].join(' → ')}',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ),
             const SizedBox(height: 14),
             FilledButton(onPressed: c.dismissStartingRoll, child: Text(tr("Let's go", "Kjør på"))),
           ]),
