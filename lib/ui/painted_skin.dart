@@ -265,29 +265,72 @@ class PaintedSkin {
     canvas.drawPath(inner, fill);
   }
 
-  /// Sand is toward [landCenter]; the sheet's upper side blends into the sea.
-  static void coast(Canvas canvas, Offset a, Offset b, Offset landCenter, int seed) {
+  /// Follow the same rounded shoreline for both the painted surf and shallows.
+  static Path roundedCoast(List<Offset> points, double unit) {
+    final path = Path();
+    if (points.length < 2) return path;
+    final closed = points.first == points.last;
+    final n = closed ? points.length - 1 : points.length;
+    if (n < 3 && closed) return path;
+
+    (Offset, Offset) ends(int i) {
+      final corner = points[i];
+      final before = points[(i + n - 1) % n] - corner;
+      final after = points[(i + 1) % n] - corner;
+      final trim = min(unit * 0.40, min(before.distance, after.distance) * 0.42);
+      if (trim == 0) return (corner, corner);
+      return (corner + before / before.distance * trim,
+          corner + after / after.distance * trim);
+    }
+    final start = closed ? ends(0).$1 : points.first;
+    path.moveTo(start.dx, start.dy);
+    for (var i = closed ? 0 : 1; i < (closed ? n : n - 1); i++) {
+      final (before, after) = ends(i);
+      path.lineTo(before.dx, before.dy);
+      path.quadraticBezierTo(points[i].dx, points[i].dy, after.dx, after.dy);
+    }
+    if (closed) {
+      path.close();
+    } else {
+      path.lineTo(points.last.dx, points.last.dy);
+    }
+    return path;
+  }
+
+  static final _coastMatrix = Float64List.fromList(
+      [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+
+  /// Lay a continuous, stationary ribbon of the original painted surf.
+  /// Mirroring the same atlas panel lets the texture meet without butt seams.
+  static void coast(Canvas canvas, List<Offset> points, double unit) {
     final sheet = _coastSheet;
-    if (sheet == null) return;
-
-    final edge = b - a;
-    final mid = (a + b) / 2.0;
-    final toward = landCenter - mid;
-    if (edge.distanceSquared == 0 || toward.distanceSquared == 0) return;
-    final width = edge.distance;
-    final cross = edge.dx * toward.dy - edge.dy * toward.dx;
-    final angle = atan2(edge.dy, edge.dx) + (cross >= 0 ? 0.0 : pi);
-    // Keep a fixed painted frame per edge, independent of offshore motion.
-    final frame = seed % 16;
-    final src = Rect.fromLTWH((frame % 4) * 1024.0, (frame ~/ 4) * 128.0, 1024, 128);
-    final position = mid - toward / toward.distance * (width * 0.14);
-
-    canvas.save();
-    canvas.translate(position.dx, position.dy);
-    canvas.rotate(angle);
-    canvas.drawImageRect(sheet, src,
-        Rect.fromCenter(center: Offset.zero, width: width * 1.10, height: width * 0.40), _smooth);
-    canvas.restore();
+    if (sheet == null || unit <= 0) return;
+    final paint = Paint()
+      ..shader = ImageShader(sheet, TileMode.clamp, TileMode.clamp, _coastMatrix)
+      ..color = Colors.white.withValues(alpha: 0.76)
+      ..filterQuality = FilterQuality.medium;
+    for (final metric in roundedCoast(points, unit).computeMetrics()) {
+      final positions = <Offset>[], uv = <Offset>[];
+      final closed = points.first == points.last;
+      final first = metric.getTangentForOffset(0);
+      if (first == null) continue;
+      final repeats = max(2, 2 * (metric.length / (unit * 2.5)).round());
+      final stepCount = repeats * max(8, (metric.length / repeats / (unit * 0.035)).ceil());
+      for (var i = 0; i <= stepCount; i++) {
+        final t = i / stepCount;
+        final tangent = closed && i == stepCount ? first
+            : metric.getTangentForOffset(metric.length * t)!;
+        final d = tangent.vector;
+        final land = Offset(-d.dy, d.dx);
+        final phase = (t * repeats) % 2;
+        final x = 1.5 + (phase <= 1 ? phase : 2 - phase) * 1020;
+        positions.addAll([tangent.position - land * (unit * 0.27),
+            tangent.position + land * (unit * 0.055)]);
+        uv.addAll([Offset(x, 1.5), Offset(x, 126.5)]);
+      }
+      canvas.drawVertices(ui.Vertices(ui.VertexMode.triangleStrip, positions,
+          textureCoordinates: uv), BlendMode.srcOver, paint);
+    }
   }
 
   static const _tiles = {

@@ -14,6 +14,20 @@ import 'package:hexlands/ui/game_controller.dart';
 import 'package:hexlands/ui/painted_skin.dart';
 
 void main() {
+  test('coast geometry rounds corners without closing open shores', () {
+    const a = Offset(0, 0), b = Offset(100, 0), c = Offset(100, 100);
+    final open = PaintedSkin.roundedCoast([a, b, c], 100).computeMetrics().single;
+    expect(open.isClosed, isFalse);
+    expect(open.length, lessThan(200));
+    expect(open.getTangentForOffset(0)!.position, a);
+    expect(open.getTangentForOffset(open.length)!.position, c);
+    final middle = open.getTangentForOffset(open.length / 2)!.position;
+    expect(middle.dx, lessThan(b.dx));
+    expect(middle.dy, greaterThan(b.dy));
+    final island = PaintedSkin.roundedCoast([a, b, c, a], 100).computeMetrics().single;
+    expect(island.isClosed, isTrue);
+  });
+
   testWidgets('painted terrain is retained across animation frames and updates on fog changes', (tester) async {
     Plus.instance.ownedForTests = true;
     TileStyle.instance.value = true;

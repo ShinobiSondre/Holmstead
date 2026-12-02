@@ -722,11 +722,48 @@ class _PaintedGround {
   final Color sand = Palette.sand;
   _PaintedGround(this.geo, Set<int> fog) : fog = Set.of(fog);
 
-  List<(Edge, int)> exposedEdges() => [
-    for (final e in geo.board.edges)
-      if (e.hexes.where((id) => geo.board.hexes[id].isLand).toList() case [final id])
-        if (!fog.contains(id)) (e, id),
-  ];
+  // Orient each exposed edge so that the painted strip always faces land.
+  late final List<List<Offset>> coasts = _traceCoasts();
+
+  List<List<Offset>> _traceCoasts() {
+    final edges = <(int, int)>[];
+    for (final e in geo.board.edges) {
+      final land = e.hexes.where((id) => geo.board.hexes[id].isLand).toList();
+      if (land.length != 1 || fog.contains(land.single)) continue;
+      final a = geo.vertex(e.a), b = geo.vertex(e.b);
+      final d = b - a, inland = geo.hexCenter(land.single) - a;
+      edges.add(d.dx * inland.dy - d.dy * inland.dx > 0
+          ? (e.a, e.b) : (e.b, e.a));
+    }
+    final from = <int, List<(int, int)>>{}, to = <int, List<(int, int)>>{};
+    for (final edge in edges) {
+      (from[edge.$1] ??= []).add(edge);
+      (to[edge.$2] ??= []).add(edge);
+    }
+    bool joins(int v) => from[v]?.length == 1 && to[v]?.length == 1;
+    final pending = edges.toSet();
+    final paths = <List<Offset>>[];
+    void trace((int, int) first) {
+      if (!pending.remove(first)) return;
+      final points = [geo.vertex(first.$1), geo.vertex(first.$2)];
+      var end = first.$2;
+      while (joins(end)) {
+        final edge = from[end]!.single;
+        if (!pending.remove(edge)) break;
+        end = edge.$2;
+        points.add(geo.vertex(end));
+      }
+      paths.add(points);
+    }
+    // Trace open stretches first, then the remaining closed islands.
+    for (final e in edges) {
+      if (!joins(e.$1)) trace(e);
+    }
+    for (final e in edges) {
+      trace(e);
+    }
+    return paths;
+  }
 
   bool sameAs(_PaintedGround old) => identical(geo.board, old.geo.board)
       && geo.scale == old.geo.scale && geo.origin == old.geo.origin
@@ -744,7 +781,7 @@ class _PaintedGroundPainter extends CustomPainter {
     if (terrain) {
       board._paintTerrain(canvas, 0);
     } else {
-      board._paintBeach(canvas, true, ground.exposedEdges(), 0);
+      board._paintBeach(canvas, true, ground.coasts, 0);
     }
   }
 
@@ -754,14 +791,12 @@ class _PaintedGroundPainter extends CustomPainter {
 
 class _PaintedSurfPainter extends CustomPainter {
   final _PaintedGround ground;
-  late final edges = ground.exposedEdges();
   _PaintedSurfPainter(this.ground);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final geo = ground.geo;
-    for (final (e, land) in edges) {
-      PaintedSkin.coast(canvas, geo.vertex(e.a), geo.vertex(e.b), geo.hexCenter(land), e.id);
+    for (final coast in ground.coasts) {
+      PaintedSkin.coast(canvas, coast, ground.geo.scale);
     }
   }
 
@@ -815,7 +850,7 @@ class _BoardPainter extends CustomPainter {
 
   double get u => geo.scale;
 
-  void _paintBeach(Canvas canvas, bool paintedCoast, List<(Edge, int)> coastEdges, double now) {
+  void _paintBeach(Canvas canvas, bool paintedCoast, List<List<Offset>> coasts, double now) {
     final board = game.board;
     // Sea hexes only keep a faint outline, so the water runs through them.
     for (final h in board.hexes) {
@@ -830,11 +865,10 @@ class _BoardPainter extends CustomPainter {
 
     if (paintedCoast) {
       final shoreline = Path();
-      for (final (e, _) in coastEdges) {
-        final a = geo.vertex(e.a), b = geo.vertex(e.b);
-        shoreline..moveTo(a.dx, a.dy)..lineTo(b.dx, b.dy);
+      for (final coast in coasts) {
+        shoreline.addPath(PaintedSkin.roundedCoast(coast, u), Offset.zero);
       }
-      if (coastEdges.isNotEmpty) PaintedSkin.shallows(canvas, shoreline, u);
+      if (coasts.isNotEmpty) PaintedSkin.shallows(canvas, shoreline, u);
     } else {
       Path coast(double scale) {
         final all = Path();
@@ -963,12 +997,12 @@ class _BoardPainter extends CustomPainter {
 
     if (!layeredGround) {
       final paintedCoast = PaintedSkin.coastReady;
-      final coastEdges = paintedCoast
-          ? _PaintedGround(geo, game.fog).exposedEdges()
-          : const <(Edge, int)>[];
-      _paintBeach(canvas, paintedCoast, coastEdges, now);
-      for (final (e, land) in coastEdges) {
-        PaintedSkin.coast(canvas, geo.vertex(e.a), geo.vertex(e.b), geo.hexCenter(land), e.id);
+      final coasts = paintedCoast
+          ? _PaintedGround(geo, game.fog).coasts
+          : const <List<Offset>>[];
+      _paintBeach(canvas, paintedCoast, coasts, now);
+      for (final coast in coasts) {
+        PaintedSkin.coast(canvas, coast, u);
       }
       _paintTerrain(canvas, now);
     }
