@@ -355,6 +355,9 @@ class _GameScreenState extends State<GameScreen> {
                 bottom: false,
                 child: LayoutBuilder(builder: (context, box) {
                   // Full-board mode (double-tap the board): nothing but the board.
+                  // Double-tap in your own layout: the side panels go, the
+                  // players at the top and the cards at the bottom stay.
+                  if (_fullBoard.value && GameLayout.instance.custom) return _dockLayout(box, sidesHidden: true);
                   if (_fullBoard.value) return _boardArea(full: true);
                   // The player's own layout: panels dragged to the sides, or tucked away.
                   if (GameLayout.instance.custom) return _dockLayout(box);
@@ -723,9 +726,10 @@ class _GameScreenState extends State<GameScreen> {
   /// What's being dragged in layout editing, to light up the edges.
   final _dragging = ValueNotifier<Panel?>(null);
 
-  Widget _dockLayout(BoxConstraints box) {
+  Widget _dockLayout(BoxConstraints box, {bool sidesHidden = false}) {
     final l = GameLayout.instance;
     Widget side(Dock d) {
+      if (sidesHidden && (d == Dock.left || d == Dock.right)) return const SizedBox.shrink();
       final panels = [for (final p in Panel.values) if (l.dockOf(p) == d) p];
       if (panels.isEmpty) return const SizedBox.shrink();
       final parts = [for (final p in panels) _dockPanel(p, d)];

@@ -312,7 +312,9 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
       return InteractiveViewer(
         transformationController: _zoom,
         minScale: 1,
-        maxScale: 3,
+        // Pinch in far for a close look; double-tap still goes to a
+        // comfortable zoom.
+        maxScale: 8,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapUp: (d) => _onTap(geo, targets, d.localPosition, size),
