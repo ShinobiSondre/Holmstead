@@ -12,7 +12,9 @@ import 'package:hexlands/engine/settings.dart';
 import 'package:hexlands/store/plus.dart';
 import 'package:hexlands/ui/game_controller.dart';
 import 'package:hexlands/ui/game_layout.dart';
+import 'package:hexlands/ui/detailed_tiles.dart';
 import 'package:hexlands/ui/game_screen.dart';
+import 'package:hexlands/ui/painted_skin.dart';
 import 'package:hexlands/ui/plus_screen.dart';
 import 'package:hexlands/ui/setup_screen.dart';
 
@@ -135,6 +137,17 @@ void main() {
         GameLayout.instance.set(toolbar: ToolbarPlace.bottom, history: HistoryPlace.line);
       }, skip: !_on);
     }
+
+    // The detailed skin (beta): painted tiles and tinted pieces.
+    testWidgets('$phone: detailed skin', (tester) async {
+      Plus.instance.ownedForTests = true;
+      TileStyle.instance.value = true;
+      await tester.runAsync(PaintedSkin.load);
+      await shoot(tester, '$phone-skin-beta', size,
+          () => MaterialApp(debugShowCheckedModeBanner: false, home: GameScreen(controller: game(4, moves: 200))),
+          bar: bottomBar(phone));
+      Plus.instance.ownedForTests = false;
+    }, skip: !_on);
 
     testWidgets('$phone: Plus page', (tester) async {
       Plus.instance.ownedForTests = true;
