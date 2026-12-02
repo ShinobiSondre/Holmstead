@@ -1429,7 +1429,6 @@ class GameController extends ChangeNotifier {
   bool roadOrShipAt(int e) {
     final phase = game.phase;
     if (phase != Phase.setupRoad && phase != Phase.roadBuilding) return false;
-    if (mode == BuildMode.ship) return false;
     final p = game.currentPlayer;
     if (game.players[p].shipsLeft == 0) return false;
     return _freeRoadSpots(p).contains(e) && game.legalShipSpots(p).contains(e);

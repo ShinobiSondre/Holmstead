@@ -452,8 +452,10 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
     final c = widget.controller;
     // A road and a ship both fit and both are affordable: ask which. Only
     // water around: it's a ship (the only option).
-    final road = options.where((o) => o.kind == PieceKind.road && o.affordable).firstOrNull;
-    final ship = options.where((o) => o.kind == PieceKind.ship && o.affordable).firstOrNull;
+    // On a coast (both a road and a ship fit) always ask, whatever the
+    // cards: picking one you can't pay for says what's missing.
+    final road = options.where((o) => o.kind == PieceKind.road).firstOrNull;
+    final ship = options.where((o) => o.kind == PieceKind.ship).firstOrNull;
     if (road != null && ship != null && at != null) {
       _chooseRoadOrShip(at).then((isShip) {
         if (isShip != null && mounted) c.quickBuild(isShip ? ship : road);
