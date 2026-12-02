@@ -249,8 +249,8 @@ class SkinsPicker extends StatelessWidget {
             const SizedBox(width: 8),
             const BetaBadge(),
           ]),
-          subtitle: Text(tr('Hand-painted tiles, and painted houses, cities and roads in your color. Still being finished.',
-              'Håndmalte ruter, og malte hus, byer og veier i din farge. Er fortsatt under arbeid.')),
+          subtitle: Text(tr('Hand-painted tiles, a rolling painted sea, and houses, cities, ships and roads in your color. Still being finished.',
+              'Håndmalte ruter, et malt hav i bevegelse, og hus, byer, skip og veier i din farge. Er fortsatt under arbeid.')),
           value: TileStyle.instance.value && plus.owned,
           onChanged: (v) async {
             if (!await requirePlus(context, tr('Detailed tiles', 'Detaljerte ruter'))) return;

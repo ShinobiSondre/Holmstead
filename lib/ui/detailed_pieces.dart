@@ -252,6 +252,7 @@ class DetailedPieces {
   /// shields and a striped sail in the player's color, oars rowing, the sail
   /// filling, rocking on the waves. [face]: 1 sails right, -1 left.
   static void ship(Canvas canvas, Offset at, double u, Color c, double now, {int face = 1, int seed = 0}) {
+    if (PaintedSkin.ready) return PaintedSkin.ship(canvas, at, u, c, _time(now), face: face, seed: seed);
     final k = u / 80;
     final t = _time(now);
     final ph = seed * 2.1;

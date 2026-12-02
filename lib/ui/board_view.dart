@@ -144,8 +144,12 @@ class _OceanPainter extends CustomPainter {
           stops: const [0.1, 0.5, 1],
         ).createShader(rect),
     );
+    // The detailed skin (beta): the painted sea, rolling.
+    if (PaintedSkin.on) {
+      PaintedSkin.sea(canvas, rect, time.value, light);
+    }
     final caustics = shader;
-    if (caustics != null) {
+    if (caustics != null && !PaintedSkin.on) {
       caustics
         ..setFloat(0, time.value % 1000)
         ..setFloat(1, max(24.0, size.shortestSide / 11));
@@ -739,8 +743,9 @@ class _BoardPainter extends CustomPainter {
         ClassicTiles.paint(canvas, h.id, h.terrain, path, geo.hexPath(h, 0.97 * 0.86), center, u * 0.97 * 0.86);
         continue;
       }
-      if (detailed && DetailedTiles.supports(h.terrain)) {
-        if (PaintedSkin.ready && PaintedSkin.supports(h.terrain)) {
+      final painted = detailed && PaintedSkin.ready && PaintedSkin.supports(h.terrain);
+      if (painted || (detailed && DetailedTiles.supports(h.terrain))) {
+        if (painted) {
           PaintedSkin.tile(canvas, h.id, h.terrain, path);
         } else {
           DetailedTiles.paint(canvas, h.id, h.terrain, path, center, u, now, color);
@@ -760,7 +765,7 @@ class _BoardPainter extends CustomPainter {
               ..style = PaintingStyle.stroke
               ..strokeWidth = u * 0.05);
       }
-      if (detailed && DetailedTiles.supports(h.terrain)) {
+      if (painted || (detailed && DetailedTiles.supports(h.terrain))) {
         // The tile shows what it gives; no symbol needed.
       } else if (h.terrain == Terrain.pasture) {
         PiecePainter.sheep(canvas, center - Offset(0, u * 0.5), u * 0.46, Palette.darker(color, 0.3).withValues(alpha: 0.75));
