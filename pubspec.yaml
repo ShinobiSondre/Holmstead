@@ -74,6 +74,7 @@ flutter:
 
   assets:
     - assets/audio/
+    - assets/skin_beta/
 
   shaders:
     - shaders/caustics.frag

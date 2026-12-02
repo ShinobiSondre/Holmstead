@@ -11,6 +11,7 @@ import 'game_controller.dart';
 import 'classic_tiles.dart';
 import 'detailed_tiles.dart';
 import 'detailed_pieces.dart';
+import 'painted_skin.dart';
 import 'piece_styles.dart';
 import 'photos.dart';
 import 'weather.dart';
@@ -739,7 +740,11 @@ class _BoardPainter extends CustomPainter {
         continue;
       }
       if (detailed && DetailedTiles.supports(h.terrain)) {
-        DetailedTiles.paint(canvas, h.id, h.terrain, path, center, u, now, color);
+        if (PaintedSkin.ready && PaintedSkin.supports(h.terrain)) {
+          PaintedSkin.tile(canvas, h.id, h.terrain, path);
+        } else {
+          DetailedTiles.paint(canvas, h.id, h.terrain, path, center, u, now, color);
+        }
         canvas.drawPath(
             path,
             Paint()
@@ -1189,7 +1194,7 @@ class _BoardPainter extends CustomPainter {
       ..strokeJoin = StrokeJoin.round);
   }
 
-  void _drawRobber(Canvas canvas, Offset c) => robberFigure(canvas, c, u);
+  void _drawRobber(Canvas canvas, Offset c) => PaintedSkin.on ? PaintedSkin.robber(canvas, c, u) : robberFigure(canvas, c, u);
 
   static void robberFigure(Canvas canvas, Offset c, double u, {double squash = 1}) {
     final paint = Paint()..color = const Color(0xFF3A3A3A);

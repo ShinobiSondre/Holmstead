@@ -75,7 +75,7 @@ class PlusScreen extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           _perk(Icons.auto_awesome, tr('Picture effects', 'Bildeeffekter'), tr('Eight animated effects round your picture, and animated GIFs. Everyone in your games sees them.', 'Åtte animerte effekter rundt bildet ditt, og animerte GIF-er. Alle i spillene dine ser dem.')),
-          _perk(Icons.forest, tr('Living, detailed tiles', 'Levende, detaljerte ruter'), tr('Swaying forests, wandering sheep, waving wheat, a smoking kiln and snowy peaks.', 'Skog som svaier, sauer som vandrer, korn som bølger, en rykende teglovn og snødekte fjell.')),
+          _perk(Icons.forest, tr('Detailed skin (beta)', 'Detaljert skin (beta)'), tr('Hand-painted tiles, and painted houses and roads in your color.', 'Håndmalte ruter, og malte hus og veier i din farge.')),
           _perk(Icons.palette, tr('Board themes', 'Brettemaer'), tr('Autumn, Winter, Volcano, Candy and Tropics.', 'Høst, Vinter, Vulkan, Godteri og Tropene.')),
           _perk(Icons.color_lens, tr('18 more player colors', '18 flere spillerfarger'), tr('Pink, teal, gold, black, navy and more.', 'Rosa, turkis, gull, svart, marine og flere.')),
           _perk(Icons.edit_location_alt, tr('Map maker', 'Kartlager'), tr('Draw your own islands and play them with anyone.', 'Tegn dine egne øyer og spill dem med hvem som helst.')),
@@ -243,8 +243,14 @@ class SkinsPicker extends StatelessWidget {
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           secondary: const Icon(Icons.forest, color: Palette.accent),
-          title: Text(tr('Living, detailed tiles', 'Levende, detaljerte ruter'), style: const TextStyle(fontWeight: FontWeight.w800)),
-          subtitle: Text(tr('Trees sway, sheep wander, wheat waves. Works with every theme.', 'Trær svaier, sauer vandrer, kornet bølger. Virker med alle temaer.')),
+          key: const ValueKey('detailed-skin'),
+          title: Row(children: [
+            Flexible(child: Text(tr('Detailed skin', 'Detaljert skin'), style: const TextStyle(fontWeight: FontWeight.w800))),
+            const SizedBox(width: 8),
+            const BetaBadge(),
+          ]),
+          subtitle: Text(tr('Hand-painted tiles, and painted houses, cities and roads in your color. Still being finished.',
+              'Håndmalte ruter, og malte hus, byer og veier i din farge. Er fortsatt under arbeid.')),
           value: TileStyle.instance.value && plus.owned,
           onChanged: (v) async {
             if (!await requirePlus(context, tr('Detailed tiles', 'Detaljerte ruter'))) return;
@@ -255,7 +261,7 @@ class SkinsPicker extends StatelessWidget {
           contentPadding: EdgeInsets.zero,
           secondary: const Icon(Icons.animation, color: Palette.accent),
           title: Text(tr('Tile animations', 'Animasjoner på rutene'), style: const TextStyle(fontWeight: FontWeight.w800)),
-          subtitle: Text(tr('Off: the detailed tiles stay still.', 'Av: de detaljerte rutene står stille.')),
+          subtitle: Text(tr('Off: carts, ships and smoke stay still.', 'Av: vogner, skip og røyk står stille.')),
           value: TileStyle.moving.value,
           onChanged: TileStyle.instance.value && plus.owned ? (v) => TileStyle.instance.setMoving(v) : null,
         ),
@@ -508,4 +514,16 @@ class _SparklePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SparklePainter old) => old.t != t;
+}
+
+/// A small "BETA" marker for skins that are not finished yet.
+class BetaBadge extends StatelessWidget {
+  const BetaBadge({super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: BoxDecoration(color: const Color(0xFFE65100), borderRadius: BorderRadius.circular(6)),
+        child: const Text('BETA', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 0.8)),
+      );
 }

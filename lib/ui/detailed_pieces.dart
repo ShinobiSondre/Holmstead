@@ -8,6 +8,7 @@ import '../engine/types.dart';
 import 'detailed_tiles.dart';
 import 'palette.dart';
 import 'piece_style_art.dart';
+import 'painted_skin.dart';
 import 'piece_styles.dart';
 import 'pieces.dart';
 
@@ -167,6 +168,7 @@ class DetailedPieces {
   /// A gravel road with wheel ruts, fenced on both sides in the player's color.
   /// In another house style ([style]), that style's road.
   static void road(Canvas canvas, int edge, Offset a, Offset b, Color color, {PieceStyle style = PieceStyle.farm}) {
+    if (style == PieceStyle.farm && PaintedSkin.ready) return PaintedSkin.road(canvas, a, b, color);
     final d = b - a;
     final k = d.distance / 80; // An edge is as long as a tile is wide (80 in the design).
     canvas.save();
@@ -185,6 +187,7 @@ class DetailedPieces {
   /// A road being laid: the fenced gravel road appears from [a] towards [b],
   /// [k] of the way (0 to 1).
   static void roadGrowing(Canvas canvas, int edge, Offset a, Offset b, Color color, double k, {PieceStyle style = PieceStyle.farm}) {
+    if (style == PieceStyle.farm && PaintedSkin.ready) return PaintedSkin.road(canvas, a, b, color, k: k);
     final d = b - a;
     final scale = d.distance / 80;
     canvas.save();
@@ -484,6 +487,7 @@ class DetailedPieces {
       canvas.restore();
       return;
     }
+    if (PaintedSkin.ready) return PaintedSkin.building(canvas, at, size, color, city);
     if (city) {
       DetailedPieces.city(canvas, at, size, color, now);
     } else {

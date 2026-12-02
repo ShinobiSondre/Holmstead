@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'net/profile_file.dart';
 import 'net/saved_games.dart';
+import 'ui/painted_skin.dart';
 import 'ui/i18n.dart';
 import 'ui/placement_help.dart';
 import 'ui/palette.dart';
@@ -33,6 +34,7 @@ Future<void> main() async {
   } catch (_) {}
   try {
     await TileStyle.instance.load();
+    PaintedSkin.load();
     await ClassicTiles.instance.load();
   } catch (_) {}
   try {
