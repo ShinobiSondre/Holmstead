@@ -123,6 +123,24 @@ class PaintedSkin {
   // clearly (only a touch lighter, so black and dark blue still show stones).
   static Color _roadTint(Color player) => Color.lerp(player, Colors.white, 0.12)!;
 
+  // Road stones already colored per player. A color filter on a textured
+  // mesh or path (connected roads, junctions) is ignored on some phones, so
+  // those roads came out grey-white; the color is baked into the picture.
+  static final _tinted = <(ui.Image, int), ui.Image>{};
+
+  static ui.Image _tintedImage(ui.Image art, Color tint) {
+    final key = (art, tint.toARGB32());
+    final known = _tinted[key];
+    if (known != null) return known;
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder).drawImage(art, Offset.zero, Paint()
+      ..colorFilter = ColorFilter.mode(tint, BlendMode.modulate));
+    final picture = recorder.endRecording();
+    final image = picture.toImageSync(art.width, art.height);
+    picture.dispose();
+    return _tinted[key] = image;
+  }
+
   /// One straight cobbled road from [a] to [b]; [k] of it laid (0 to 1),
   /// from [a], while it is being built.
   static void cobbleStrip(Canvas canvas, Offset a, Offset b, double unit, Color player, {double k = 1}) {
@@ -210,8 +228,7 @@ class PaintedSkin {
     void draw(ui.Image art, Color? tint) {
       final paint = Paint()
         ..filterQuality = FilterQuality.medium
-        ..shader = ImageShader(art, TileMode.mirror, TileMode.clamp, matrix);
-      if (tint != null) paint.colorFilter = ColorFilter.mode(tint, BlendMode.modulate);
+        ..shader = ImageShader(tint == null ? art : _tintedImage(art, tint), TileMode.mirror, TileMode.clamp, matrix);
       canvas.drawVertices(mesh, BlendMode.srcOver, paint);
     }
     draw(base, null);
@@ -257,10 +274,9 @@ class PaintedSkin {
       fill
         ..color = Colors.white
         ..filterQuality = FilterQuality.medium
-        ..shader = ImageShader(image, TileMode.mirror, TileMode.mirror,
+        ..shader = ImageShader(_tintedImage(image, tint), TileMode.mirror, TileMode.mirror,
           Float64List.fromList([scale, 0, 0, 0, 0, scale, 0, 0, 0, 0, 1, 0,
-            center.dx, center.dy, 0, 1]))
-        ..colorFilter = ColorFilter.mode(tint, BlendMode.modulate);
+            center.dx, center.dy, 0, 1]));
     }
     canvas.drawPath(inner, fill);
   }
