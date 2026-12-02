@@ -1229,7 +1229,7 @@ class _BoardPainter extends CustomPainter {
       }
     }
 
-    if (!PaintedSkin.on || TileStyle.moving.value) _islandLife(canvas, size);
+    if (TileStyle.decor) _islandLife(canvas, size);
     _drawTargets(canvas);
     final acting = selectedKnight;
     if (acting != null) {

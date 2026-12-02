@@ -119,18 +119,23 @@ class PaintedSkin {
     }
   }
 
-  static Color _roadTint(Color player) => Color.lerp(Colors.white, player, 0.60)!;
+  // The stones are stored grey, so the player's own color comes through
+  // clearly (only a touch lighter, so black and dark blue still show stones).
+  static Color _roadTint(Color player) => Color.lerp(player, Colors.white, 0.12)!;
 
-  static void cobbleStrip(Canvas canvas, Offset a, Offset b, double unit, Color player) {
+  /// One straight cobbled road from [a] to [b]; [k] of it laid (0 to 1),
+  /// from [a], while it is being built.
+  static void cobbleStrip(Canvas canvas, Offset a, Offset b, double unit, Color player, {double k = 1}) {
     final delta = b - a;
     final length = delta.distance;
-    if (length <= 0) return;
+    if (length <= 0 || k <= 0) return;
     final base = _roadBase!, inner = _roadCenter!;
     final h = unit * 0.188;
     final dst = Rect.fromLTWH(0, -h / 2, length, h);
     canvas.save();
     canvas.translate(a.dx, a.dy);
     canvas.rotate(atan2(delta.dy, delta.dx));
+    if (k < 1) canvas.clipRect(Rect.fromLTWH(0, -h, length * k, h * 2));
     canvas.drawImageRect(base, _all(base), dst, _smooth);
     canvas.drawImageRect(inner, _all(inner), dst, Paint()
       ..filterQuality = FilterQuality.medium

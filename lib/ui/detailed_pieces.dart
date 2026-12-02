@@ -41,7 +41,7 @@ class DetailedPieces {
     ..strokeWidth = w
     ..strokeJoin = StrokeJoin.round;
 
-  static double _time(double now) => TileStyle.moving.value ? now : 4.0;
+  static double _time(double now) => TileStyle.decor ? now : 4.0;
 
   /// How much bigger than the 80-point design the pieces are drawn.
   static const _houseScale = 1.35, _roadWidth = 1.4, _cartScale = 1.3;
@@ -168,6 +168,9 @@ class DetailedPieces {
   /// A gravel road with wheel ruts, fenced on both sides in the player's color.
   /// In another house style ([style]), that style's road.
   static void road(Canvas canvas, int edge, Offset a, Offset b, Color color, {PieceStyle style = PieceStyle.farm}) {
+    if (style == PieceStyle.farm && PaintedSkin.cobbleReady) {
+      return PaintedSkin.cobbleStrip(canvas, a, b, (b - a).distance, color);
+    }
     if (style == PieceStyle.farm && PaintedSkin.ready) return PaintedSkin.road(canvas, a, b, color);
     final d = b - a;
     final k = d.distance / 80; // An edge is as long as a tile is wide (80 in the design).
@@ -187,6 +190,11 @@ class DetailedPieces {
   /// A road being laid: the fenced gravel road appears from [a] towards [b],
   /// [k] of the way (0 to 1).
   static void roadGrowing(Canvas canvas, int edge, Offset a, Offset b, Color color, double k, {PieceStyle style = PieceStyle.farm}) {
+    // The Golden Valley roads: the same cobbles (in the player's color) it
+    // will be once it has landed.
+    if (style == PieceStyle.farm && PaintedSkin.cobbleReady) {
+      return PaintedSkin.cobbleStrip(canvas, a, b, (b - a).distance, color, k: k);
+    }
     if (style == PieceStyle.farm && PaintedSkin.ready) return PaintedSkin.road(canvas, a, b, color, k: k);
     final d = b - a;
     final scale = d.distance / 80;
@@ -347,7 +355,7 @@ class DetailedPieces {
   /// Players drawn in another house style ([styles]) have no horse carts.
   static void carts(Canvas canvas, Game game, Offset Function(int vertex) at, List<Color> colors, double u, double now,
       {List<PieceStyle> styles = const []}) {
-    if (!TileStyle.moving.value) return;
+    if (!TileStyle.decor) return;
     _styles = styles;
     // Decoration only: if anything goes wrong here, the houses, cities and
     // everything else on the board must still be drawn.

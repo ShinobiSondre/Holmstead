@@ -258,14 +258,6 @@ class SkinsPicker extends StatelessWidget {
             TileStyle.instance.set(v);
           },
         ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          secondary: const Icon(Icons.animation, color: Palette.accent),
-          title: Text(tr('Tile animations', 'Animasjoner på rutene'), style: const TextStyle(fontWeight: FontWeight.w800)),
-          subtitle: Text(tr('Off: waves, ships, carts and smoke stay still.', 'Av: bølger, skip, vogner og røyk står stille.')),
-          value: TileStyle.moving.value,
-          onChanged: TileStyle.instance.value && TileStyle.canUse ? (v) => TileStyle.instance.setMoving(v) : null,
-        ),
         const SizedBox(height: 8),
         Wrap(spacing: 10, runSpacing: 10, children: [
           for (final t in Themes.all) _ThemeCard(t),

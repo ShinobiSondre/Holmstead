@@ -20,15 +20,18 @@ class TileStyle extends ValueNotifier<bool> {
   static bool get canUse => Plus.instance.owned;
   static bool get on => instance.value && canUse;
 
-  /// Whether the detailed tiles move. Off, they are drawn as still pictures.
+  /// Whether the water moves (the sea and the surf on the beach). Always on:
+  /// the setting for it is gone.
   static final moving = ValueNotifier<bool>(true);
+
+  /// Whether things on the land move (swaying trees, sheep, carts, smoke,
+  /// seagulls). Removed: it only cluttered the board.
+  static const decor = false;
 
   Future<void> load() async {
     final flags = await SavedGames.flags();
     final v = flags['detailedTiles'];
     if (v is bool) value = v;
-    final m = flags['tileAnimations'];
-    if (m is bool) moving.value = m;
   }
 
   void set(bool on) {
@@ -36,10 +39,6 @@ class TileStyle extends ValueNotifier<bool> {
     SavedGames.setFlags({'detailedTiles': on});
   }
 
-  void setMoving(bool on) {
-    moving.value = on;
-    SavedGames.setFlags({'tileAnimations': on});
-  }
 }
 
 Color _light(Color c, double a) => Color.lerp(c, Colors.white, a)!;
@@ -58,7 +57,7 @@ class DetailedTiles {
   /// to [hex]. [time] in seconds; [base] is the terrain's (theme) color.
   static void paint(Canvas canvas, int id, Terrain t, Path hex, Offset c, double r, double time, Color base) {
     // Still tiles: a fixed moment in each tile's life (workers mid-path, smoke up).
-    if (!TileStyle.moving.value) time = 4.0;
+    if (!TileStyle.decor) time = 4.0;
     if ((r - _size).abs() > 0.01) {
       for (final p in _still.values) {
         p.dispose();
