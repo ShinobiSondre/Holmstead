@@ -955,15 +955,38 @@ class GameController extends ChangeNotifier {
 
   void _scheduleBot() {
     if (_disposed || bots.isEmpty || (_botTimer?.isActive ?? false)) return;
-    if (_botJob() == null) return;
-    // Give people time to see each move, and let the dice finish rolling.
-    var wait = const Duration(milliseconds: 850);
+    final job = _botJob();
+    if (job == null) return;
+    // Bots take a moment to think, like a person would, and let the dice
+    // finish rolling before they go on.
+    var wait = job.$2.isEmpty ? const Duration(milliseconds: 850) : _thinkTime(job.$2.first);
     final d = diceShow;
     if (d != null && !d.done(DateTime.now())) {
       final left = DiceShow.length - DateTime.now().difference(d.start);
       if (left > wait) wait = left;
     }
     _botTimer = Timer(wait, _botStep);
+  }
+
+  final _thinkRng = Random();
+
+  /// How long a bot "thinks" before [a]: a bit longer for choices that
+  /// take a person longer (where to build, where to put the robber), and
+  /// never exactly the same twice.
+  Duration _thinkTime(GameAction a) {
+    final (lo, hi) = switch (a) {
+      RollDice() => (1400, 2800),
+      PlaceSettlement() || PlaceCity() when game.phase != Phase.main => (2000, 3400),
+      PlaceSettlement() || PlaceCity() || PlaceRoad() || PlaceShip() || MoveShip() => (1300, 2400),
+      MoveRobber() || DiscardCards() => (1800, 3200),
+      StealFrom() => (1000, 1800),
+      BankTrade() || ProposeTrade() || CounterTrade() => (1500, 2600),
+      RespondToTrade() || ConfirmTrade() || TakeCounter() => (1200, 2800),
+      BuyDevCard() || PlayKnight() || PlayRoadBuilding() || PlayYearOfPlenty() || PlayMonopoly() => (1200, 2200),
+      EndTurn() => (900, 1700),
+      _ => (1000, 1800),
+    };
+    return Duration(milliseconds: lo + _thinkRng.nextInt(hi - lo));
   }
 
   void _botStep() {
