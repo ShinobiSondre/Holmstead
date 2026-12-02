@@ -48,6 +48,7 @@ dependencies:
   firebase_messaging: '>=15.1.0 <18.0.0'
   qr_flutter: ^4.1.0
   mobile_scanner: ^7.0.0
+  speech_to_text: ^7.0.0
 
 dev_dependencies:
   flutter_test:

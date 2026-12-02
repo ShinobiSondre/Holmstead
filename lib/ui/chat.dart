@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../net/online_transport.dart';
+import 'package:speech_to_text/speech_to_text.dart';
 
 import 'game_controller.dart';
 import 'i18n.dart';
@@ -44,8 +45,52 @@ class ChatSheet extends StatefulWidget {
 class _ChatSheetState extends State<ChatSheet> {
   final _text = TextEditingController();
 
+  /// Talking instead of typing: tap the microphone, speak, and the words
+  /// appear in the message box (tap again, or pause, to stop).
+  final _speech = SpeechToText();
+  bool _listening = false;
+  String _before = '';
+
+  Future<void> _toggleMic() async {
+    if (_listening) {
+      await _speech.stop();
+      if (mounted) setState(() => _listening = false);
+      return;
+    }
+    var ready = false;
+    try {
+      ready = await _speech.initialize(
+        onStatus: (s) {
+          if ((s == 'done' || s == 'notListening') && mounted) setState(() => _listening = false);
+        },
+        onError: (_) {
+          if (mounted) setState(() => _listening = false);
+        },
+      );
+    } catch (_) {}
+    if (!mounted) return;
+    if (!ready) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(tr("Couldn't start the microphone. Allow Holmstead to use it in your settings.",
+              'Kunne ikke starte mikrofonen. Gi Holmstead lov til å bruke den i innstillingene.'))));
+      return;
+    }
+    _before = _text.text.trim();
+    setState(() => _listening = true);
+    await _speech.listen(
+      localeId: Language.instance.norwegian ? 'nb_NO' : null,
+      listenOptions: SpeechListenOptions(partialResults: true, cancelOnError: true, listenMode: ListenMode.dictation),
+      onResult: (r) {
+        final said = r.recognizedWords;
+        final text = [if (_before.isNotEmpty) _before, said].join(' ');
+        _text.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: text.length));
+      },
+    );
+  }
+
   @override
   void dispose() {
+    _speech.cancel();
     _text.dispose();
     super.dispose();
   }
@@ -134,7 +179,7 @@ class _ChatSheetState extends State<ChatSheet> {
                       textInputAction: TextInputAction.send,
                       onSubmitted: (_) => _send(),
                       decoration: InputDecoration(
-                        hintText: tr('Write a message', 'Skriv en melding'),
+                        hintText: _listening ? tr('Listening… speak now', 'Lytter… snakk nå') : tr('Write a message', 'Skriv en melding'),
                         counterText: '',
                         filled: true,
                         fillColor: Colors.white,
@@ -142,6 +187,13 @@ class _ChatSheetState extends State<ChatSheet> {
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
                       ),
                     ),
+                  ),
+                  IconButton(
+                    key: const ValueKey('chat-mic'),
+                    tooltip: _listening ? tr('Stop listening', 'Slutt å lytte') : tr('Talk instead of typing', 'Snakk i stedet for å skrive'),
+                    onPressed: _toggleMic,
+                    style: _listening ? IconButton.styleFrom(backgroundColor: const Color(0xFFE53935)) : null,
+                    icon: Icon(_listening ? Icons.mic : Icons.mic_none, color: _listening ? Colors.white : Palette.accent, size: 26),
                   ),
                   IconButton(
                     key: const ValueKey('chat-gif'),
