@@ -19,6 +19,52 @@ import 'detailed_tiles.dart';
 class PaintedSkin {
   static final _images = <String, ui.Image>{};
   static bool _loading = false;
+  static ui.Image? _coastSheet;
+
+  static bool get coastReady => on && _coastSheet != null;
+
+  static Future<void> _loadCoast() async {
+    try {
+      final data = await rootBundle.load('assets/golden_valley_beta/shore.png');
+      final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
+      try {
+        final img = (await codec.getNextFrame()).image;
+        if (img.width == 4096 && img.height == 512) {
+          _coastSheet = img;
+        } else {
+          img.dispose();
+        }
+      } finally {
+        codec.dispose();
+      }
+    } catch (_) {
+      // Missing optional art leaves the existing coastline unchanged.
+    }
+  }
+
+  /// Sand is toward [landCenter]; the sheet's upper side blends into the sea.
+  static void coast(Canvas canvas, Offset a, Offset b, Offset landCenter, double time, int seed) {
+    final sheet = _coastSheet;
+    if (sheet == null) return;
+
+    final edge = b - a;
+    final mid = (a + b) / 2.0;
+    final toward = landCenter - mid;
+    if (edge.distanceSquared == 0 || toward.distanceSquared == 0) return;
+    final width = edge.distance;
+    final cross = edge.dx * toward.dy - edge.dy * toward.dx;
+    final angle = atan2(edge.dy, edge.dx) + (cross >= 0 ? 0.0 : pi);
+    final frame = TileStyle.moving.value ? ((time * 8).floor() + seed * 3) % 16 : seed % 16;
+    final src = Rect.fromLTWH((frame % 4) * 1024.0, (frame ~/ 4) * 128.0, 1024, 128);
+    final position = mid - toward / toward.distance * (width * 0.14);
+
+    canvas.save();
+    canvas.translate(position.dx, position.dy);
+    canvas.rotate(angle);
+    canvas.drawImageRect(sheet, src,
+        Rect.fromCenter(center: Offset.zero, width: width * 1.10, height: width * 0.40), _smooth);
+    canvas.restore();
+  }
 
   static const _tiles = {
     Terrain.forest: 'tile_forest',
@@ -53,6 +99,7 @@ class PaintedSkin {
         final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
         _images[name] = (await codec.getNextFrame()).image;
       }
+      await _loadCoast();
     } catch (_) {
       // No pictures (tests without assets): the drawn tiles stay.
     } finally {

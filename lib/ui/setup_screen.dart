@@ -4,6 +4,7 @@ import 'dart:io' show Platform;
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'golden_valley_ui.dart';
 import 'package:flutter/material.dart';
 
 import '../engine/bot.dart';
@@ -1096,7 +1097,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
                   duration: const Duration(milliseconds: 180),
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   decoration: BoxDecoration(
-                    color: on ? Colors.white : Colors.white.withValues(alpha: 0.14),
+                    color: on ? (GoldenValleyUi.enabled(context) ? GoldenValleyUi.parchment : Colors.white) : Colors.white.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -1156,7 +1157,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
   }
 
   Widget _card(Widget child) => Material(
-        color: Palette.panel,
+        color: GoldenValleyUi.enabled(context) ? GoldenValleyUi.parchment : Palette.panel,
         borderRadius: BorderRadius.circular(14),
         elevation: 4,
         child: Padding(padding: const EdgeInsets.all(14), child: child),

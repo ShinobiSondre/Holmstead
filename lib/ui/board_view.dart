@@ -695,31 +695,43 @@ class _BoardPainter extends CustomPainter {
             ..strokeWidth = u * 0.025);
     }
 
-    Path coast(double scale) {
-      final all = Path();
-      for (final h in board.hexes) {
-        if (h.isLand) all.addPath(geo.hexPath(h, scale), Offset.zero);
+    final paintedCoast = PaintedSkin.coastReady;
+    if (!paintedCoast) {
+      Path coast(double scale) {
+        final all = Path();
+        for (final h in board.hexes) {
+          if (h.isLand) all.addPath(geo.hexPath(h, scale), Offset.zero);
+        }
+        return all;
       }
-      return all;
-    }
 
-    canvas.drawPath(coast(1.55), Paint()..color = const Color(0xFFA0F0E6).withValues(alpha: 0.32));
-    for (var k = 0; k < 3; k++) {
-      final p = (now * 0.25 + k / 3) % 1.0;
-      final ripple = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = u * 0.035
-        ..color = Colors.white.withValues(alpha: 0.5 * sin(p * pi));
-      for (final h in board.hexes) {
-        if (h.isLand) canvas.drawPath(geo.hexPath(h, 1.18 + 0.32 * p), ripple);
+      canvas.drawPath(coast(1.55), Paint()..color = const Color(0xFFA0F0E6).withValues(alpha: 0.32));
+      for (var k = 0; k < 3; k++) {
+        final p = (now * 0.25 + k / 3) % 1.0;
+        final ripple = Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = u * 0.035
+          ..color = Colors.white.withValues(alpha: 0.5 * sin(p * pi));
+        for (final h in board.hexes) {
+          if (h.isLand) canvas.drawPath(geo.hexPath(h, 1.18 + 0.32 * p), ripple);
+        }
       }
+      canvas.drawPath(coast(1.19 + 0.025 * sin(now * 1.6)), Paint()..color = Colors.white.withValues(alpha: 0.55));
     }
-    canvas.drawPath(coast(1.19 + 0.025 * sin(now * 1.6)), Paint()..color = Colors.white.withValues(alpha: 0.55));
 
     // Beach rim under the land.
     final sand = Paint()..color = Palette.sand;
     for (final h in board.hexes) {
       if (h.isLand && !game.fog.contains(h.id)) canvas.drawPath(geo.hexPath(h, 1.13), sand);
+    }
+
+    if (paintedCoast) {
+      for (final e in board.edges) {
+        // Shared land-land edges are not shoreline, even under fog.
+        final land = e.hexes.where((id) => board.hexes[id].isLand).toList();
+        if (land.length != 1 || game.fog.contains(land.single)) continue;
+        PaintedSkin.coast(canvas, geo.vertex(e.a), geo.vertex(e.b), geo.hexCenter(land.single), now, e.id);
+      }
     }
 
     var rolled = game.hasRolled ? game.lastRoll : null;
@@ -734,6 +746,19 @@ class _BoardPainter extends CustomPainter {
     final detailed = TileStyle.on;
     // Holmstead Plus: the classic board, painted tiles in cream frames.
     final classic = ClassicTiles.on;
+    if (detailed && PaintedSkin.ready && !classic) {
+      // Just enough contact shadow to separate the painted tiles without
+      // changing hit targets, gaps, or the footprint of the board.
+      final shadow = Paint()
+        ..color = const Color(0x65302115)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, (u * 0.024).clamp(0.5, 1.8).toDouble());
+      final inset = Offset(u * 0.017, u * 0.021);
+      for (final h in board.hexes) {
+        if (h.isSea || game.fog.contains(h.id) || !PaintedSkin.supports(h.terrain)) continue;
+        canvas.drawPath(geo.hexPath(h, 0.975).shift(inset), shadow);
+      }
+    }
+
     for (final h in board.hexes) {
       if (h.isSea || game.fog.contains(h.id)) continue;
       final path = geo.hexPath(h, 0.97);

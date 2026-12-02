@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'ui/golden_valley_ui.dart';
 import 'net/profile_file.dart';
 import 'net/saved_games.dart';
 import 'ui/painted_skin.dart';
@@ -71,7 +72,9 @@ class HolmsteadApp extends StatelessWidget {
       theme: ThemeData(useMaterial3: true, colorSchemeSeed: Palette.oceanBottom),
       home: const SetupScreen(),
       navigatorObservers: [updaterRouteObserver],
-      builder: (context, child) => UpdateOverlay(child: InviteBanner(child: child ?? const SizedBox.shrink())),
+      builder: (context, child) => GoldenValleyUi(
+        child: UpdateOverlay(child: InviteBanner(child: child ?? const SizedBox.shrink())),
+      ),
     );
   }
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'golden_valley_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -31,13 +32,17 @@ class _LobbyScaffold extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
           title: Text(title),
-          backgroundColor: Palette.oceanTop,
+          backgroundColor: GoldenValleyUi.enabled(context) ? GoldenValleyUi.walnut : Palette.oceanTop,
           foregroundColor: Colors.white,
           actions: const [HowToPlayButton()],
         ),
         body: Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
+          decoration: BoxDecoration(
+            image: GoldenValleyUi.enabled(context) ? const DecorationImage(
+              image: AssetImage('${GoldenValleyUi.path}/lobby.jpg'), fit: BoxFit.cover,
+              colorFilter: ColorFilter.mode(Color(0x33000000), BlendMode.srcOver),
+            ) : null,
+            gradient: const LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [Palette.oceanTop, Palette.oceanBottom],
@@ -50,7 +55,7 @@ class _LobbyScaffold extends StatelessWidget {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 480),
                   child: Material(
-                    color: Palette.panel,
+                    color: GoldenValleyUi.enabled(context) ? GoldenValleyUi.parchment : Palette.panel,
                     borderRadius: BorderRadius.circular(14),
                     elevation: 4,
                     child: Padding(padding: const EdgeInsets.all(18), child: child),

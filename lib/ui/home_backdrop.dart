@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'golden_valley_ui.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../engine/types.dart';
@@ -37,8 +38,13 @@ class HomeBackdrop extends StatefulWidget {
 
 class _HomeBackdropState extends State<HomeBackdrop> with SingleTickerProviderStateMixin<HomeBackdrop>, _Clock<HomeBackdrop> {
   @override
-  Widget build(BuildContext context) =>
-      RepaintBoundary(child: CustomPaint(painter: _SeaPainter(seconds), size: Size.infinite));
+  Widget build(BuildContext context) {
+    final original = RepaintBoundary(child: CustomPaint(painter: _SeaPainter(seconds), size: Size.infinite));
+    if (!GoldenValleyUi.enabled(context)) return original;
+    return Image.asset('${GoldenValleyUi.path}/home.jpg', fit: BoxFit.cover,
+      color: const Color(0x33000000), colorBlendMode: BlendMode.srcOver,
+      errorBuilder: (_, _, _) => original);
+  }
 }
 
 class _SeaPainter extends CustomPainter {

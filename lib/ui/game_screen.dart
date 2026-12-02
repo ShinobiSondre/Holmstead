@@ -2,6 +2,7 @@ import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'golden_valley_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
@@ -1316,6 +1317,12 @@ class _RoundButton extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         margin: const EdgeInsets.all(2),
         decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.28), borderRadius: BorderRadius.circular(24)),
+        foregroundDecoration: GoldenValleyUi.enabled(context)
+            ? BoxDecoration(
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: GoldenValleyUi.brass.withValues(alpha: 0.58)),
+              )
+            : null,
         child: child,
       );
 }

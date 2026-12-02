@@ -1,0 +1,92 @@
+{
+  "card_back.png": {
+    "width": 200,
+    "height": 280,
+    "format": "PNG",
+    "sha256": "341160bd3551eb1ed95e122ab45c43f1835c8ce69acdd969a25e4bd3a60ffbca"
+  },
+  "card_brick.png": {
+    "width": 200,
+    "height": 280,
+    "format": "PNG",
+    "sha256": "8e329c37453851876ddd610c93763dcc7cab8c55134e7a5d23c2495dc47e0c20"
+  },
+  "card_cloth.png": {
+    "width": 200,
+    "height": 280,
+    "format": "PNG",
+    "sha256": "498f5e263ea068d5d7a2af10239c7f78c70a70f2215f6a50360b45e00b16a774"
+  },
+  "card_coin.png": {
+    "width": 200,
+    "height": 280,
+    "format": "PNG",
+    "sha256": "2cbfa806ce7311ddae2c8d540a0afce469118f035a61f7d48482ec9b8793f93d"
+  },
+  "card_fish.png": {
+    "width": 200,
+    "height": 280,
+    "format": "PNG",
+    "sha256": "14f0a3102ff5c1eb41f7a4f820ef1de2d1492c92686de584226b0016404c79f2"
+  },
+  "card_frame.png": {
+    "width": 200,
+    "height": 280,
+    "format": "PNG",
+    "sha256": "c2ec15cfb15ddde0bde6e87453b604e697abbe5b85a3cc7dcdc8c37a8bf72dd7"
+  },
+  "card_ore.png": {
+    "width": 200,
+    "height": 280,
+    "format": "PNG",
+    "sha256": "3d7694a69bf9cc0363f0bfad23b37ab244c8a4b87d9647051bdeb0042870f50e"
+  },
+  "card_paper.png": {
+    "width": 200,
+    "height": 280,
+    "format": "PNG",
+    "sha256": "8befc312393641236dbc3714d2123a758a43c2c94015596ef16e054f255f76f7"
+  },
+  "card_sheep.png": {
+    "width": 200,
+    "height": 280,
+    "format": "PNG",
+    "sha256": "22537449e44ecb7042f4384d15dc982a352f3f14b9d299922dfbe91d4287ac79"
+  },
+  "card_wheat.png": {
+    "width": 200,
+    "height": 280,
+    "format": "PNG",
+    "sha256": "b05bbabec045e3f444ac1b950db11219d9f486860ebc1a79cd57fcecb8a3b728"
+  },
+  "card_wood.png": {
+    "width": 200,
+    "height": 280,
+    "format": "PNG",
+    "sha256": "85e053acb64438576fb697c93e7cf130a849473068d92486879285cefcc54dcf"
+  },
+  "die.png": {
+    "width": 192,
+    "height": 192,
+    "format": "PNG",
+    "sha256": "0061d7eb62fc5f2a4d7a2e2a71a32965c369da566ded216bba259504432af1c2"
+  },
+  "home.jpg": {
+    "width": 1254,
+    "height": 1254,
+    "format": "JPEG",
+    "sha256": "a07fcff148dd6b19aa88cef62a9df0445f591828fada9e7d7c70e7da5d9459eb"
+  },
+  "lobby.jpg": {
+    "width": 1254,
+    "height": 1254,
+    "format": "JPEG",
+    "sha256": "e04e0867b11438a86f9b267f0d51c53a785b173f392465753e0ac74f687127bf"
+  },
+  "shore.png": {
+    "width": 4096,
+    "height": 512,
+    "format": "PNG",
+    "sha256": "7ab5331732eea15060013d020de07c82a1b735da56eb58325a96f55452112166"
+  }
+}

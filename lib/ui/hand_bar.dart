@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'golden_valley_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../engine/actions.dart';
@@ -875,7 +876,7 @@ class BarButton extends StatelessWidget {
         message: tooltip,
         child: Material(
           color: Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: const BorderSide(color: Palette.panelBorder)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: GoldenValleyUi.enabled(context) ? GoldenValleyUi.brass : Palette.panelBorder)),
           child: InkWell(
             borderRadius: BorderRadius.circular(10),
             onTap: onTap,
@@ -923,7 +924,10 @@ class _ActionButton extends StatelessWidget {
             color: selected ? const Color(0xFFFFE9A8) : Colors.white,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
-              side: BorderSide(color: selected ? Palette.gold : Palette.panelBorder, width: selected ? 2.5 : 1),
+              side: BorderSide(
+                color: selected ? Palette.gold : (GoldenValleyUi.enabled(context) ? GoldenValleyUi.brass : Palette.panelBorder),
+                width: selected ? 2.5 : 1,
+              ),
             ),
             child: InkWell(
               borderRadius: BorderRadius.circular(10),
