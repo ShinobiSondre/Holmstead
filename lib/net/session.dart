@@ -910,6 +910,12 @@ class ClientSession extends ChangeNotifier {
     if (_closed || stage == ClientStage.ended) return;
     final game = joined;
     if (game == null) return;
+    // A room kept on the server is still there: go straight back into the
+    // lobby (going to another app drops the connection).
+    if (onServer && stage == ClientStage.lobby) {
+      await _reconnect(tr('Reconnecting...', 'Kobler til igjen...'));
+      return;
+    }
     if (stage != ClientStage.playing && stage != ClientStage.reconnecting) {
       stage = ClientStage.scanning;
       message = tr('Lost the connection to the host.', 'Mistet forbindelsen til verten.');

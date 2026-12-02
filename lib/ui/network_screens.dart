@@ -11,6 +11,8 @@ import 'game_screen.dart';
 import '../net/friends.dart';
 import 'friends_screen.dart';
 import '../engine/settings.dart';
+import '../engine/bot.dart';
+import 'game_controller.dart';
 import 'how_to_play.dart';
 import 'lobby_widgets.dart';
 import 'palette.dart';
@@ -244,6 +246,7 @@ class _HostLobbyScreenState extends State<HostLobbyScreen> {
               label: Text(tr('Add a computer player', 'Legg til en datamaskin')),
             ),
           ),
+        if (seats.any((x) => x.isBot)) const BotLevelPicker(),
         if (seats.length < maxPlayers)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
@@ -405,8 +408,13 @@ class _JoinScreenState extends State<JoinScreen> {
 
   bool _autoJoined = false;
 
+  ClientStage? _lastStage;
+
   void _changed() {
     if (!mounted) return;
+    // Back to searching (the connection dropped): join again when found.
+    if (_session.stage == ClientStage.scanning && _lastStage != null && _lastStage != ClientStage.scanning) _autoJoined = false;
+    _lastStage = _session.stage;
     final want = widget.autoJoin;
     if (want != null && !_autoJoined && _session.stage == ClientStage.scanning) {
       final game = want == JoinScreen.joinFirst ? _session.found.firstOrNull : _session.found.where((g) => g.name == want).firstOrNull;
@@ -576,6 +584,7 @@ class _JoinScreenState extends State<JoinScreen> {
               label: Text(tr('Add a computer player', 'Legg til en datamaskinspiller')),
             ),
           ),
+        if (s.isOwner && s.lobbyBots.isNotEmpty) const BotLevelPicker(),
         if (s.isOwner) ...[
           const SizedBox(height: 8),
           SizedBox(
@@ -619,4 +628,37 @@ class _JoinScreenState extends State<JoinScreen> {
               : null,
         ),
       ]);
+}
+
+/// Noob / Medium / Expert for the computer players (remembered; the phone
+/// that runs the bots decides how they play).
+class BotLevelPicker extends StatefulWidget {
+  const BotLevelPicker({super.key});
+
+  @override
+  State<BotLevelPicker> createState() => _BotLevelPickerState();
+}
+
+class _BotLevelPickerState extends State<BotLevelPicker> {
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(left: 8, bottom: 4),
+        child: Row(children: [
+          Text(tr('Level', 'Nivå'), style: const TextStyle(color: Palette.inkSoft, fontWeight: FontWeight.w700)),
+          const SizedBox(width: 10),
+          Flexible(
+            child: SegmentedButton<BotLevel>(
+              key: const ValueKey('lobby-bot-level'),
+              showSelectedIcon: false,
+              style: const ButtonStyle(visualDensity: VisualDensity.compact),
+              segments: [for (final l in BotLevel.values) ButtonSegment(value: l, label: Text(botLevelName(l)))],
+              selected: {GameController.botLevel},
+              onSelectionChanged: (v) {
+                setState(() => GameController.botLevel = v.first);
+                SavedGames.setFlags({'botLevel': v.first.name});
+              },
+            ),
+          ),
+        ]),
+      );
 }
