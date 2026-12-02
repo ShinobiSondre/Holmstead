@@ -4,6 +4,7 @@ import 'dart:io' show Platform;
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'golden_valley_ui.dart';
 import 'package:flutter/material.dart';
 
 import '../engine/bot.dart';
@@ -946,6 +947,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
 
   @override
   Widget build(BuildContext context) {
+    final painted = GoldenValleyUi.enabled(context);
     return Scaffold(
       body: Stack(children: [
         const Positioned.fill(child: HomeBackdrop()),
@@ -959,8 +961,10 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
                   SizedBox(
                     width: double.infinity,
                     child: Wrap(
-                        alignment: WrapAlignment.spaceBetween,
+                        alignment: painted ? WrapAlignment.center : WrapAlignment.spaceBetween,
                         crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: painted ? 12 : 0,
+                        runSpacing: painted ? 9 : 0,
                         children: [
                     TextButton.icon(
                       key: _tourHowTo,
@@ -969,7 +973,9 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
                       icon: const Icon(Icons.menu_book),
                       label: Text(tr('How to play', 'Slik spiller du'), style: TextStyle(fontWeight: FontWeight.w800)),
                     ),
-                    Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (painted)
+                      AudioToggles(leading: _homeTourButton())
+                    else Row(mainAxisSize: MainAxisSize.min, children: [
                       IconButton(
                         key: _tourButton,
                         tooltip: tr('Show me around', 'Vis meg rundt'),
@@ -980,6 +986,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
                       const AudioToggles(),
                     ]),
                   ])),
+                  if (painted) const SizedBox(height: 8),
                   // The logo, with Plus beside it when there's room (else under it).
                   Wrap(
                     alignment: WrapAlignment.center,
@@ -1059,7 +1066,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
                               width: double.infinity,
                               height: 52,
                               child: FilledButton.icon(
-                                style: FilledButton.styleFrom(backgroundColor: Palette.accent),
+                                style: FilledButton.styleFrom(backgroundColor: painted ? Colors.transparent : Palette.accent),
                                 onPressed: _start,
                                 icon: const Icon(Icons.play_arrow),
                                 label: Text(tr('Start pass & play', 'Start spill på én telefon'),
@@ -1078,6 +1085,14 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
     );
   }
 
+  Widget _homeTourButton() => IconButton(
+    key: _tourButton,
+    tooltip: tr('Show me around', 'Vis meg rundt'),
+    color: GoldenValleyUi.parchment,
+    onPressed: _tour,
+    icon: const Icon(Icons.tour),
+  );
+
   /// Play here, open online rooms, and the ranking.
   int _tab = 0;
 
@@ -1085,6 +1100,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
         listenable: Friends.instance,
         builder: (context, _) {
           final waiting = Friends.instance.requests.length + Friends.instance.invites.length;
+          final painted = GoldenValleyUi.enabled(context);
           Widget tab(int i, IconData icon, String label, {int badge = 0}) {
             final on = _tab == i;
             return Expanded(
@@ -1095,20 +1111,22 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
                   padding: const EdgeInsets.symmetric(vertical: 8),
-                  decoration: BoxDecoration(
-                    color: on ? Colors.white : Colors.white.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
+                  foregroundDecoration: painted ? GoldenValleyUi.surface(12, selected: on) : null,
+                  decoration: painted
+                      ? GoldenValleyUi.surface(12, selected: on, solid: on, rim: false).copyWith(
+                          color: on ? null : Colors.white.withValues(alpha: 0.14))
+                      : BoxDecoration(color: on ? Colors.white : Colors.white.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(12)),
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
                     Badge(
                       isLabelVisible: badge > 0,
                       label: Text('$badge'),
-                      child: Icon(icon, color: on ? Palette.oceanBottom : Colors.white, size: 22),
+                      child: Icon(icon, color: on ? (painted ? GoldenValleyUi.parchment : Palette.oceanBottom) : Colors.white, size: 22),
                     ),
                     const SizedBox(height: 2),
                     FittedBox(
                       child: Text(label,
-                          style: TextStyle(color: on ? Palette.oceanBottom : Colors.white, fontWeight: FontWeight.w800, fontSize: 12.5)),
+                          style: TextStyle(color: on ? (painted ? GoldenValleyUi.parchment : Palette.oceanBottom) : Colors.white, fontWeight: FontWeight.w800, fontSize: 12.5)),
                     ),
                   ]),
                 ),
@@ -1118,11 +1136,11 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
 
           return Row(children: [
             tab(0, Icons.home, tr('Play', 'Spill')),
-            const SizedBox(width: 6),
+            SizedBox(width: painted ? 9 : 6),
             tab(1, Icons.public, tr('Rooms', 'Rom')),
-            const SizedBox(width: 6),
+            SizedBox(width: painted ? 9 : 6),
             tab(2, Icons.people, tr('Friends', 'Venner'), badge: waiting),
-            const SizedBox(width: 6),
+            SizedBox(width: painted ? 9 : 6),
             tab(3, Icons.emoji_events, tr('Ranking', 'Rangering')),
           ]);
         },
@@ -1156,7 +1174,7 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
   }
 
   Widget _card(Widget child) => Material(
-        color: Palette.panel,
+        color: GoldenValleyUi.enabled(context) ? GoldenValleyUi.parchment : Palette.panel,
         borderRadius: BorderRadius.circular(14),
         elevation: 4,
         child: Padding(padding: const EdgeInsets.all(14), child: child),
@@ -1452,7 +1470,10 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
         Row(key: _tourOnline, children: [
           Expanded(
             child: FilledButton.icon(
-              style: FilledButton.styleFrom(backgroundColor: Palette.accent, minimumSize: const Size(0, 46)),
+              style: FilledButton.styleFrom(
+                backgroundColor: GoldenValleyUi.enabled(context) ? Colors.transparent : Palette.accent,
+                minimumSize: const Size(0, 46),
+              ),
               onPressed: _hostOnline,
               icon: const Icon(Icons.public),
               label: FittedBox(child: Text(tr('Host online', 'Vert på nett'), style: const TextStyle(fontWeight: FontWeight.w800))),
@@ -1461,7 +1482,10 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
           const SizedBox(width: 8),
           Expanded(
             child: FilledButton.icon(
-              style: FilledButton.styleFrom(backgroundColor: Palette.oceanBottom, minimumSize: const Size(0, 46)),
+              style: FilledButton.styleFrom(
+                backgroundColor: GoldenValleyUi.enabled(context) ? Colors.transparent : Palette.oceanBottom,
+                minimumSize: const Size(0, 46),
+              ),
               onPressed: _joinOnline,
               icon: const Icon(Icons.vpn_key),
               label: FittedBox(child: Text(tr('Join with code', 'Bli med med kode'), style: const TextStyle(fontWeight: FontWeight.w800))),
@@ -1473,7 +1497,9 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
         Row(key: _tourBluetooth, children: [
           Expanded(
             child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 44),
+              ),
               onPressed: _host,
               icon: const Icon(Icons.bluetooth),
               label: FittedBox(child: Text(tr('Bluetooth host', 'Bluetooth-vert'), style: const TextStyle(fontWeight: FontWeight.w800))),
@@ -1482,7 +1508,9 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
           const SizedBox(width: 8),
           Expanded(
             child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 44),
+              ),
               onPressed: _join,
               icon: const Icon(Icons.bluetooth_searching),
               label: FittedBox(child: Text(tr('Bluetooth join', 'Bli med via Bluetooth'), style: const TextStyle(fontWeight: FontWeight.w800))),

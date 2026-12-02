@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import 'i18n.dart';
+import 'golden_valley_ui.dart';
 import 'palette.dart';
 
 /// Whether the home screen shows the tour the first time the app opens
@@ -142,8 +143,9 @@ class _TourState extends State<_Tour> with SingleTickerProviderStateMixin {
 
   Widget _card(TourStep step) {
     final last = _i == widget.steps.length - 1;
+    final painted = GoldenValleyUi.enabled(context);
     return Material(
-      color: Colors.white,
+      color: painted ? GoldenValleyUi.parchment : Colors.white,
       elevation: 10,
       borderRadius: BorderRadius.circular(18),
       child: Padding(
@@ -165,8 +167,11 @@ class _TourState extends State<_Tour> with SingleTickerProviderStateMixin {
             Text('${_i + 1} / ${widget.steps.length}', style: const TextStyle(color: Palette.inkSoft, fontWeight: FontWeight.w700)),
             const Spacer(),
             if (!last) TextButton(onPressed: _close, child: Text(tr('Skip', 'Hopp over'))),
+            if (!last && painted) const SizedBox(width: 8),
             if (_i > 0) IconButton(tooltip: tr('Back', 'Tilbake'), onPressed: () => _show(_i - 1), icon: const Icon(Icons.chevron_left)),
+            if (_i > 0 && painted) const SizedBox(width: 8),
             FilledButton(
+              style: painted ? FilledButton.styleFrom(backgroundColor: Colors.transparent) : null,
               onPressed: () => _show(_i + 1),
               child: Text(last ? tr("Let's play!", 'Sett i gang!') : tr('Next', 'Neste')),
             ),

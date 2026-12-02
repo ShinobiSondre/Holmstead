@@ -17,7 +17,8 @@ class TileStyle extends ValueNotifier<bool> {
   static final instance = TileStyle();
 
   /// Whether the board draws detailed tiles right now.
-  static bool get on => instance.value && Plus.instance.owned;
+  static bool get canUse => Plus.instance.owned;
+  static bool get on => instance.value && canUse;
 
   /// Whether the detailed tiles move. Off, they are drawn as still pictures.
   static final moving = ValueNotifier<bool>(true);

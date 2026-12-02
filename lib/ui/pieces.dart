@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'golden_valley_ui.dart';
 import '../engine/types.dart';
 import 'palette.dart';
 
@@ -269,6 +270,10 @@ class DieFace extends StatelessWidget {
         height: size,
         decoration: BoxDecoration(
           color: color,
+          image: GoldenValleyUi.enabled(context) ? DecorationImage(
+            image: const AssetImage('${GoldenValleyUi.path}/die.png'), fit: BoxFit.fill,
+            colorFilter: color == Colors.white ? null : ColorFilter.mode(color.withValues(alpha: 0.62), BlendMode.multiply),
+          ) : null,
           borderRadius: BorderRadius.circular(size * 0.2),
           border: Border.all(color: Palette.panelBorder),
           boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 2, offset: Offset(0, 1))],

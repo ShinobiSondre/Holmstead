@@ -17,6 +17,7 @@ import 'pieces.dart';
 import 'recap.dart';
 import 'stats.dart';
 import 'i18n.dart';
+import 'golden_valley_ui.dart';
 
 /// A resource card with - and + under it.
 class ResourceStepper extends StatelessWidget {
@@ -428,8 +429,9 @@ class HandoffOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final v = c.viewer;
+    final painted = GoldenValleyUi.enabled(context);
     return Container(
-      color: Palette.oceanBottom.withValues(alpha: 0.96),
+      color: (painted ? GoldenValleyUi.lanternTeal : Palette.oceanBottom).withValues(alpha: 0.96),
       alignment: Alignment.center,
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         PlayerAvatar(c.nameOf(v), c.colorOf(v), size: 88),
@@ -439,7 +441,9 @@ class HandoffOverlay extends StatelessWidget {
             style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
         const SizedBox(height: 20),
         FilledButton.icon(
-          style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Palette.ink),
+          style: FilledButton.styleFrom(
+            backgroundColor: painted ? Colors.transparent : Colors.white,
+            foregroundColor: painted ? GoldenValleyUi.parchment : Palette.ink),
           onPressed: c.reveal,
           icon: const Icon(Icons.visibility),
           label: Text(tr("I'm ${c.nameOf(v)}, show my cards", "Jeg er ${c.nameOf(v)}, vis kortene mine")),

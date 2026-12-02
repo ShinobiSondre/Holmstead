@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'golden_valley_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../engine/actions.dart';
@@ -874,17 +875,18 @@ class BarButton extends StatelessWidget {
   Widget build(BuildContext context) => Tooltip(
         message: tooltip,
         child: Material(
-          color: Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: const BorderSide(color: Palette.panelBorder)),
+          color: GoldenValleyUi.enabled(context) ? GoldenValleyUi.lanternTeal : Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: GoldenValleyUi.enabled(context) ? BorderSide.none : const BorderSide(color: Palette.panelBorder)),
           child: InkWell(
             borderRadius: BorderRadius.circular(10),
             onTap: onTap,
             child: SizedBox(
               width: 38,
               height: 38,
-              child: Center(
-                child: Badge(isLabelVisible: badge > 0, label: Text('$badge'), child: Icon(icon, size: 20, color: color)),
-              ),
+              child: GoldenValleyUi.texture(context, Center(
+                child: Badge(isLabelVisible: badge > 0, label: Text('$badge'),
+                    child: Icon(icon, size: 20, color: GoldenValleyUi.enabled(context) ? GoldenValleyUi.parchment : color)),
+              ), 10, solid: true),
             ),
           ),
         ),
@@ -920,10 +922,15 @@ class _ActionButton extends StatelessWidget {
         child: Opacity(
           opacity: enabled ? 1 : 0.4,
           child: Material(
-            color: selected ? const Color(0xFFFFE9A8) : Colors.white,
+            color: GoldenValleyUi.enabled(context)
+                ? (selected ? GoldenValleyUi.activeIvory : GoldenValleyUi.buttonIvory)
+                : (selected ? const Color(0xFFFFE9A8) : Colors.white),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
-              side: BorderSide(color: selected ? Palette.gold : Palette.panelBorder, width: selected ? 2.5 : 1),
+              side: GoldenValleyUi.enabled(context) ? BorderSide.none : BorderSide(
+                color: selected ? Palette.gold : Palette.panelBorder,
+                width: selected ? 2.5 : 1,
+              ),
             ),
             child: InkWell(
               borderRadius: BorderRadius.circular(10),
@@ -931,7 +938,7 @@ class _ActionButton extends StatelessWidget {
               child: SizedBox(
                 width: size,
                 height: size,
-                child: Stack(children: [
+                child: GoldenValleyUi.texture(context, Stack(children: [
                   Center(child: child),
                   if (badge != null)
                     Positioned(
@@ -940,7 +947,7 @@ class _ActionButton extends StatelessWidget {
                       child: Text('$badge',
                           style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Palette.inkSoft)),
                     ),
-                ]),
+                ]), 10, selected: selected),
               ),
             ),
           ),
@@ -1063,18 +1070,23 @@ class _BigButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final enabled = onTap != null;
+    final painted = GoldenValleyUi.enabled(context);
     if (iconOnly) {
       return Tooltip(
         message: label,
         child: Opacity(
           opacity: enabled ? 1 : 0.45,
           child: Material(
-            color: color,
-            borderRadius: BorderRadius.circular(10),
+            color: painted ? GoldenValleyUi.actionTone(color) : color,
+            borderRadius: painted ? null : BorderRadius.circular(10),
+            shape: painted ? RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ) : null,
             child: InkWell(
               borderRadius: BorderRadius.circular(10),
               onTap: onTap ?? onBlocked,
-              child: SizedBox(width: 46, height: 38, child: Icon(icon, color: Colors.white, size: 24)),
+              child: SizedBox(width: 46, height: 38, child: GoldenValleyUi.texture(
+                context, Icon(icon, color: Colors.white, size: 24), 10)),
             ),
           ),
         ),
@@ -1086,7 +1098,7 @@ class _BigButton extends StatelessWidget {
         opacity: enabled ? 1 : 0.45,
         child: FilledButton.icon(
           style: FilledButton.styleFrom(
-            backgroundColor: color,
+            backgroundColor: painted ? Colors.transparent : color,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             padding: const EdgeInsets.symmetric(horizontal: 14),
           ),

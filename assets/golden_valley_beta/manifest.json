@@ -1,0 +1,134 @@
+{
+  "card_back.png": {
+    "width": 200,
+    "height": 280,
+    "format": "PNG",
+    "sha256": "341160bd3551eb1ed95e122ab45c43f1835c8ce69acdd969a25e4bd3a60ffbca"
+  },
+  "card_brick.png": {
+    "width": 200,
+    "height": 280,
+    "format": "PNG",
+    "sha256": "27966b06583549891f026c4bd2909df2c57a32fa8f41931b803bec738543ac3d"
+  },
+  "card_cloth.png": {
+    "width": 200,
+    "height": 280,
+    "format": "PNG",
+    "sha256": "ec662d0dc174cfc28eb22b98016337b0d35ce3e281354ab95fba96a3b0505b92"
+  },
+  "card_coin.png": {
+    "width": 200,
+    "height": 280,
+    "format": "PNG",
+    "sha256": "dc38edfb218b1f0e5932944a2ed6087cc5ee71890d9840126111f7c998e877b7"
+  },
+  "card_fish.png": {
+    "width": 200,
+    "height": 280,
+    "format": "PNG",
+    "sha256": "8b4a66cc346eace9de5651ea0bff85950b60ba4037686bcab4a1783ccd609ab3"
+  },
+  "card_frame.png": {
+    "width": 200,
+    "height": 280,
+    "format": "PNG",
+    "sha256": "fe73845e7b18f58a3fe3d0a6c95ab5952c7e08ab726a3059acf3bb7c6986d3f4"
+  },
+  "card_ore.png": {
+    "width": 200,
+    "height": 280,
+    "format": "PNG",
+    "sha256": "55ee9e75c89ca95c993d9eb6fd96bfcd9da27e24db0a377704e9c142f198f802"
+  },
+  "card_paper.png": {
+    "width": 200,
+    "height": 280,
+    "format": "PNG",
+    "sha256": "8bb1ea89f95b114d62d16a622d167e4ca40628445647ba4329d1ecc698d0dcc7"
+  },
+  "card_sheep.png": {
+    "width": 200,
+    "height": 280,
+    "format": "PNG",
+    "sha256": "523ee17b7beda7ca9d99488d569b5c54cf0b3f79e5af9d2760ee69a32fe054dc"
+  },
+  "card_wheat.png": {
+    "width": 200,
+    "height": 280,
+    "format": "PNG",
+    "sha256": "6b74e51de3830e62be2c17a50de7cefd7cb2d4e5ea8bb1a77f93401eb30da033"
+  },
+  "card_wood.png": {
+    "width": 200,
+    "height": 280,
+    "format": "PNG",
+    "sha256": "a7bdb7db37c5a2ba8616c9708d591be36de4c3499e6b26f93ac785a3454f89c1"
+  },
+  "die.png": {
+    "width": 192,
+    "height": 192,
+    "format": "PNG",
+    "sha256": "0061d7eb62fc5f2a4d7a2e2a71a32965c369da566ded216bba259504432af1c2"
+  },
+  "home.jpg": {
+    "width": 1254,
+    "height": 1254,
+    "format": "JPEG",
+    "sha256": "a07fcff148dd6b19aa88cef62a9df0445f591828fada9e7d7c70e7da5d9459eb"
+  },
+  "lantern_hollow_plaque.png": {
+    "width": 560,
+    "height": 149,
+    "format": "PNG",
+    "sha256": "de752100848fd6fa9248f6fb055db26cd952d25fadb97c9f1afaac9b269d61f5"
+  },
+  "lantern_plaque.png": {
+    "width": 560,
+    "height": 149,
+    "format": "PNG",
+    "sha256": "a512d1ee8015cb06244781a03298b1a1601d68b03937a3a47cb028e251536e69"
+  },
+  "lantern_round_rim.png": {
+    "width": 192,
+    "height": 192,
+    "format": "PNG",
+    "sha256": "91f4339cb546ee48cf20be8c0c3e4b141fa018dadea99f8b8ca586e57bc418df"
+  },
+  "lobby.jpg": {
+    "width": 1254,
+    "height": 1254,
+    "format": "JPEG",
+    "sha256": "e04e0867b11438a86f9b267f0d51c53a785b173f392465753e0ac74f687127bf"
+  },
+  "number_token.png": {
+    "width": 256,
+    "height": 256,
+    "format": "PNG",
+    "sha256": "4114a205183e633761bc5d8e3d749a79fee4738ec93601719f0269ed3c40edad"
+  },
+  "road_cobble_base.png": {
+    "width": 720,
+    "height": 80,
+    "format": "PNG",
+    "sha256": "d2a9cfda0b3348370192c2ada016df56524229db946e28e16ea1f60fbfba4884"
+  },
+  "road_cobble_center.png": {
+    "width": 720,
+    "height": 80,
+    "format": "PNG",
+    "sha256": "2e5e977d7019290b3ef3ea90fd9545aae44fc35dde5e9de94cbb714a850ea3be"
+  },
+  "road_cobbles.jpg": {
+    "width": 368,
+    "height": 69,
+    "format": "JPEG",
+    "sha256": "1a7b4b6b2d814439cfcedc163f33c67c52e1fedb9be945ba40a7c51e27bd627b"
+  },
+  "shore.png": {
+    "width": 4096,
+    "height": 512,
+    "format": "PNG",
+    "sha256": "7ab5331732eea15060013d020de07c82a1b735da56eb58325a96f55452112166"
+  }
+}

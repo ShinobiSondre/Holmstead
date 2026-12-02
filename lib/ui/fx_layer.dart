@@ -5,7 +5,9 @@ import 'package:flutter/scheduler.dart';
 
 import '../engine/types.dart';
 import 'game_controller.dart';
+import 'cards.dart';
 import 'i18n.dart';
+import 'golden_valley_ui.dart';
 import 'palette.dart';
 import 'panels.dart';
 import 'pieces.dart';
@@ -298,11 +300,16 @@ class _FxLayerState extends State<FxLayer> with SingleTickerProviderStateMixin<F
   /// A small card, outlined in the color of the player getting it.
   Widget _card(Resource? r, Color player) {
     final fill = r == null ? Palette.oceanBottom : Palette.resource(r);
+    final painted = GoldenValleyUi.enabled(context);
+    final flat = r == null
+        ? const Icon(Icons.question_mark, color: Colors.white, size: 20)
+        : Center(child: ResourceIcon(r, color: Palette.onColor(fill), size: 20));
     return Container(
       width: 34,
       height: 48,
       decoration: BoxDecoration(
         color: fill,
+        image: painted && r == null ? PaintedCardArt.back() : null,
         borderRadius: BorderRadius.circular(6),
         border: Border.all(color: player, width: 3.5),
         boxShadow: [
@@ -310,9 +317,10 @@ class _FxLayerState extends State<FxLayer> with SingleTickerProviderStateMixin<F
           const BoxShadow(color: Colors.black38, blurRadius: 3, offset: Offset(0, 2)),
         ],
       ),
-      child: r == null
-          ? const Icon(Icons.question_mark, color: Colors.white, size: 20)
-          : Center(child: ResourceIcon(r, color: Palette.onColor(fill), size: 20)),
+      child: painted
+          ? (r == null ? null : ClipRRect(borderRadius: BorderRadius.circular(2.5),
+              child: PaintedCardArt.resource(r, fallback: flat)))
+          : flat,
     );
   }
 
@@ -481,11 +489,12 @@ class _FxLayerState extends State<FxLayer> with SingleTickerProviderStateMixin<F
         height: w * 1.4,
         decoration: BoxDecoration(
           color: fill,
+          image: GoldenValleyUi.enabled(context) ? PaintedCardArt.back(fill) : null,
           borderRadius: BorderRadius.circular(w * 0.12),
           border: Border.all(color: player, width: w * 0.06),
           boxShadow: [BoxShadow(color: player.withValues(alpha: 0.6), blurRadius: 12)],
         ),
-        child: Icon(GameIcons.dev, color: Colors.white, size: w * 0.55),
+        child: GoldenValleyUi.enabled(context) ? null : Icon(GameIcons.dev, color: Colors.white, size: w * 0.55),
       );
 
   Widget _devFace(double w, double h, CardShow s, Color player) => Container(
@@ -494,6 +503,7 @@ class _FxLayerState extends State<FxLayer> with SingleTickerProviderStateMixin<F
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
           color: Colors.white,
+          image: GoldenValleyUi.enabled(context) ? PaintedCardArt.specialFace(s.color) : null,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: player, width: 5),
           boxShadow: [
@@ -512,12 +522,13 @@ class _FxLayerState extends State<FxLayer> with SingleTickerProviderStateMixin<F
           Text(s.title ?? '',
               textAlign: TextAlign.center,
               maxLines: 2,
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: Palette.ink, height: 1.1)),
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900,
+                color: GoldenValleyUi.enabled(context) ? GoldenValleyUi.parchment : Palette.ink, height: 1.1)),
           const SizedBox(height: 4),
           Text(c.nameOf(s.player),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Palette.darker(player, 0.35))),
+              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: GoldenValleyUi.enabled(context) ? GoldenValleyUi.parchment : Palette.darker(player, 0.35))),
         ]),
       );
 
@@ -933,10 +944,13 @@ Future<void> showEmojiPicker(BuildContext context, GameController c, {EmoteShow?
                     height: 58,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: GoldenValleyUi.enabled(context) ? GoldenValleyUi.buttonIvory : Colors.white,
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
-                          color: i == answering?.emoji ? Palette.accent : Palette.panelBorder, width: i == answering?.emoji ? 3 : 1),
+                          color: GoldenValleyUi.enabled(context)
+                              ? (i == answering?.emoji ? GoldenValleyUi.paleBrass : GoldenValleyUi.brass)
+                              : (i == answering?.emoji ? Palette.accent : Palette.panelBorder),
+                          width: i == answering?.emoji ? 3 : 1),
                     ),
                     child: Text(emojis[i], style: const TextStyle(fontSize: 32)),
                   ),

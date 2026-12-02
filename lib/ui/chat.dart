@@ -8,6 +8,7 @@ import 'package:speech_to_text/speech_to_text.dart';
 
 import 'game_controller.dart';
 import 'i18n.dart';
+import 'golden_valley_ui.dart';
 import 'palette.dart';
 import 'panels.dart';
 
@@ -150,7 +151,8 @@ class _ChatSheetState extends State<ChatSheet> {
                           Navigator.pop(context);
                           c.emote(i);
                         },
-                        child: SizedBox(width: 44, height: 44, child: Center(child: Text(emojis[i], style: const TextStyle(fontSize: 26)))),
+                        child: GoldenValleyUi.outline(context,
+                          SizedBox(width: 44, height: 44, child: Center(child: Text(emojis[i], style: const TextStyle(fontSize: 26)))), 12),
                       ),
                   ],
                 ),
@@ -253,15 +255,15 @@ Future<void> showEmojiReply(BuildContext context, GameController c, ChatLine lin
                 key: ValueKey('emoji-$e'),
                 borderRadius: BorderRadius.circular(14),
                 onTap: () => Navigator.pop(context, e),
-                child: Container(
+                child: GoldenValleyUi.outline(context, Container(
                   width: 52,
                   height: 52,
                   alignment: Alignment.center,
                   decoration: theirs.contains(e)
-                      ? BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: Palette.accent, width: 2))
+                      ? BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: GoldenValleyUi.enabled(context) ? null : Border.all(color: Palette.accent, width: 2))
                       : null,
                   child: Text(e, style: const TextStyle(fontSize: 30)),
-                ),
+                ), 14, selected: theirs.contains(e)),
               ),
           ]),
         ]),

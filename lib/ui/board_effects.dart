@@ -45,14 +45,22 @@ class _EffectsPainter extends CustomPainter {
           }
         case EffectKind.robber:
           if (e.hex == null) break;
-          if (e.fromHex != null && e.amount == 0) {
+          if (e.amount == 1 && _BoardPainter._usesPaintedRobber) {
+            if (e.fromHex != null && t < BoardEffect.landing) {
+              _sailingPirate(canvas, e.fromHex!, e.hex!, t / BoardEffect.landing);
+            } else {
+              final k = e.fromHex == null ? t : (t - BoardEffect.landing) / (1 - BoardEffect.landing);
+              _pirateArrival(canvas, geo.hexCenter(e.hex!), k);
+            }
+          } else if (e.fromHex != null && e.amount == 0) {
             if (t < BoardEffect.landing) {
               _hop(canvas, e.fromHex!, e.hex!, t / BoardEffect.landing);
             } else {
-              _robber(canvas, e.hex!, (t - BoardEffect.landing) / (1 - BoardEffect.landing));
+              _robber(canvas, e.hex!, (t - BoardEffect.landing) / (1 - BoardEffect.landing),
+                  painted: _BoardPainter._usesPaintedRobber);
             }
           } else {
-            _robber(canvas, e.hex!, t);
+            _robber(canvas, e.hex!, t, painted: e.amount == 0 && _BoardPainter._usesPaintedRobber);
           }
         case EffectKind.roadGlow:
           _roadGlow(canvas, e.player, t);
@@ -126,8 +134,71 @@ class _EffectsPainter extends CustomPainter {
     }
   }
 
+  final _seaRoutes = <(int, int), List<int>>{};
+
+  List<int> _seaRoute(int from, int to) => _seaRoutes.putIfAbsent((from, to), () {
+    final board = c.game.board;
+    final visits = <int>[from], prev = <int, int>{from: -1};
+    for (var i = 0; i < visits.length; i++) {
+      final at = visits[i];
+      if (at == to) {
+        final route = <int>[];
+        for (var p = at; p >= 0; p = prev[p]!) {
+          route.add(p);
+        }
+        return route.reversed.toList();
+      }
+      for (final next in board.hexes[at].neighbors) {
+        if (prev.containsKey(next) || !board.hexes[next].isSea || c.game.fog.contains(next)) continue;
+        prev[next] = at;
+        visits.add(next);
+      }
+    }
+    return const [];
+  });
+
+  void _sailingPirate(Canvas canvas, int from, int to, double k) {
+    final now = DateTime.now().millisecondsSinceEpoch / 1000.0;
+    final route = _seaRoute(from, to);
+    if (route.length < 2 || !TileStyle.moving.value) {
+      // Disconnected or unrevealed waters should never show a ship over land.
+      final at = geo.hexCenter(k < 0.5 ? from : to);
+      final f = (k * 2 - 1).abs();
+      canvas.saveLayer(Rect.fromCenter(center: at, width: u * 1.6, height: u * 2),
+          Paint()..color = Colors.white.withValues(alpha: f));
+      _BoardPainter._paintedPirate(canvas, at, u, now);
+      canvas.restore();
+      return;
+    }
+    final p = Curves.easeInOut.transform(k) * (route.length - 1);
+    final i = p.floor().clamp(0, route.length - 2).toInt();
+    final a = geo.hexCenter(route[i]), b = geo.hexCenter(route[i + 1]);
+    final at = Offset.lerp(a, b, p - i)!;
+    // Same orientation as the settled marker: no last-frame sprite flip.
+    _BoardPainter._paintedPirate(canvas, at, u, now);
+  }
+
+  void _pirateArrival(Canvas canvas, Offset at, double t) {
+    if (!TileStyle.moving.value) return;
+    final p = _out(t);
+    final ripple = Rect.fromCenter(center: at + Offset(0, u * 0.17),
+        width: u * (0.77 + p * 1.21), height: u * (0.35 + p * 0.22));
+    canvas.drawOval(ripple, Paint()
+      ..color = const Color(0xFFB5D9D6).withValues(alpha: 0.62 * (1 - t))
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = u * 0.045 * (1 - t));
+  }
+
   /// The robber jumping from its old hex to the new one in an arc.
   void _hop(Canvas canvas, int from, int to, double k) {
+    if (_BoardPainter._usesPaintedRobber) {
+      final a = _BoardPainter._robberAnchor(geo.hexCenter(from), u);
+      final b = _BoardPainter._robberAnchor(geo.hexCenter(to), u);
+      final ground = Offset.lerp(a, b, Curves.easeInOut.transform(k))!;
+      final rise = sin(k * pi);
+      _BoardPainter._paintedRobber(canvas, ground - Offset(0, rise * u * 1.3), ground, u, rise: rise);
+      return;
+    }
     final a = geo.hexCenter(from) + Offset(-u * 0.42, u * 0.12);
     final b = geo.hexCenter(to) + Offset(-u * 0.42, u * 0.12);
     final p = Offset.lerp(a, b, Curves.easeInOut.transform(k))!;
@@ -216,19 +287,23 @@ class _EffectsPainter extends CustomPainter {
   }
 
   /// The hex flashes red, shockwaves roll out and dust flies up.
-  void _robber(Canvas canvas, int hexId, double t) {
+  void _robber(Canvas canvas, int hexId, double t, {bool painted = false}) {
     final hex = c.game.board.hexes[hexId];
     final at = geo.hexCenter(hexId);
     final fade = 1 - t;
-    // Red flash, pulsing twice.
-    final flash = fade * (0.5 + 0.5 * cos(t * pi * 4)).abs();
-    canvas.drawPath(geo.hexPath(hex, 0.97), Paint()..color = const Color(0xFFD32F2F).withValues(alpha: 0.5 * flash));
+    if (!painted) {
+      // Classic landing flashes cover the hex; the painted number should
+      // instead stay readable beneath the smaller edge and dust effects.
+      final flash = fade * (0.5 + 0.5 * cos(t * pi * 4)).abs();
+      canvas.drawPath(geo.hexPath(hex, 0.97),
+          Paint()..color = const Color(0xFFD32F2F).withValues(alpha: 0.5 * flash));
+    }
     canvas.drawPath(
       geo.hexPath(hex, 0.97),
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = u * 0.08 * fade
-        ..color = const Color(0xFFB71C1C).withValues(alpha: fade),
+        ..strokeWidth = u * (painted ? 0.045 : 0.08) * fade
+        ..color = (painted ? const Color(0xFFC59055) : const Color(0xFFB71C1C)).withValues(alpha: fade),
     );
     // Shockwaves.
     for (var i = 0; i < 3; i++) {
@@ -274,7 +349,8 @@ class _EffectsPainter extends CustomPainter {
     final card = RRect.fromRectAndRadius(
         Rect.fromCenter(center: Offset.zero, width: u * 0.42, height: u * 0.58), Radius.circular(u * 0.07));
     canvas.drawRRect(card.shift(Offset(u * 0.03, u * 0.04)), Paint()..color = Colors.black.withValues(alpha: 0.25 * alpha));
-    canvas.drawRRect(card, Paint()..color = Palette.oceanBottom.withValues(alpha: alpha));
+    final paintedCard = PaintedSkin.drawCardBack(canvas, card, alpha);
+    if (!paintedCard) canvas.drawRRect(card, Paint()..color = Palette.oceanBottom.withValues(alpha: alpha));
     canvas.drawRRect(
       card,
       Paint()
@@ -282,8 +358,10 @@ class _EffectsPainter extends CustomPainter {
         ..strokeWidth = u * 0.05
         ..color = thief.withValues(alpha: alpha),
     );
-    PiecePainter.text(canvas, '?', Offset.zero,
-        TextStyle(fontSize: u * 0.36, fontWeight: FontWeight.w900, color: Colors.white.withValues(alpha: alpha)));
+    if (!paintedCard) {
+      PiecePainter.text(canvas, '?', Offset.zero,
+          TextStyle(fontSize: u * 0.36, fontWeight: FontWeight.w900, color: Colors.white.withValues(alpha: alpha)));
+    }
     canvas.restore();
   }
 
