@@ -892,6 +892,10 @@ class GameController extends ChangeNotifier {
 
   /// Seats played by the computer on this device (pass and play, or the host).
   final Set<int> bots;
+
+  /// How well the computer players play on this phone (chosen on the home
+  /// screen; the phone that runs the bots decides).
+  static BotLevel botLevel = BotLevel.medium;
   bool isBot(int p) => bots.contains(p);
 
   /// Whether this phone moves for the computer players. In a game kept on
@@ -926,7 +930,7 @@ class GameController extends ChangeNotifier {
     }
     if (offer != null) {
       for (final b in bots) {
-        final answer = botTradeAnswer(game, b);
+        final answer = botTradeAnswer(game, b, level: botLevel);
         if (answer != null) return (b, [answer, const RespondToTrade(false)]);
       }
     }
@@ -934,13 +938,13 @@ class GameController extends ChangeNotifier {
     if (game.phase == Phase.discard || game.phase == Phase.goldPick) {
       final owing = game.phase == Phase.discard ? game.pendingDiscards.keys : game.pendingGold.keys;
       for (final b in owing) {
-        if (bots.contains(b)) return (b, botMoves(game, b, _botRng));
+        if (bots.contains(b)) return (b, botMoves(game, b, _botRng, level: botLevel));
       }
       return null;
     }
     final p = actorNow(game);
     if (p == null || !bots.contains(p)) return null;
-    return (p, botMoves(game, p, _botRng, offerAge: DateTime.now().difference(_offerSince)));
+    return (p, botMoves(game, p, _botRng, offerAge: DateTime.now().difference(_offerSince), level: botLevel));
   }
 
   void _scheduleBot() {

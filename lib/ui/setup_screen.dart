@@ -384,6 +384,8 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
       });
 
   Future<void> _loadSaves() async {
+    final level = (await SavedGames.flags())['botLevel'];
+    GameController.botLevel = BotLevel.values.firstWhere((l) => l.name == level, orElse: () => BotLevel.medium);
     final local = await SavedGames.local();
     final hosted = await SavedGames.hosted();
     final joined = await SavedGames.lastJoined();
@@ -1189,6 +1191,41 @@ class _SetupScreenState extends State<SetupScreen> with RouteAware {
           ),
         const SizedBox(height: 8),
         for (var i = 0; i < _count; i++) _playerRow(i),
+        // How well the computer players play.
+        if (_bots.take(_count).any((b) => b)) ...[
+          const SizedBox(height: 8),
+          Row(children: [
+            const Icon(Icons.smart_toy, color: Palette.oceanBottom, size: 20),
+            const SizedBox(width: 8),
+            Text(tr('Computer players', 'Datamaskinspillere'), style: const TextStyle(fontWeight: FontWeight.w800)),
+            const Spacer(),
+            SegmentedButton<BotLevel>(
+              key: const ValueKey('bot-level'),
+              showSelectedIcon: false,
+              style: const ButtonStyle(visualDensity: VisualDensity.compact),
+              segments: [
+                for (final l in BotLevel.values) ButtonSegment(value: l, label: Text(botLevelName(l))),
+              ],
+              selected: {GameController.botLevel},
+              onSelectionChanged: (v) {
+                setState(() => GameController.botLevel = v.first);
+                SavedGames.setFlags({'botLevel': v.first.name});
+              },
+            ),
+          ]),
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+                switch (GameController.botLevel) {
+                  BotLevel.noob => tr('Plays almost at random. Good for learning.', 'Spiller nesten tilfeldig. Fint for å lære.'),
+                  BotLevel.medium => tr('Steady: good spots, saves up, trades spare cards.', 'Stødig: gode plasser, sparer opp, bytter kort den ikke trenger.'),
+                  BotLevel.expert => tr(
+                      'Plays to win: plans both first houses together, goes for harbors that fit, chases Great Road and Mightiest Army, counts cards, robs the leader.',
+                      'Spiller for å vinne: planlegger begge husene sammen, går for havner som passer, jakter Storveien og Mektigste hær, teller kort og raner lederen.'),
+                },
+                style: const TextStyle(color: Palette.inkSoft, fontSize: 12.5)),
+          ),
+        ],
       ]);
 
   Widget _playerRow(int i) => Padding(

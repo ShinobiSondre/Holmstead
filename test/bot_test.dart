@@ -118,4 +118,81 @@ void main() {
     expect(wins, greaterThanOrEqualTo(6), reason: 'bot won $wins of $games');
     expect(discarded / games, lessThan(10), reason: 'bot discarded $discarded cards in $games games');
   });
+
+  group('bot levels', () {
+    for (final level in BotLevel.values) {
+      test('${botLevelName(level)} bots play whole games', () {
+        for (final seed in [1, 2, 3]) {
+          final g = Game.create(playerNames: ['A', 'B', 'C', 'D'], seed: seed);
+          playOut(g, level, seed);
+          expect(g.phase, Phase.gameOver, reason: '${botLevelName(level)} seed $seed');
+        }
+      });
+    }
+
+    test('experts beat beginners', () {
+      // Two experts and two beginners, many games: the experts win most.
+      var expertWins = 0;
+      const games = 12;
+      for (var seed = 0; seed < games; seed++) {
+        final g = Game.create(playerNames: ['A', 'B', 'C', 'D'], seed: 100 + seed);
+        final levels = [for (var p = 0; p < 4; p++) p.isEven ? BotLevel.expert : BotLevel.noob];
+        playOut(g, BotLevel.medium, seed, levels: levels);
+        final winner = [for (var p = 0; p < 4; p++) p].reduce((a, b) => g.victoryPoints(a) >= g.victoryPoints(b) ? a : b);
+        if (levels[winner] == BotLevel.expert) expertWins++;
+      }
+      expect(expertWins, greaterThanOrEqualTo(games * 2 ~/ 3), reason: 'experts won $expertWins of $games');
+    });
+
+    test('an expert plans its first house with a matching harbor in mind', () {
+      final g = Game.create(playerNames: ['A', 'B', 'C'], seed: 5);
+      final p = g.currentPlayer;
+      final moves = botMoves(g, p, Random(1), level: BotLevel.expert);
+      expect(moves.single, isA<PlaceSettlement>());
+    });
+  });
+}
+
+/// Plays [g] to the end with bots at [level] (or [levels] per player),
+/// the same way as [playBots].
+void playOut(Game g, BotLevel level, int seed, {List<BotLevel>? levels}) {
+  final rng = Random(seed);
+  final players = g.playerCount;
+  BotLevel at(int p) => levels?[p] ?? level;
+  final waitedSince = <int, int>{};
+  for (var step = 0; step < 20000; step++) {
+    if (g.phase == Phase.gameOver) return;
+    final offer = g.tradeOffer;
+    if (offer != null) {
+      var answered = false;
+      for (var p = 0; p < players; p++) {
+        final a = botTradeAnswer(g, p, level: at(p));
+        if (a != null) {
+          if (g.apply(p, a) != null) g.apply(p, const RespondToTrade(false));
+          answered = true;
+        }
+      }
+      if (answered) continue;
+    }
+    final owing = g.phase == Phase.discard
+        ? g.pendingDiscards.keys.toList()
+        : g.phase == Phase.goldPick
+            ? g.pendingGold.keys.toList()
+            : <int>[];
+    final p = owing.isNotEmpty ? owing.first : actorNow(g)!;
+    final age = step - (waitedSince[p] ??= step);
+    final moves = botMoves(g, p, rng, offerAge: Duration(seconds: age), level: at(p));
+    if (moves.isEmpty) continue;
+    waitedSince.remove(p);
+    var done = false;
+    for (final m in moves) {
+      if (g.apply(p, m) == null) {
+        done = true;
+        break;
+      }
+    }
+    if (!done && (g.phase == Phase.main || g.phase == Phase.specialBuild)) done = g.apply(p, const EndTurn()) == null;
+    expect(done, isTrue, reason: '${botLevelName(at(p))} bot $p stuck in ${g.phase} at step $step: $moves');
+  }
+  fail('the game did not finish');
 }

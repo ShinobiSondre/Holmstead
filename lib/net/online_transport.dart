@@ -272,6 +272,13 @@ class OnlineClientLink implements TableLink {
       if (res.statusCode == 200) {
         final name = (jsonDecode(text) as Map)['name'] as String? ?? 'Holmstead game';
         _found.add([FoundGame(code, name, code)]);
+      } else if (res.statusCode == 404) {
+        // The room is gone (closed before it started, or ended): say so,
+        // instead of looking for it forever.
+        _scan?.cancel();
+        _scan = null;
+        _found.addError(const LinkException(
+            "That game isn't there any more: it was closed before it started, or it has ended."));
       } else {
         _found.add(const []);
       }

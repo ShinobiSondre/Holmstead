@@ -654,6 +654,12 @@ class ClientSession extends ChangeNotifier {
         ..add(link.found.listen((games) {
           found = games;
           notifyListeners();
+        }, onError: (Object e) {
+          // The game is gone: say so, and stop offering to go back to it.
+          found = [];
+          message = e is LinkException ? e.message : '$e';
+          _saveOnline(null);
+          notifyListeners();
         }))
         ..add(link.messages.listen(_onText))
         ..add(link.disconnected.listen((_) => _onDisconnected()));
