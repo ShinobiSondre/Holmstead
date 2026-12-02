@@ -274,7 +274,12 @@ class PaintedSkin {
     final angle = atan2(edge.dy, edge.dx) + (cross >= 0 ? 0.0 : pi);
     final frame = TileStyle.moving.value ? ((time * 8).floor() + seed * 3) % 16 : seed % 16;
     final src = Rect.fromLTWH((frame % 4) * 1024.0, (frame ~/ 4) * 128.0, 1024, 128);
-    final position = mid - toward / toward.distance * (width * 0.14);
+    // At phone scale the movement within the atlas alone is easy to
+    // miss. Let the original painted foam also run up and down the beach.
+    final wash = TileStyle.moving.value
+        ? (width * 0.065).clamp(0.6, 4.0) * sin(frame * pi / 8)
+        : 0.0;
+    final position = mid - toward / toward.distance * (width * 0.14 + wash);
 
     canvas.save();
     canvas.translate(position.dx, position.dy);
@@ -517,8 +522,8 @@ class PaintedSkin {
       final phase = elapsed * (0.43 + m.rate * 0.31) + m.phase;
       final swell = sin(phase);
       final glow = 0.50 + 0.50 * sin(phase - 0.75);
-      final x = rect.left + m.x + cos(phase) * (2.2 + m.depth * 1.8);
-      final y = rect.top + m.y + swell * (1.05 + m.depth * 2.0);
+      final x = rect.left + m.x + cos(phase) * (4.1 + m.depth * 3.5);
+      final y = rect.top + m.y + swell * (2.0 + m.depth * 3.0);
       final brush = 0.63 + 1.41 * m.depth;
       final width = 8 + 46 * m.length * m.length;
       final rise = (1.05 + 4.6 * m.depth) * (1 + 0.13 * swell);
