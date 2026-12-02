@@ -4,6 +4,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../store/plus.dart';
+
 import '../engine/board.dart';
 import '../engine/game.dart';
 import '../engine/types.dart';
@@ -70,7 +72,30 @@ class OceanBackdrop extends StatefulWidget {
 
 class _OceanBackdropState extends State<OceanBackdrop> with SingleTickerProviderStateMixin {
   final _time = ValueNotifier<double>(0);
-  late final _ticker = createTicker((e) => _time.value = e.inMicroseconds / 1e6);
+  late final _ticker = createTicker(_tick);
+  int? _paintSlot;
+
+  void _tick(Duration elapsed) {
+    if (PaintedSkin.on) {
+      // The slow offshore swells don't need one full-screen vector repaint
+      // per display refresh, particularly on high refresh-rate phones.
+      final slot = TileStyle.moving.value
+          ? (elapsed.inMicroseconds * 30 / Duration.microsecondsPerSecond).round()
+          : elapsed.inMinutes;
+      if (_paintSlot == slot) return;
+      _paintSlot = slot;
+    }
+    _time.value = elapsed.inMicroseconds / Duration.microsecondsPerSecond;
+  }
+
+  late final _appearance = Listenable.merge([
+    TileStyle.instance, TileStyle.moving, PaintedSkin.assetsLoaded, Plus.instance, Themes.instance,
+  ]);
+
+  void _refreshAppearance() {
+    _paintSlot = null;
+    if (mounted) setState(() {});
+  }
   ui.FragmentShader? _shader;
 
   @override
@@ -80,25 +105,33 @@ class _OceanBackdropState extends State<OceanBackdrop> with SingleTickerProvider
     _loadCaustics(() {
       if (mounted) setState(() => _shader = _causticsProgram?.fragmentShader());
     });
+    _appearance.addListener(_refreshAppearance);
     _ticker.start();
   }
 
   @override
   void dispose() {
+    _appearance.removeListener(_refreshAppearance);
     _ticker.dispose();
+    _shader?.dispose();
     _time.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) =>
-      RepaintBoundary(child: CustomPaint(painter: _OceanPainter(_time, _shader), size: Size.infinite));
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: CustomPaint(
+      painter: _OceanPainter(_time, _shader, (PaintedSkin.on, TileStyle.moving.value, Themes.instance.value)),
+      size: Size.infinite,
+    ),
+  );
 }
 
 class _OceanPainter extends CustomPainter {
   final ValueNotifier<double> time;
   final ui.FragmentShader? shader;
-  _OceanPainter(this.time, this.shader) : super(repaint: time);
+  final (bool, bool, String) appearance;
+  _OceanPainter(this.time, this.shader, this.appearance) : super(repaint: time);
 
   /// The water through the day, following the phone's clock: (hour,
   /// colors from the middle outwards, how bright the sea-floor light is,
@@ -177,12 +210,26 @@ class _OceanPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_OceanPainter old) => old.shader != shader;
+  bool shouldRepaint(_OceanPainter old) => old.shader != shader || old.appearance != appearance;
 }
 
 class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
   late final AnimationController _pulse =
       AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))..repeat(reverse: true);
+
+  // The shoreline sheet advances at 8 fps. Notify its layer only when the
+  // source frame changes, independently of input and gameplay animations.
+  static int _currentSurfFrame() => DateTime.now().millisecondsSinceEpoch ~/ 125 % 16;
+  late final _surfFrame = ValueNotifier<int>(_currentSurfFrame());
+  void _updateSurf() {
+    if (PaintedSkin.coastReady && TileStyle.moving.value) {
+      _surfFrame.value = _currentSurfFrame();
+    }
+  }
+  late final _appearance = Listenable.merge([
+    TileStyle.instance, TileStyle.moving, PaintedSkin.assetsLoaded,
+    ClassicTiles.instance, Plus.instance, Themes.instance,
+  ]);
 
   /// Pinch zoom, and the zoom-in that comes before placing on a phone.
   final _zoom = TransformationController();
@@ -209,6 +256,8 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
 
   void initState() {
     super.initState();
+    _appearance.addListener(_restyled);
+    _pulse.addListener(_updateSurf);
     PieceStyles.instance.addListener(_restyled);
     PhotoBook.instance.addListener(_restyled);
     _zoomAnim.addListener(() {
@@ -244,10 +293,12 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    _appearance.removeListener(_restyled);
     PieceStyles.instance.removeListener(_restyled);
     PhotoBook.instance.removeListener(_restyled);
     _fx.dispose();
     _pulse.dispose();
+    _surfFrame.dispose();
     _zoomAnim.dispose();
     _zoom.dispose();
     super.dispose();
@@ -321,6 +372,16 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
           if (mounted && !_fx.isAnimating) _fx.repeat();
         });
       }
+      // Keep the legacy and classic rendering paths unchanged. Only the
+      // full painted skin has both a sprite coastline and still terrain.
+      final layered = PaintedSkin.coastReady && !ClassicTiles.on;
+      final painter = _BoardPainter(c.game, c.pieceColors, geo, shown, _pulse, c.actingKnight, c.diceShow,
+          help: PlacementHelp.instance.value && c.controls(c.game.currentPlayer),
+          effects: c.effects,
+          styles: [for (var p = 0; p < c.game.playerCount; p++) PieceStyles.forPlayer(c, p)],
+          hints: _quickShow == null ? _buildHints(c) : BoardTargets.none,
+          layeredGround: layered);
+      final ground = layered ? _PaintedGround(geo, c.game.fog) : null;
       return InteractiveViewer(
         transformationController: _zoom,
         minScale: 1,
@@ -334,16 +395,19 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
             animation: _fx,
             builder: (context, child) => Transform.translate(offset: _shake(geo.scale), child: child),
             child: Stack(children: [
-              CustomPaint(
-                size: size,
-                painter: _BoardPainter(c.game, c.pieceColors, geo, shown, _pulse, c.actingKnight, c.diceShow,
-                    help: PlacementHelp.instance.value && c.controls(c.game.currentPlayer),
-                    effects: c.effects,
-                    styles: [for (var p = 0; p < c.game.playerCount; p++) PieceStyles.forPlayer(c, p)],
-                    hints: _quickShow == null ? _buildHints(c) : BoardTargets.none),
-              ),
+              if (ground != null) ...[
+                RepaintBoundary(child: CustomPaint(size: size, isComplex: true,
+                    painter: _PaintedGroundPainter(ground, painter, terrain: false))),
+                RepaintBoundary(child: CustomPaint(size: size, willChange: TileStyle.moving.value,
+                    painter: _PaintedSurfPainter(ground, _surfFrame))),
+                RepaintBoundary(key: const ValueKey('painted-terrain-layer'),
+                    child: CustomPaint(size: size, isComplex: true,
+                      painter: _PaintedGroundPainter(ground, painter, terrain: true))),
+              ],
+              RepaintBoundary(key: const ValueKey('board-gameplay-layer'),
+                  child: CustomPaint(size: size, painter: painter)),
               IgnorePointer(
-                child: CustomPaint(size: size, painter: _EffectsPainter(c, geo, _fx)),
+                child: RepaintBoundary(child: CustomPaint(size: size, painter: _EffectsPainter(c, geo, _fx))),
               ),
             ]),
           ),
@@ -638,12 +702,72 @@ class _BoardGeometry {
   }
 }
 
+/// Invalidation depends on the actual board, fog, fit, and palette, not
+/// on the timer, dice, hand, or whose turn it is.
+class _PaintedGround {
+  final _BoardGeometry geo;
+  final Set<int> fog;
+  final Color sand = Palette.sand;
+  _PaintedGround(this.geo, Set<int> fog) : fog = Set.of(fog);
+
+  List<(Edge, int)> exposedEdges() => [
+    for (final e in geo.board.edges)
+      if (e.hexes.where((id) => geo.board.hexes[id].isLand).toList() case [final id])
+        if (!fog.contains(id)) (e, id),
+  ];
+
+  bool sameAs(_PaintedGround old) => identical(geo.board, old.geo.board)
+      && geo.scale == old.geo.scale && geo.origin == old.geo.origin
+      && sand == old.sand && setEquals(fog, old.fog);
+}
+
+class _PaintedGroundPainter extends CustomPainter {
+  final _PaintedGround ground;
+  final _BoardPainter board;
+  final bool terrain;
+  _PaintedGroundPainter(this.ground, this.board, {required this.terrain});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (terrain) {
+      board._paintTerrain(canvas, 0);
+    } else {
+      board._paintBeach(canvas, true, ground.exposedEdges(), 0);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PaintedGroundPainter old) => terrain != old.terrain || !ground.sameAs(old.ground);
+}
+
+class _PaintedSurfPainter extends CustomPainter {
+  final _PaintedGround ground;
+  final ValueNotifier<int> frame;
+  final bool moving;
+  late final edges = ground.exposedEdges();
+  _PaintedSurfPainter(this.ground, this.frame)
+      : moving = TileStyle.moving.value,
+        super(repaint: TileStyle.moving.value ? frame : null);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final geo = ground.geo;
+    for (final (e, land) in edges) {
+      PaintedSkin.coast(canvas, geo.vertex(e.a), geo.vertex(e.b), geo.hexCenter(land), frame.value / 8, e.id);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PaintedSurfPainter old) => moving != old.moving || !ground.sameAs(old.ground);
+}
+
 class _BoardPainter extends CustomPainter {
   final Game game;
   final List<Color> colors;
   final _BoardGeometry geo;
   final BoardTargets targets;
   final Animation<double> pulse;
+  final bool layeredGround;
 
   /// Strongholds: the knight picked to act, ringed.
   final int? selectedKnight;
@@ -668,7 +792,7 @@ class _BoardPainter extends CustomPainter {
   PieceStyle _style(int p) => p < styles.length ? styles[p] : PieceStyle.farm;
 
   _BoardPainter(this.game, this.colors, this.geo, this.targets, this.pulse, this.selectedKnight, this.dice,
-      {this.help = false, this.effects = const [], this.styles = const [], this.hints = BoardTargets.none})
+      {this.help = false, this.effects = const [], this.styles = const [], this.hints = BoardTargets.none, this.layeredGround = false})
       : super(repaint: pulse);
 
   bool _arriving(EffectKind kind, bool Function(BoardEffect e) where, double until) {
@@ -683,14 +807,8 @@ class _BoardPainter extends CustomPainter {
 
   double get u => geo.scale;
 
-  @override
-  void paint(Canvas canvas, Size size) {
+  void _paintBeach(Canvas canvas, bool paintedCoast, List<(Edge, int)> coastEdges, double now) {
     final board = game.board;
-
-    // A calm lagoon: clear turquoise water, light rippling on the sea
-    // floor, lighter shallows round the island and foam lapping the beach.
-    final now = (DateTime.now().millisecondsSinceEpoch % 100000000) / 1000.0;
-
     // Sea hexes only keep a faint outline, so the water runs through them.
     for (final h in board.hexes) {
       if (!h.isSea) continue;
@@ -702,18 +820,11 @@ class _BoardPainter extends CustomPainter {
             ..strokeWidth = u * 0.025);
     }
 
-    final paintedCoast = PaintedSkin.coastReady;
-    // Only actual, visible, exposed edges get the shallows transition. Keep
-    // the unchanged coast sprite, sand, and all gameplay markings above it.
-    final coastEdges = <(Edge, int)>[];
     if (paintedCoast) {
       final shoreline = Path();
-      for (final e in board.edges) {
-        final land = e.hexes.where((id) => board.hexes[id].isLand).toList();
-        if (land.length != 1 || game.fog.contains(land.single)) continue;
+      for (final (e, _) in coastEdges) {
         final a = geo.vertex(e.a), b = geo.vertex(e.b);
         shoreline..moveTo(a.dx, a.dy)..lineTo(b.dx, b.dy);
-        coastEdges.add((e, land.single));
       }
       if (coastEdges.isNotEmpty) PaintedSkin.shallows(canvas, shoreline, u);
     } else {
@@ -744,19 +855,10 @@ class _BoardPainter extends CustomPainter {
     for (final h in board.hexes) {
       if (h.isLand && !game.fog.contains(h.id)) canvas.drawPath(geo.hexPath(h, 1.13), sand);
     }
+  }
 
-    for (final (e, land) in coastEdges) {
-      PaintedSkin.coast(canvas, geo.vertex(e.a), geo.vertex(e.b), geo.hexCenter(land), now, e.id);
-    }
-
-    var rolled = game.hasRolled ? game.lastRoll : null;
-    final d = dice;
-    if (rolled != null && d != null && d.d1 == rolled.$1 && d.d2 == rolled.$2 &&
-        DateTime.now().difference(d.start) < DiceShow.resultsAfter) {
-      rolled = null;
-    }
-    final rolledTotal = rolled == null ? null : rolled.$1 + rolled.$2;
-
+  void _paintTerrain(Canvas canvas, double now) {
+    final board = game.board;
     // Holmstead Plus: detailed tiles where trees sway and sheep wander.
     final detailed = TileStyle.on;
     // Holmstead Plus: the classic board, painted tiles in cream frames.
@@ -840,6 +942,37 @@ class _BoardPainter extends CustomPainter {
         canvas.drawLine(geo.vertex(e.a), geo.vertex(e.b), seam);
       }
     }
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final board = game.board;
+
+    // A calm lagoon: clear turquoise water, light rippling on the sea
+    // floor, lighter shallows round the island and foam lapping the beach.
+    final now = (DateTime.now().millisecondsSinceEpoch % 100000000) / 1000.0;
+
+    if (!layeredGround) {
+      final paintedCoast = PaintedSkin.coastReady;
+      final coastEdges = paintedCoast
+          ? _PaintedGround(geo, game.fog).exposedEdges()
+          : const <(Edge, int)>[];
+      _paintBeach(canvas, paintedCoast, coastEdges, now);
+      for (final (e, land) in coastEdges) {
+        PaintedSkin.coast(canvas, geo.vertex(e.a), geo.vertex(e.b), geo.hexCenter(land), now, e.id);
+      }
+      _paintTerrain(canvas, now);
+    }
+
+    var rolled = game.hasRolled ? game.lastRoll : null;
+    final d = dice;
+    if (rolled != null && d != null && d.d1 == rolled.$1 && d.d2 == rolled.$2 &&
+        DateTime.now().difference(d.start) < DiceShow.resultsAfter) {
+      rolled = null;
+    }
+    final rolledTotal = rolled == null ? null : rolled.$1 + rolled.$2;
+
+    final classic = ClassicTiles.on;
 
     // Holmstead Plus: weather over the island, under the numbers and pieces.
     if (Weather.on) {
