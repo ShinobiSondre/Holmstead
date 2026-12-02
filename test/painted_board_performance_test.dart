@@ -111,7 +111,7 @@ void main() {
     (GameMode.original, const Size(390, 820)),
     (GameMode.seafarers, const Size(760, 840)),
   ]) {
-    testWidgets('visible shoreline advances and recedes on ${mode.name}', (tester) async {
+    testWidgets('painted shoreline stays visible and still on ${mode.name}', (tester) async {
       Plus.instance.ownedForTests = true;
       TileStyle.instance.value = true;
       TileStyle.moving.value = true;
@@ -129,16 +129,10 @@ void main() {
       );
       addTearDown(controller.dispose);
 
-      const capture = ValueKey('captured-board');
-      await tester.pumpWidget(MaterialApp(home: Scaffold(body: RepaintBoundary(
-        key: capture,
-        child: Stack(fit: StackFit.expand, children: [
-          const ColoredBox(color: Color(0xFF1A5E73)),
-          BoardView(controller: controller),
-        ]),
-      ))));
+      await tester.pumpWidget(MaterialApp(home: Scaffold(
+        body: BoardView(controller: controller),
+      )));
 
-      final composite = tester.renderObject<RenderRepaintBoundary>(find.byKey(capture));
       final surf = tester.renderObject<RenderRepaintBoundary>(find.byKey(const ValueKey('painted-surf-layer')));
       final gameplay = tester.renderObject<RenderRepaintBoundary>(find.byKey(const ValueKey('board-gameplay-layer')));
       int paints(RenderRepaintBoundary b) => b.debugAsymmetricPaintCount + b.debugSymmetricPaintCount;
@@ -152,32 +146,22 @@ void main() {
       }))!;
 
       final beforeSurf = await pixels(surf);
-      final beforeBoard = await pixels(composite);
+      expect(beforeSurf.any((channel) => channel != 0), isTrue);
       final beforeGameplayPaints = paints(gameplay);
       final beforeSurfPaints = paints(surf);
       for (var i = 0; i < 60; i++) {
         await tester.pump(const Duration(microseconds: 8333));
       }
       expect(paints(gameplay) - beforeGameplayPaints, inInclusiveRange(13, 17));
-      expect(paints(surf) - beforeSurfPaints, inInclusiveRange(3, 5));
-      final afterSurf = await pixels(surf);
-      final afterBoard = await pixels(composite);
-      var visibleChanges = 0;
-      for (var i = 0; i < beforeSurf.length; i += 4) {
-        if ((beforeSurf[i + 3] - afterSurf[i + 3]).abs() < 12) continue;
-        if ((beforeBoard[i + 1] - afterBoard[i + 1]).abs() >= 8) visibleChanges++;
-      }
-      expect(visibleChanges, greaterThan(100),
-          reason: 'foam needs to visibly move above the beach, not just change an obscured atlas frame');
+      expect(paints(surf), beforeSurfPaints);
+      expect(listEquals(await pixels(surf), beforeSurf), isTrue);
 
       TileStyle.moving.value = false;
-      await tester.pump();
-      final still = await pixels(surf);
       await tester.pump(const Duration(milliseconds: 500));
-      expect(listEquals(await pixels(surf), still), isTrue);
+      expect(listEquals(await pixels(surf), beforeSurf), isTrue);
       TileStyle.moving.value = true;
       await tester.pump(const Duration(milliseconds: 500));
-      expect(listEquals(await pixels(surf), still), isFalse);
+      expect(listEquals(await pixels(surf), beforeSurf), isTrue);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     });

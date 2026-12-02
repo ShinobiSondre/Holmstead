@@ -217,9 +217,6 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
   late final AnimationController _pulse =
       AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))..repeat(reverse: true);
 
-  // The shoreline sheet advances at 8 fps. Notify its layer only when the
-  // source frame changes, independently of input and gameplay animations.
-  final _surfFrame = ValueNotifier<int>(0);
   final _ambientFrame = ValueNotifier<int>(0);
   late final _ambientClock = createTicker(_tickAmbient)..start();
 
@@ -227,9 +224,6 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
     if (!PaintedSkin.on) return;
     // Touch, zoom, and gameplay effects keep their own display-rate clocks.
     final ms = elapsed.inMilliseconds;
-    if (PaintedSkin.coastReady && TileStyle.moving.value) {
-      _surfFrame.value = ms ~/ 125 % 16;
-    }
     _ambientFrame.value = (ms * 30 / 1000).round();
   }
   late final _appearance = Listenable.merge([
@@ -306,7 +300,6 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
     _pulse.dispose();
     _ambientClock.dispose();
     _ambientFrame.dispose();
-    _surfFrame.dispose();
     _zoomAnim.dispose();
     _zoom.dispose();
     super.dispose();
@@ -408,8 +401,8 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
                 RepaintBoundary(child: CustomPaint(size: size, isComplex: true,
                     painter: _PaintedGroundPainter(ground, painter, terrain: false))),
                 RepaintBoundary(key: const ValueKey('painted-surf-layer'),
-                    child: CustomPaint(size: size, willChange: TileStyle.moving.value,
-                    painter: _PaintedSurfPainter(ground, _surfFrame))),
+                    child: CustomPaint(size: size, isComplex: true,
+                    painter: _PaintedSurfPainter(ground))),
                 RepaintBoundary(key: const ValueKey('painted-terrain-layer'),
                     child: CustomPaint(size: size, isComplex: true,
                       painter: _PaintedGroundPainter(ground, painter, terrain: true))),
@@ -761,23 +754,19 @@ class _PaintedGroundPainter extends CustomPainter {
 
 class _PaintedSurfPainter extends CustomPainter {
   final _PaintedGround ground;
-  final ValueNotifier<int> frame;
-  final bool moving;
   late final edges = ground.exposedEdges();
-  _PaintedSurfPainter(this.ground, this.frame)
-      : moving = TileStyle.moving.value,
-        super(repaint: TileStyle.moving.value ? frame : null);
+  _PaintedSurfPainter(this.ground);
 
   @override
   void paint(Canvas canvas, Size size) {
     final geo = ground.geo;
     for (final (e, land) in edges) {
-      PaintedSkin.coast(canvas, geo.vertex(e.a), geo.vertex(e.b), geo.hexCenter(land), frame.value / 8, e.id);
+      PaintedSkin.coast(canvas, geo.vertex(e.a), geo.vertex(e.b), geo.hexCenter(land), e.id);
     }
   }
 
   @override
-  bool shouldRepaint(_PaintedSurfPainter old) => moving != old.moving || !ground.sameAs(old.ground);
+  bool shouldRepaint(_PaintedSurfPainter old) => !ground.sameAs(old.ground);
 }
 
 class _BoardPainter extends CustomPainter {
@@ -979,7 +968,7 @@ class _BoardPainter extends CustomPainter {
           : const <(Edge, int)>[];
       _paintBeach(canvas, paintedCoast, coastEdges, now);
       for (final (e, land) in coastEdges) {
-        PaintedSkin.coast(canvas, geo.vertex(e.a), geo.vertex(e.b), geo.hexCenter(land), now, e.id);
+        PaintedSkin.coast(canvas, geo.vertex(e.a), geo.vertex(e.b), geo.hexCenter(land), e.id);
       }
       _paintTerrain(canvas, now);
     }

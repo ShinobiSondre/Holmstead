@@ -266,7 +266,7 @@ class PaintedSkin {
   }
 
   /// Sand is toward [landCenter]; the sheet's upper side blends into the sea.
-  static void coast(Canvas canvas, Offset a, Offset b, Offset landCenter, double time, int seed) {
+  static void coast(Canvas canvas, Offset a, Offset b, Offset landCenter, int seed) {
     final sheet = _coastSheet;
     if (sheet == null) return;
 
@@ -277,14 +277,10 @@ class PaintedSkin {
     final width = edge.distance;
     final cross = edge.dx * toward.dy - edge.dy * toward.dx;
     final angle = atan2(edge.dy, edge.dx) + (cross >= 0 ? 0.0 : pi);
-    final frame = TileStyle.moving.value ? ((time * 8).floor() + seed * 3) % 16 : seed % 16;
+    // Keep a fixed painted frame per edge, independent of offshore motion.
+    final frame = seed % 16;
     final src = Rect.fromLTWH((frame % 4) * 1024.0, (frame ~/ 4) * 128.0, 1024, 128);
-    // At phone scale the movement within the atlas alone is easy to
-    // miss. Let the original painted foam also run up and down the beach.
-    final wash = TileStyle.moving.value
-        ? (width * 0.065).clamp(0.6, 4.0) * sin(frame * pi / 8)
-        : 0.0;
-    final position = mid - toward / toward.distance * (width * 0.14 + wash);
+    final position = mid - toward / toward.distance * (width * 0.14);
 
     canvas.save();
     canvas.translate(position.dx, position.dy);
