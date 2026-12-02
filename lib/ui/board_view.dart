@@ -219,12 +219,18 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
 
   // The shoreline sheet advances at 8 fps. Notify its layer only when the
   // source frame changes, independently of input and gameplay animations.
-  static int _currentSurfFrame() => DateTime.now().millisecondsSinceEpoch ~/ 125 % 16;
-  late final _surfFrame = ValueNotifier<int>(_currentSurfFrame());
-  void _updateSurf() {
+  final _surfFrame = ValueNotifier<int>(0);
+  final _ambientFrame = ValueNotifier<int>(0);
+  late final _ambientClock = createTicker(_tickAmbient)..start();
+
+  void _tickAmbient(Duration elapsed) {
+    if (!PaintedSkin.on) return;
+    // Touch, zoom, and gameplay effects keep their own display-rate clocks.
+    final ms = elapsed.inMilliseconds;
     if (PaintedSkin.coastReady && TileStyle.moving.value) {
-      _surfFrame.value = _currentSurfFrame();
+      _surfFrame.value = ms ~/ 125 % 16;
     }
+    _ambientFrame.value = (ms * 30 / 1000).round();
   }
   late final _appearance = Listenable.merge([
     TileStyle.instance, TileStyle.moving, PaintedSkin.assetsLoaded,
@@ -257,7 +263,7 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     _appearance.addListener(_restyled);
-    _pulse.addListener(_updateSurf);
+    _ambientClock;
     PieceStyles.instance.addListener(_restyled);
     PhotoBook.instance.addListener(_restyled);
     _zoomAnim.addListener(() {
@@ -298,6 +304,8 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
     PhotoBook.instance.removeListener(_restyled);
     _fx.dispose();
     _pulse.dispose();
+    _ambientClock.dispose();
+    _ambientFrame.dispose();
     _surfFrame.dispose();
     _zoomAnim.dispose();
     _zoom.dispose();
@@ -380,7 +388,8 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
           effects: c.effects,
           styles: [for (var p = 0; p < c.game.playerCount; p++) PieceStyles.forPlayer(c, p)],
           hints: _quickShow == null ? _buildHints(c) : BoardTargets.none,
-          layeredGround: layered);
+          layeredGround: layered,
+          repaintClock: PaintedSkin.on ? _ambientFrame : _pulse);
       final ground = layered ? _PaintedGround(geo, c.game.fog) : null;
       return InteractiveViewer(
         transformationController: _zoom,
@@ -398,7 +407,8 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
               if (ground != null) ...[
                 RepaintBoundary(child: CustomPaint(size: size, isComplex: true,
                     painter: _PaintedGroundPainter(ground, painter, terrain: false))),
-                RepaintBoundary(child: CustomPaint(size: size, willChange: TileStyle.moving.value,
+                RepaintBoundary(key: const ValueKey('painted-surf-layer'),
+                    child: CustomPaint(size: size, willChange: TileStyle.moving.value,
                     painter: _PaintedSurfPainter(ground, _surfFrame))),
                 RepaintBoundary(key: const ValueKey('painted-terrain-layer'),
                     child: CustomPaint(size: size, isComplex: true,
@@ -691,7 +701,16 @@ class _BoardGeometry {
     return Offset((a.x + b.x) / 2, (a.y + b.y) / 2);
   }
 
-  Path hexPath(Hex h, double inset) {
+  final _hexPaths = <(int, double), Path>{};
+
+  // Fixed board-space geometry survives animation ticks and stays sharp
+  // when InteractiveViewer scales it. The old continuously sized wake is
+  // deliberately not cached, since its radius changes every frame.
+  Path hexPath(Hex h, double inset, {bool cache = true}) => cache
+      ? _hexPaths.putIfAbsent((h.id, inset), () => _makeHexPath(h, inset))
+      : _makeHexPath(h, inset);
+
+  Path _makeHexPath(Hex h, double inset) {
     final path = Path();
     for (var i = 0; i < 6; i++) {
       final angle = (60 * i - 30) * pi / 180;
@@ -792,8 +811,8 @@ class _BoardPainter extends CustomPainter {
   PieceStyle _style(int p) => p < styles.length ? styles[p] : PieceStyle.farm;
 
   _BoardPainter(this.game, this.colors, this.geo, this.targets, this.pulse, this.selectedKnight, this.dice,
-      {this.help = false, this.effects = const [], this.styles = const [], this.hints = BoardTargets.none, this.layeredGround = false})
-      : super(repaint: pulse);
+      {this.help = false, this.effects = const [], this.styles = const [], this.hints = BoardTargets.none, this.layeredGround = false, required Listenable repaintClock})
+      : super(repaint: repaintClock);
 
   bool _arriving(EffectKind kind, bool Function(BoardEffect e) where, double until) {
     final now = DateTime.now();
@@ -831,7 +850,7 @@ class _BoardPainter extends CustomPainter {
       Path coast(double scale) {
         final all = Path();
         for (final h in board.hexes) {
-          if (h.isLand) all.addPath(geo.hexPath(h, scale), Offset.zero);
+          if (h.isLand) all.addPath(geo.hexPath(h, scale, cache: false), Offset.zero);
         }
         return all;
       }
@@ -844,7 +863,7 @@ class _BoardPainter extends CustomPainter {
           ..strokeWidth = u * 0.035
           ..color = Colors.white.withValues(alpha: 0.5 * sin(p * pi));
         for (final h in board.hexes) {
-          if (h.isLand) canvas.drawPath(geo.hexPath(h, 1.18 + 0.32 * p), ripple);
+          if (h.isLand) canvas.drawPath(geo.hexPath(h, 1.18 + 0.32 * p, cache: false), ripple);
         }
       }
       canvas.drawPath(coast(1.19 + 0.025 * sin(now * 1.6)), Paint()..color = Colors.white.withValues(alpha: 0.55));
@@ -1210,7 +1229,7 @@ class _BoardPainter extends CustomPainter {
       }
     }
 
-    _islandLife(canvas, size);
+    if (!PaintedSkin.on || TileStyle.moving.value) _islandLife(canvas, size);
     _drawTargets(canvas);
     final acting = selectedKnight;
     if (acting != null) {
@@ -1306,6 +1325,12 @@ class _BoardPainter extends CustomPainter {
     }
   }
 
+  static final _cloudFeather = ui.Gradient.radial(
+    Offset.zero, 0.5,
+    const [Color(0x160A2540), Color(0x080A2540), Color(0x000A2540)],
+    const [0, 0.53, 1],
+  );
+
   /// Life on the island: smoke curling up from city chimneys, the shadows
   /// of clouds drifting over, and now and then a seagull gliding past.
   void _islandLife(Canvas canvas, Size size) {
@@ -1325,11 +1350,26 @@ class _BoardPainter extends CustomPainter {
       final span = size.width + u * 6;
       final x = (now * u * (0.12 + i * 0.04) + i * span / 3) % span - u * 3;
       final y = size.height * (0.25 + 0.25 * i) + sin(now * 0.05 + i) * u;
-      final cloud = Paint()
-        ..color = const Color(0xFF0A2540).withValues(alpha: 0.09)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.35);
-      canvas.drawOval(Rect.fromCenter(center: Offset(x, y), width: u * 3.2, height: u * 1.3), cloud);
-      canvas.drawOval(Rect.fromCenter(center: Offset(x + u * 1.1, y - u * 0.3), width: u * 2, height: u * 1.1), cloud);
+      if (PaintedSkin.on) {
+        // Preserve the soft drifting shadow without filtering a moving
+        // mask six times per frame, especially costly on a zoomed board.
+        final cloud = Paint()..shader = _cloudFeather;
+        void lobe(Offset center, double width, double height) {
+          canvas.save();
+          canvas.translate(center.dx, center.dy);
+          canvas.scale(width, height);
+          canvas.drawCircle(Offset.zero, 0.5, cloud);
+          canvas.restore();
+        }
+        lobe(Offset(x, y), u * 4.4, u * 2.2);
+        lobe(Offset(x + u * 1.1, y - u * 0.3), u * 3.1, u * 2.1);
+      } else {
+        final cloud = Paint()
+          ..color = const Color(0xFF0A2540).withValues(alpha: 0.09)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, u * 0.35);
+        canvas.drawOval(Rect.fromCenter(center: Offset(x, y), width: u * 3.2, height: u * 1.3), cloud);
+        canvas.drawOval(Rect.fromCenter(center: Offset(x + u * 1.1, y - u * 0.3), width: u * 2, height: u * 1.1), cloud);
+      }
     }
     // A seagull crossing every 20 seconds or so.
     final cycle = now % 20;
@@ -1841,6 +1881,21 @@ class _BoardPainter extends CustomPainter {
     }
   }
 
+  // Hint rankings depend on game state, not the breathing-dot clock.
+  late final List<int> _placementPicks = _rankPlacementPicks();
+  List<int> _rankPlacementPicks() {
+    final picks = <int>[];
+    final spots = targets.vertices;
+    if (help && spots.length > 3) {
+      final p = game.phase == Phase.setupSettlement || game.phase == Phase.main || game.phase == Phase.specialBuild ? game.currentPlayer : null;
+      if (p != null) {
+        final scores = {for (final v in spots) v: placementScore(game, p, v)};
+        picks.addAll(([...spots]..sort((a, b) => scores[b]!.compareTo(scores[a]!))).take(3));
+      }
+    }
+    return picks;
+  }
+
   void _drawTargets(Canvas canvas) {
     _drawHints(canvas);
     final t = pulse.value;
@@ -1861,14 +1916,7 @@ class _BoardPainter extends CustomPainter {
     // Small, softly breathing dots; with placement help, a gold star on
     // the best spot for this player (and smaller ones on the next two).
     final spots = targets.vertices.toList();
-    final picks = <int>[];
-    if (help && spots.length > 3) {
-      final p = game.phase == Phase.setupSettlement || game.phase == Phase.main || game.phase == Phase.specialBuild ? game.currentPlayer : null;
-      if (p != null) {
-        final scores = {for (final v in spots) v: placementScore(game, p, v)};
-        picks.addAll(([...spots]..sort((a, b) => scores[b]!.compareTo(scores[a]!))).take(3));
-      }
-    }
+    final picks = _placementPicks;
     for (final id in spots) {
       final c = geo.vertex(id);
       final rank = picks.indexOf(id);

@@ -145,14 +145,8 @@ class PiecePainter {
   }
 
   static void icon(Canvas canvas, IconData icon, Offset center, double size, Color color) {
-    final tp = TextPainter(
-      text: TextSpan(
-        text: String.fromCharCode(icon.codePoint),
-        style: TextStyle(fontFamily: icon.fontFamily, package: icon.fontPackage, fontSize: size, color: color),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    tp.paint(canvas, center - Offset(tp.width / 2, tp.height / 2));
+    text(canvas, String.fromCharCode(icon.codePoint), center,
+      TextStyle(fontFamily: icon.fontFamily, package: icon.fontPackage, fontSize: size, color: color));
   }
 
   /// A sheep seen from the side: a fluffy woolly body, a darker head with an
@@ -207,8 +201,16 @@ class PiecePainter {
     if (see < 1) canvas.restore();
   }
 
+  // Number labels and icons recur across tiles and animation frames.
+  // Bound the cache so resizing the board or changing palettes can't grow it.
+  static final _labels = <(String, TextStyle), TextPainter>{};
+
   static void text(Canvas canvas, String text, Offset center, TextStyle style) {
-    final tp = TextPainter(text: TextSpan(text: text, style: style), textDirection: TextDirection.ltr)..layout();
+    final key = (text, style);
+    final tp = _labels.remove(key) ??
+        (TextPainter(text: TextSpan(text: text, style: style), textDirection: TextDirection.ltr)..layout());
+    _labels[key] = tp;
+    if (_labels.length > 256) _labels.remove(_labels.keys.first)?.dispose();
     tp.paint(canvas, center - Offset(tp.width / 2, tp.height / 2));
   }
 }
