@@ -217,9 +217,6 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
   late final AnimationController _pulse =
       AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))..repeat(reverse: true);
 
-  // The shoreline sheet advances at 8 fps. Notify its layer only when the
-  // source frame changes, independently of input and gameplay animations.
-  final _surfFrame = ValueNotifier<int>(0);
   final _ambientFrame = ValueNotifier<int>(0);
   late final _ambientClock = createTicker(_tickAmbient)..start();
 
@@ -227,9 +224,6 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
     if (!PaintedSkin.on) return;
     // Touch, zoom, and gameplay effects keep their own display-rate clocks.
     final ms = elapsed.inMilliseconds;
-    if (PaintedSkin.coastReady && TileStyle.moving.value) {
-      _surfFrame.value = ms ~/ 125 % 16;
-    }
     _ambientFrame.value = (ms * 30 / 1000).round();
   }
   late final _appearance = Listenable.merge([
@@ -306,7 +300,6 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
     _pulse.dispose();
     _ambientClock.dispose();
     _ambientFrame.dispose();
-    _surfFrame.dispose();
     _zoomAnim.dispose();
     _zoom.dispose();
     super.dispose();
@@ -408,8 +401,8 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
                 RepaintBoundary(child: CustomPaint(size: size, isComplex: true,
                     painter: _PaintedGroundPainter(ground, painter, terrain: false))),
                 RepaintBoundary(key: const ValueKey('painted-surf-layer'),
-                    child: CustomPaint(size: size, willChange: TileStyle.moving.value,
-                    painter: _PaintedSurfPainter(ground, _surfFrame))),
+                    child: CustomPaint(size: size, isComplex: true,
+                    painter: _PaintedSurfPainter(ground))),
                 RepaintBoundary(key: const ValueKey('painted-terrain-layer'),
                     child: CustomPaint(size: size, isComplex: true,
                       painter: _PaintedGroundPainter(ground, painter, terrain: true))),
@@ -729,11 +722,48 @@ class _PaintedGround {
   final Color sand = Palette.sand;
   _PaintedGround(this.geo, Set<int> fog) : fog = Set.of(fog);
 
-  List<(Edge, int)> exposedEdges() => [
-    for (final e in geo.board.edges)
-      if (e.hexes.where((id) => geo.board.hexes[id].isLand).toList() case [final id])
-        if (!fog.contains(id)) (e, id),
-  ];
+  // Orient each exposed edge so that the painted strip always faces land.
+  late final List<List<Offset>> coasts = _traceCoasts();
+
+  List<List<Offset>> _traceCoasts() {
+    final edges = <(int, int)>[];
+    for (final e in geo.board.edges) {
+      final land = e.hexes.where((id) => geo.board.hexes[id].isLand).toList();
+      if (land.length != 1 || fog.contains(land.single)) continue;
+      final a = geo.vertex(e.a), b = geo.vertex(e.b);
+      final d = b - a, inland = geo.hexCenter(land.single) - a;
+      edges.add(d.dx * inland.dy - d.dy * inland.dx > 0
+          ? (e.a, e.b) : (e.b, e.a));
+    }
+    final from = <int, List<(int, int)>>{}, to = <int, List<(int, int)>>{};
+    for (final edge in edges) {
+      (from[edge.$1] ??= []).add(edge);
+      (to[edge.$2] ??= []).add(edge);
+    }
+    bool joins(int v) => from[v]?.length == 1 && to[v]?.length == 1;
+    final pending = edges.toSet();
+    final paths = <List<Offset>>[];
+    void trace((int, int) first) {
+      if (!pending.remove(first)) return;
+      final points = [geo.vertex(first.$1), geo.vertex(first.$2)];
+      var end = first.$2;
+      while (joins(end)) {
+        final edge = from[end]!.single;
+        if (!pending.remove(edge)) break;
+        end = edge.$2;
+        points.add(geo.vertex(end));
+      }
+      paths.add(points);
+    }
+    // Trace open stretches first, then the remaining closed islands.
+    for (final e in edges) {
+      if (!joins(e.$1)) trace(e);
+    }
+    for (final e in edges) {
+      trace(e);
+    }
+    return paths;
+  }
 
   bool sameAs(_PaintedGround old) => identical(geo.board, old.geo.board)
       && geo.scale == old.geo.scale && geo.origin == old.geo.origin
@@ -751,7 +781,7 @@ class _PaintedGroundPainter extends CustomPainter {
     if (terrain) {
       board._paintTerrain(canvas, 0);
     } else {
-      board._paintBeach(canvas, true, ground.exposedEdges(), 0);
+      board._paintBeach(canvas, true, ground.coasts, 0);
     }
   }
 
@@ -761,23 +791,17 @@ class _PaintedGroundPainter extends CustomPainter {
 
 class _PaintedSurfPainter extends CustomPainter {
   final _PaintedGround ground;
-  final ValueNotifier<int> frame;
-  final bool moving;
-  late final edges = ground.exposedEdges();
-  _PaintedSurfPainter(this.ground, this.frame)
-      : moving = TileStyle.moving.value,
-        super(repaint: TileStyle.moving.value ? frame : null);
+  _PaintedSurfPainter(this.ground);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final geo = ground.geo;
-    for (final (e, land) in edges) {
-      PaintedSkin.coast(canvas, geo.vertex(e.a), geo.vertex(e.b), geo.hexCenter(land), frame.value / 8, e.id);
+    for (final coast in ground.coasts) {
+      PaintedSkin.coast(canvas, coast, ground.geo.scale);
     }
   }
 
   @override
-  bool shouldRepaint(_PaintedSurfPainter old) => moving != old.moving || !ground.sameAs(old.ground);
+  bool shouldRepaint(_PaintedSurfPainter old) => !ground.sameAs(old.ground);
 }
 
 class _BoardPainter extends CustomPainter {
@@ -826,7 +850,7 @@ class _BoardPainter extends CustomPainter {
 
   double get u => geo.scale;
 
-  void _paintBeach(Canvas canvas, bool paintedCoast, List<(Edge, int)> coastEdges, double now) {
+  void _paintBeach(Canvas canvas, bool paintedCoast, List<List<Offset>> coasts, double now) {
     final board = game.board;
     // Sea hexes only keep a faint outline, so the water runs through them.
     for (final h in board.hexes) {
@@ -841,11 +865,10 @@ class _BoardPainter extends CustomPainter {
 
     if (paintedCoast) {
       final shoreline = Path();
-      for (final (e, _) in coastEdges) {
-        final a = geo.vertex(e.a), b = geo.vertex(e.b);
-        shoreline..moveTo(a.dx, a.dy)..lineTo(b.dx, b.dy);
+      for (final coast in coasts) {
+        shoreline.addPath(PaintedSkin.roundedCoast(coast, u), Offset.zero);
       }
-      if (coastEdges.isNotEmpty) PaintedSkin.shallows(canvas, shoreline, u);
+      if (coasts.isNotEmpty) PaintedSkin.shallows(canvas, shoreline, u);
     } else {
       Path coast(double scale) {
         final all = Path();
@@ -974,12 +997,12 @@ class _BoardPainter extends CustomPainter {
 
     if (!layeredGround) {
       final paintedCoast = PaintedSkin.coastReady;
-      final coastEdges = paintedCoast
-          ? _PaintedGround(geo, game.fog).exposedEdges()
-          : const <(Edge, int)>[];
-      _paintBeach(canvas, paintedCoast, coastEdges, now);
-      for (final (e, land) in coastEdges) {
-        PaintedSkin.coast(canvas, geo.vertex(e.a), geo.vertex(e.b), geo.hexCenter(land), now, e.id);
+      final coasts = paintedCoast
+          ? _PaintedGround(geo, game.fog).coasts
+          : const <List<Offset>>[];
+      _paintBeach(canvas, paintedCoast, coasts, now);
+      for (final coast in coasts) {
+        PaintedSkin.coast(canvas, coast, u);
       }
       _paintTerrain(canvas, now);
     }
