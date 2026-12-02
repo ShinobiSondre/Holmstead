@@ -1424,6 +1424,23 @@ class GameController extends ChangeNotifier {
     return {for (final e in game.legalShipSpots(p)) if (!roads.contains(e)) e};
   }
 
+  /// Placing a road (setup, Road Building) on edge [e] where a ship could
+  /// go too, with no ship button on: the player chooses.
+  bool roadOrShipAt(int e) {
+    final phase = game.phase;
+    if (phase != Phase.setupRoad && phase != Phase.roadBuilding) return false;
+    if (mode == BuildMode.ship) return false;
+    final p = game.currentPlayer;
+    if (game.players[p].shipsLeft == 0) return false;
+    return _freeRoadSpots(p).contains(e) && game.legalShipSpots(p).contains(e);
+  }
+
+  /// Places a road or a ship on [e] (from the road-or-ship choice).
+  void placeRoadOrShip(int e, {required bool ship}) {
+    final p = game.currentPlayer;
+    act(p, ship ? PlaceShip(e) : PlaceRoad(e));
+  }
+
   Set<int> _freeRoadSpots(int p) =>
       game.phase == Phase.roadBuilding && game.players[p].roadsLeft == 0 ? {} : game.legalRoadSpots(p).toSet();
 
@@ -1609,7 +1626,7 @@ class GameController extends ChangeNotifier {
       case Phase.setupRoad:
         if (!mine) return waiting(game.isSeafarers ? tr('place a road or ship', 'sette ut en vei eller et skip') : tr('place a road', 'sette ut en vei'));
         if (mode == BuildMode.ship) return to(p, tr('place a ship next to it', 'sett et skip ved siden av'));
-        return to(p, game.isSeafarers ? tr('place a road (or tap the ship button for a ship)', 'sett ut en vei (eller trykk skipsknappen for et skip)') : tr('place a road next to it', 'sett en vei ved siden av'));
+        return to(p, game.isSeafarers ? tr('place a road (by the water you can pick a ship)', 'sett ut en vei (ved vannet kan du velge skip)') : tr('place a road next to it', 'sett en vei ved siden av'));
       case Phase.roll:
         return mine ? to(p, tr('roll the dice', 'kast terningene')) : waiting(tr('roll', 'kaste'));
       case Phase.discard:

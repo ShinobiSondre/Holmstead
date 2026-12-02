@@ -367,7 +367,16 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
     final v = nearest(targets.vertices, (id) => Offset(b.vertices[id].x, b.vertices[id].y), 0.45);
     if (v != null) return c.tapVertex(v);
     final e = nearest(targets.edges, (id) => geo.edgeMid(id), 0.45);
-    if (e != null) return c.tapEdge(e);
+    if (e != null) {
+      // By the water, where a road and a ship both fit: ask which.
+      if (c.roadOrShipAt(e)) {
+        _chooseRoadOrShip(pos).then((ship) {
+          if (ship != null && mounted) c.placeRoadOrShip(e, ship: ship);
+        });
+        return;
+      }
+      return c.tapEdge(e);
+    }
     final h = nearest(targets.hexes, (id) => Offset(b.hexes[id].x, b.hexes[id].y), 0.9);
     if (h != null) return c.tapHex(h);
 
@@ -382,7 +391,7 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
       final qe = qv == null ? nearest(lit.edges, (id) => geo.edgeMid(id), 0.45) : null;
       setState(() => _quickShow = null);
       if (qv != null || qe != null) {
-        _buildNow(c.quickBuildsAt(vertex: qv, edge: qe));
+        _buildNow(c.quickBuildsAt(vertex: qv, edge: qe), pos);
         return;
       }
       if (_isDoubleTap(pos)) _toggleFullBoard(p, size);
@@ -406,13 +415,13 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
       final hv = nearest(hint.vertices, (id) => Offset(b.vertices[id].x, b.vertices[id].y), 0.4);
       final he = hv == null ? nearest(hint.edges, (id) => geo.edgeMid(id), 0.35) : null;
       if (hv != null || he != null) {
-        _buildNow(c.quickBuildsAt(vertex: hv, edge: he));
+        _buildNow(c.quickBuildsAt(vertex: hv, edge: he), pos);
         return;
       }
       final qv = nearest(spots.vertices, (id) => Offset(b.vertices[id].x, b.vertices[id].y), 0.3);
       final qe = qv == null ? nearest(spots.edges, (id) => geo.edgeMid(id), 0.25) : null;
       if ((qv != null || qe != null) && (!_zoomBeforePlacing || _zoomedIn)) {
-        _buildNow(c.quickBuildsAt(vertex: qv, edge: qe));
+        _buildNow(c.quickBuildsAt(vertex: qv, edge: qe), pos);
         return;
       }
       final hex = nearest([for (var h = 0; h < b.hexes.length; h++) h], (id) => Offset(b.hexes[id].x, b.hexes[id].y), 0.95);
@@ -436,11 +445,45 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
   /// Builds the first thing that fits (a road before a ship on a coast,
   /// what you have the cards for first); without the cards, says what's
   /// missing. No menu to tap through.
-  void _buildNow(List<QuickBuild> options) {
+  void _buildNow(List<QuickBuild> options, [Offset? at]) {
     if (options.isEmpty) return;
     final c = widget.controller;
+    // A road and a ship both fit and both are affordable: ask which. Only
+    // water around: it's a ship (the only option).
+    final road = options.where((o) => o.kind == PieceKind.road && o.affordable).firstOrNull;
+    final ship = options.where((o) => o.kind == PieceKind.ship && o.affordable).firstOrNull;
+    if (road != null && ship != null && at != null) {
+      _chooseRoadOrShip(at).then((isShip) {
+        if (isShip != null && mounted) c.quickBuild(isShip ? ship : road);
+      });
+      return;
+    }
     final pick = options.where((o) => o.affordable).firstOrNull ?? options.first;
     c.quickBuild(pick);
+  }
+
+  /// A little menu at [pos] (on the board): a road or a ship? Null if
+  /// dismissed.
+  Future<bool?> _chooseRoadOrShip(Offset pos) {
+    final c = widget.controller;
+    final color = c.colorOf(c.game.currentPlayer);
+    final box = context.findRenderObject() as RenderBox?;
+    final at = box == null ? pos : box.localToGlobal(pos);
+    PopupMenuItem<bool> item(bool ship) => PopupMenuItem<bool>(
+          value: ship,
+          height: 52,
+          child: Row(children: [
+            PieceIcon(ship ? PieceKind.ship : PieceKind.road, color, size: 30),
+            const SizedBox(width: 12),
+            Text(ship ? tr('Ship', 'Skip') : tr('Road', 'Vei'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+          ]),
+        );
+    return showMenu<bool>(
+      context: context,
+      position: RelativeRect.fromLTRB(at.dx - 60, at.dy - 20, at.dx + 60, at.dy + 20),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      items: [item(false), item(true)],
+    );
   }
 
   /// Where the player could build right now, with the cards in hand (only
