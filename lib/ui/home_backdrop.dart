@@ -41,9 +41,16 @@ class _HomeBackdropState extends State<HomeBackdrop> with SingleTickerProviderSt
   Widget build(BuildContext context) {
     final original = RepaintBoundary(child: CustomPaint(painter: _SeaPainter(seconds), size: Size.infinite));
     if (!GoldenValleyUi.enabled(context)) return original;
-    return Image.asset('${GoldenValleyUi.path}/home.jpg', fit: BoxFit.cover,
-      color: const Color(0x33000000), colorBlendMode: BlendMode.srcOver,
-      errorBuilder: (_, _, _) => original);
+    return Stack(fit: StackFit.expand, children: [
+      Image.asset('${GoldenValleyUi.path}/home.jpg', fit: BoxFit.cover,
+        color: const Color(0x33000000), colorBlendMode: BlendMode.srcOver,
+        errorBuilder: (_, _, _) => original),
+      const IgnorePointer(child: DecoratedBox(decoration: BoxDecoration(
+        gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
+          colors: [Color(0x9C092832), Color(0x66092832), Color(0x00092832)],
+          stops: [0, 0.14, 0.34]),
+      ))),
+    ]);
   }
 }
 
@@ -195,13 +202,17 @@ class HolmsteadLogo extends StatefulWidget {
 
 class _HolmsteadLogoState extends State<HolmsteadLogo> with SingleTickerProviderStateMixin<HolmsteadLogo>, _Clock<HolmsteadLogo> {
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<double>(
+  Widget build(BuildContext context) {
+    final painted = GoldenValleyUi.enabled(context);
+    final moving = !painted || !MediaQuery.disableAnimationsOf(context);
+    return ValueListenableBuilder<double>(
         valueListenable: seconds,
-        builder: (context, t, _) {
+        builder: (context, seconds, _) {
+          final t = moving ? seconds : 2.4;
           // The shine runs from fully off the left to fully off the right,
           // then waits off screen, so every sweep starts and ends cleanly.
           final shine = -0.3 + 1.6 * ((t % 3.5) / 1.6);
-          final showing = shine < 1.3;
+          final showing = moving && shine < 1.3;
           double at(double v) => v.clamp(0.0, 1.0);
           const clear = Color(0x00FFFFFF);
           final title = Transform.translate(
@@ -225,12 +236,14 @@ class _HolmsteadLogoState extends State<HolmsteadLogo> with SingleTickerProvider
             ),
           );
           return Column(mainAxisSize: MainAxisSize.min, children: [
-            SizedBox(width: 110, height: 100, child: CustomPaint(painter: _IslandPainter(t))),
+            RepaintBoundary(child: SizedBox(width: 110, height: 100,
+                child: painted ? _LanternIsland(t: t, moving: moving) : CustomPaint(painter: _IslandPainter(t)))),
             const SizedBox(height: 4),
             title,
           ]);
         },
       );
+  }
 }
 
 class _IslandPainter extends CustomPainter {
@@ -283,4 +296,99 @@ class _IslandPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_IslandPainter old) => old.t != t;
+}
+
+class _LanternIsland extends StatelessWidget {
+  final double t;
+  final bool moving;
+  const _LanternIsland({required this.t, required this.moving});
+
+  @override
+  Widget build(BuildContext context) {
+    const r = 18.0;
+    final centre = Offset(55, 50 + (moving ? sin(t * 1.1) * 1.25 : 0));
+    return Stack(clipBehavior: Clip.none, children: [
+      Positioned.fill(child: CustomPaint(painter: _IslandRipples(t, moving))),
+      for (final i in const [4, 3, 2, 0, 1, 6, 5])
+        if (t >= 0.05 + i * 0.11)
+          _tile(i, centre, r),
+    ]);
+  }
+
+  Widget _tile(int i, Offset centre, double r) {
+    final (x, y, terrain) = _IslandPainter._layout[i];
+    final progress = ((t - 0.05 - i * 0.11) / 0.55).clamp(0.0, 1.0);
+    final drop = -17 * (1 - Curves.easeOutCubic.transform(progress));
+    final c = centre + Offset(x * r * sqrt(3), y * r * sqrt(3) + drop);
+    return Positioned(left: c.dx - r, top: c.dy - r, width: 2 * r, height: 2 * r,
+      key: ValueKey(i),
+      child: CustomPaint(
+        painter: const _MiniTileEdge(),
+        child: Padding(
+          // The miniature needs a visible seam at phone size; do not let
+          // neighboring images touch or read as one continuous rectangle.
+          padding: const EdgeInsets.all(3),
+          child: Image.asset('assets/skin_beta/tile_${terrain.name}.png',
+            fit: BoxFit.fill, filterQuality: FilterQuality.medium,
+            excludeFromSemantics: true),
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniTileEdge extends CustomPainter {
+  const _MiniTileEdge();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final radius = size.shortestSide / 2 - 1.4;
+    final hex = Path();
+    for (var i = 0; i < 6; i++) {
+      final a = pi / 6 + i * pi / 3;
+      final point = c + Offset(cos(a), sin(a)) * radius;
+      i == 0 ? hex.moveTo(point.dx, point.dy) : hex.lineTo(point.dx, point.dy);
+    }
+    hex.close();
+    canvas.drawPath(hex.shift(const Offset(0, 1.6)), Paint()..color = const Color(0xBF132528));
+    canvas.drawPath(hex, Paint()..color = const Color(0xFF324D47));
+    canvas.drawPath(hex, Paint()
+      ..color = const Color(0xFFC3B28A)
+      ..strokeJoin = StrokeJoin.round
+      ..strokeWidth = 0.95
+      ..style = PaintingStyle.stroke);
+  }
+
+  @override
+  bool shouldRepaint(_MiniTileEdge old) => false;
+
+}
+
+class _IslandRipples extends CustomPainter {
+  final double t;
+  final bool moving;
+  _IslandRipples(this.t, this.moving);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final centre = size.center(Offset(0, moving ? sin(t * 1.3) * 2 : 0));
+    final sea = Rect.fromCenter(center: centre.translate(0, 5), width: 104, height: 79);
+    canvas.drawOval(sea, Paint()..shader = RadialGradient(colors: [
+      const Color(0xBB143E45), const Color(0x66196063), const Color(0x000F464C),
+    ]).createShader(sea));
+    for (var i = 0; i < 3; i++) {
+      final wave = moving ? (t * 0.30 + i / 3) % 1 : i / 3;
+      final ripple = Rect.fromCenter(center: centre.translate(0, 7),
+          width: 70 + wave * 38, height: 39 + wave * 31);
+      canvas.drawArc(ripple, 0.12, 2.90, false, Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.8
+        ..strokeCap = StrokeCap.round
+        ..color = const Color(0xFF9DDCCC).withValues(alpha: 0.28 * sin(pi * wave)));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_IslandRipples old) => old.t != t || old.moving != moving;
 }

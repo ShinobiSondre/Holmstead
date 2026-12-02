@@ -33,9 +33,12 @@ Future<void> main() async {
   try {
     await Themes.instance.load();
   } catch (_) {}
+  // One failing persistence backend must not block bundled painted art.
+  PaintedSkin.load();
   try {
     await TileStyle.instance.load();
-    PaintedSkin.load();
+  } catch (_) {}
+  try {
     await ClassicTiles.instance.load();
   } catch (_) {}
   try {
@@ -73,7 +76,14 @@ class HolmsteadApp extends StatelessWidget {
       home: const SetupScreen(),
       navigatorObservers: [updaterRouteObserver],
       builder: (context, child) => GoldenValleyUi(
-        child: UpdateOverlay(child: InviteBanner(child: child ?? const SizedBox.shrink())),
+        child: Builder(builder: (context) {
+          final original = Theme.of(context);
+          final theme = GoldenValleyUi.enabled(context) ? GoldenValleyUi.finish(original) : original;
+          return Theme(
+            data: theme,
+            child: UpdateOverlay(child: InviteBanner(child: child ?? const SizedBox.shrink())),
+          );
+        }),
       ),
     );
   }

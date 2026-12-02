@@ -133,6 +133,13 @@ class _OceanPainter extends CustomPainter {
     final rect = Offset.zero & size;
     var (colors, light, stars) = _now();
     final theme = Themes.current;
+    final painted = PaintedSkin.on;
+    if (painted) {
+      const daytime = [Color(0xFF267C85), Color(0xFF1A5E73), Color(0xFF14435B)];
+      const night = [Color(0xFF194659), Color(0xFF14384D), Color(0xFF0A2338)];
+      final daylight = ((light - 0.3) / 0.7).clamp(0.0, 1.0).toDouble();
+      colors = [for (var i = 0; i < 3; i++) Color.lerp(night[i], daytime[i], daylight)!];
+    }
     if (theme.tint > 0) colors = [for (final c in colors) Color.lerp(c, theme.waterTint, theme.tint)!];
     canvas.drawRect(
       rect,
@@ -145,11 +152,11 @@ class _OceanPainter extends CustomPainter {
         ).createShader(rect),
     );
     // The detailed skin (beta): the painted sea, rolling.
-    if (PaintedSkin.on) {
+    if (painted) {
       PaintedSkin.sea(canvas, rect, time.value, light);
     }
     final caustics = shader;
-    if (caustics != null && !PaintedSkin.on) {
+    if (caustics != null && !painted) {
       caustics
         ..setFloat(0, time.value % 1000)
         ..setFloat(1, max(24.0, size.shortestSide / 11));
@@ -158,13 +165,13 @@ class _OceanPainter extends CustomPainter {
         ..color = Colors.white.withValues(alpha: light));
     }
     // At night, stars reflected on the water, twinkling.
-    if (stars > 0.01) {
+    if (stars > 0.01 && (!painted || TileStyle.moving.value)) {
       final rng = Random(21);
       final t = time.value;
       for (var i = 0; i < 70; i++) {
         final p = Offset(rng.nextDouble() * size.width, rng.nextDouble() * size.height);
         final tw = 0.5 + 0.5 * sin(t * (0.6 + rng.nextDouble() * 1.6) + i);
-        canvas.drawCircle(p, 0.8 + 1.4 * tw * rng.nextDouble(), Paint()..color = Colors.white.withValues(alpha: stars * (0.15 + 0.6 * tw)));
+        canvas.drawCircle(p, 0.8 + 1.4 * tw * rng.nextDouble(), Paint()..color = Colors.white.withValues(alpha: stars * (painted ? 0.56 : 1) * (0.15 + 0.6 * tw)));
       }
     }
   }
@@ -696,7 +703,20 @@ class _BoardPainter extends CustomPainter {
     }
 
     final paintedCoast = PaintedSkin.coastReady;
-    if (!paintedCoast) {
+    // Only actual, visible, exposed edges get the shallows transition. Keep
+    // the unchanged coast sprite, sand, and all gameplay markings above it.
+    final coastEdges = <(Edge, int)>[];
+    if (paintedCoast) {
+      final shoreline = Path();
+      for (final e in board.edges) {
+        final land = e.hexes.where((id) => board.hexes[id].isLand).toList();
+        if (land.length != 1 || game.fog.contains(land.single)) continue;
+        final a = geo.vertex(e.a), b = geo.vertex(e.b);
+        shoreline..moveTo(a.dx, a.dy)..lineTo(b.dx, b.dy);
+        coastEdges.add((e, land.single));
+      }
+      if (coastEdges.isNotEmpty) PaintedSkin.shallows(canvas, shoreline, u);
+    } else {
       Path coast(double scale) {
         final all = Path();
         for (final h in board.hexes) {
@@ -725,13 +745,8 @@ class _BoardPainter extends CustomPainter {
       if (h.isLand && !game.fog.contains(h.id)) canvas.drawPath(geo.hexPath(h, 1.13), sand);
     }
 
-    if (paintedCoast) {
-      for (final e in board.edges) {
-        // Shared land-land edges are not shoreline, even under fog.
-        final land = e.hexes.where((id) => board.hexes[id].isLand).toList();
-        if (land.length != 1 || game.fog.contains(land.single)) continue;
-        PaintedSkin.coast(canvas, geo.vertex(e.a), geo.vertex(e.b), geo.hexCenter(land.single), now, e.id);
-      }
+    for (final (e, land) in coastEdges) {
+      PaintedSkin.coast(canvas, geo.vertex(e.a), geo.vertex(e.b), geo.hexCenter(land), now, e.id);
     }
 
     var rolled = game.hasRolled ? game.lastRoll : null;
@@ -772,15 +787,26 @@ class _BoardPainter extends CustomPainter {
       if (painted || (detailed && DetailedTiles.supports(h.terrain))) {
         if (painted) {
           PaintedSkin.tile(canvas, h.id, h.terrain, path);
+          // Widen the sand rim into the artwork, not toward its neighbors.
+          // Hold the old outside extent while adjusting the stroke thickness.
+          const sandWidth = 0.064;
+          final sandRadius = 0.948 + (0.036 - sandWidth) / sqrt(3);
+          canvas.drawPath(
+              geo.hexPath(h, sandRadius),
+              Paint()
+                ..color = Palette.sand
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = u * sandWidth
+                ..strokeJoin = StrokeJoin.round);
         } else {
           DetailedTiles.paint(canvas, h.id, h.terrain, path, center, u, now, color);
+          canvas.drawPath(
+              path,
+              Paint()
+                ..color = const Color(0xFF3B2A14).withValues(alpha: 0.45)
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = u * 0.03);
         }
-        canvas.drawPath(
-            path,
-            Paint()
-              ..color = const Color(0xFF3B2A14).withValues(alpha: 0.45)
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = u * 0.03);
       } else {
         canvas.drawPath(path, Paint()..color = color);
         canvas.drawPath(
@@ -801,6 +827,20 @@ class _BoardPainter extends CustomPainter {
 
     }
 
+    // Add a thin, neutral seam on shared painted edges.
+    // Coast, art, geometry, and all later gameplay layers stay untouched.
+    if (detailed && PaintedSkin.ready && !classic) {
+      final seam = Paint()
+        ..color = const Color(0x8942342A)
+        ..strokeWidth = (u * 0.047).clamp(0.85, 1.65).toDouble()
+        ..strokeCap = StrokeCap.round;
+      for (final e in board.edges) {
+        if (e.hexes.length != 2 || e.hexes.any((id) => game.fog.contains(id) ||
+            !PaintedSkin.supports(board.hexes[id].terrain))) continue;
+        canvas.drawLine(geo.vertex(e.a), geo.vertex(e.b), seam);
+      }
+    }
+
     // Holmstead Plus: weather over the island, under the numbers and pieces.
     if (Weather.on) {
       final land = Path();
@@ -817,13 +857,34 @@ class _BoardPainter extends CustomPainter {
       if (h.isSea || game.fog.contains(h.id)) continue;
       final path = geo.hexPath(h, 0.97);
       final center = geo.hexCenter(h.id);
-      if (h.number != null) _drawToken(canvas, center + Offset(0, u * 0.08), h.number!);
+      final occupiedByRobber = h.id == game.robberHex;
+      final paintedRobber = _usesPaintedRobber;
+      final hopping = occupiedByRobber && _arriving(EffectKind.robber,
+          (e) => e.hex == h.id && e.fromHex != null && e.amount == 0, BoardEffect.landing);
+      if (occupiedByRobber && paintedRobber && !hopping) {
+        _drawOccupiedHex(canvas, path, geo.hexPath(h, 0.88), center, u);
+        final anchor = _robberAnchor(center, u);
+        _paintedRobber(canvas, anchor, anchor, u);
+      }
+      final numberHit = rolledTotal != null && h.number == rolledTotal && !occupiedByRobber;
+      final paintedNumber = PaintedSkin.numberTokenReady && !classic;
+      if (h.number != null) {
+        final tokenCenter = center + Offset(0, u * 0.08);
+        if (paintedNumber) {
+          final hitTime = d == null || !numberHit
+              ? -1.0
+              : (DateTime.now().difference(d.start).inMilliseconds - DiceShow.resultsAfter.inMilliseconds) / 1000.0;
+          _drawPaintedToken(canvas, tokenCenter, h.number!, hitTime, numberHit);
+        } else {
+          _drawToken(canvas, tokenCenter, h.number!);
+        }
+      }
       if (h.terrain == Terrain.lake) {
         PiecePainter.text(canvas, '2 3 11 12', center + Offset(0, u * 0.12),
             TextStyle(fontSize: u * 0.2, fontWeight: FontWeight.w900, color: Colors.white));
       }
 
-      if (rolledTotal != null && h.number == rolledTotal && h.id != game.robberHex) {
+      if (numberHit && !paintedNumber) {
         canvas.drawPath(
             geo.hexPath(h, 0.9),
             Paint()
@@ -831,10 +892,16 @@ class _BoardPainter extends CustomPainter {
               ..style = PaintingStyle.stroke
               ..strokeWidth = u * 0.07);
       }
-      if (h.id == game.robberHex) {
+      if (occupiedByRobber && !paintedRobber) {
         canvas.drawPath(path, Paint()..color = Colors.black.withValues(alpha: 0.22));
-        if (!_arriving(EffectKind.robber, (e) => e.hex == h.id && e.fromHex != null && e.amount == 0, BoardEffect.landing)) {
-          _drawRobber(canvas, center + Offset(-u * 0.42, u * 0.12));
+        if (!hopping) {
+          // Preserve the existing appearance for the classic/simple skins.
+          final at = center + Offset(-u * 0.42, u * 0.12);
+          if (PaintedSkin.on) {
+            PaintedSkin.robber(canvas, at, u);
+          } else {
+            robberFigure(canvas, at, u);
+          }
         }
       }
     }
@@ -849,11 +916,35 @@ class _BoardPainter extends CustomPainter {
     _drawRivers(canvas);
     _drawFog(canvas);
 
+    final cobbleEdges = <(int, int, int, Offset, Offset)>[];
+    final cobbleJoints = <(int, int), List<Offset>>{};
     for (final e in board.edges) {
       final falling = _arriving(EffectKind.build, (f) => f.edge == e.id && f.piece != null, BoardEffect.landing);
       final owner = game.edgeOwner[e.id];
       if (owner != null && !falling) {
-        if (DetailedPieces.on) {
+        if (DetailedPieces.on && PaintedSkin.cobbleReady && _style(owner) == PieceStyle.farm) {
+          Offset end(int v, int other) {
+            final here = geo.vertex(v);
+            final buildingOwner = game.vertexOwner[v];
+            final otherOwner = board.vertices[v].edges.any((id) {
+              final p = game.edgeOwner[id];
+              return p != null && p != owner;
+            });
+            final gap = otherOwner || (buildingOwner != null && buildingOwner != owner);
+            return gap ? Offset.lerp(here, geo.vertex(other), 0.11)! : here;
+          }
+          final a = end(e.a, e.b), b = end(e.b, e.a);
+          final originalA = geo.vertex(e.a), originalB = geo.vertex(e.b);
+          // A shortened endpoint intentionally stops before a rival road.
+          cobbleEdges.add((owner, a == originalA ? e.a : -2 * e.id - 1,
+              b == originalB ? e.b : -2 * e.id - 2, a, b));
+          if (a == originalA) {
+            cobbleJoints.putIfAbsent((owner, e.a), () => []).add(originalB - originalA);
+          }
+          if (b == originalB) {
+            cobbleJoints.putIfAbsent((owner, e.b), () => []).add(originalA - originalB);
+          }
+        } else if (DetailedPieces.on) {
           DetailedPieces.road(canvas, e.id, geo.vertex(e.a), geo.vertex(e.b), colors[owner], style: _style(owner));
         } else {
           PiecePainter.road(canvas, geo.vertex(e.a), geo.vertex(e.b), u * 0.15, colors[owner]);
@@ -868,6 +959,49 @@ class _BoardPainter extends CustomPainter {
           PiecePainter.ship(canvas, Offset.lerp(a, b, 0.5)!, atan2(b.dy - a.dy, b.dx - a.dx), u * 0.28, colors[captain]);
         }
       }
+    }
+
+    final roadsAt = <(int, int), List<int>>{};
+    for (var i = 0; i < cobbleEdges.length; i++) {
+      final (owner, a, b, _, _) = cobbleEdges[i];
+      roadsAt.putIfAbsent((owner, a), () => []).add(i);
+      roadsAt.putIfAbsent((owner, b), () => []).add(i);
+    }
+    final traced = <int>{};
+    void paintChain(int owner, int start, int first) {
+      final points = <Offset>[];
+      var at = start, next = first;
+      while (traced.add(next)) {
+        final (_, a, b, p, q) = cobbleEdges[next];
+        if (points.isEmpty) points.add(at == a ? p : q);
+        points.add(at == a ? q : p);
+        at = at == a ? b : a;
+        final options = roadsAt[(owner, at)]!;
+        if (options.length != 2) break;
+        next = options[0] == next ? options[1] : options[0];
+      }
+      if (points.length >= 2) PaintedSkin.cobbleRibbon(canvas, points, u, colors[owner]);
+    }
+    for (final entry in roadsAt.entries) {
+      if (entry.value.length == 2) continue;
+      final (owner, vertex) = entry.key;
+      for (final edge in entry.value) {
+        if (!traced.contains(edge)) paintChain(owner, vertex, edge);
+      }
+    }
+    // A closed loop has no free endpoint.
+    for (var i = 0; i < cobbleEdges.length; i++) {
+      if (traced.contains(i)) continue;
+      final (owner, start, _, _, _) = cobbleEdges[i];
+      paintChain(owner, start, i);
+    }
+
+    // Cover the three butt ends with one Y-shaped surface. Two-edge
+    // bends and shortened rival endpoints still use the exact old ribbons.
+    for (final entry in cobbleJoints.entries) {
+      final (owner, vertex) = entry.key;
+      if (entry.value.length != 3) continue;
+      PaintedSkin.cobbleFork(canvas, geo.vertex(vertex), entry.value, u, colors[owner]);
     }
 
     // Bridges: planks across the road where it crosses the river.
@@ -897,8 +1031,14 @@ class _BoardPainter extends CustomPainter {
     final pirate = game.pirateHex;
     if (pirate != null) {
       final at = geo.hexCenter(pirate);
-      PiecePainter.ship(canvas, at, -0.52, u * 0.34, const Color(0xFF2B2B2B), sail: const Color(0xFF555555));
-      PiecePainter.text(canvas, '☠', at + Offset(-u * 0.12, u * 0.06), TextStyle(fontSize: u * 0.26, color: Colors.white));
+      if (_usesPaintedRobber) {
+        final sailing = _arriving(EffectKind.robber,
+            (e) => e.hex == pirate && e.fromHex != null && e.amount == 1, BoardEffect.landing);
+        if (!sailing) _paintedPirate(canvas, at, u, now);
+      } else {
+        PiecePainter.ship(canvas, at, -0.52, u * 0.34, const Color(0xFF2B2B2B), sail: const Color(0xFF555555));
+        PiecePainter.text(canvas, '☠', at + Offset(-u * 0.12, u * 0.06), TextStyle(fontSize: u * 0.26, color: Colors.white));
+      }
     }
 
     final ck = game.ck;
@@ -947,6 +1087,36 @@ class _BoardPainter extends CustomPainter {
             ..color = Colors.white
             ..style = PaintingStyle.stroke
             ..strokeWidth = u * 0.05);
+    }
+  }
+
+  void _drawPaintedToken(Canvas canvas, Offset c, int n, double hitTime, bool hit) {
+    final t = (hitTime / 0.9).clamp(0.0, 1.0).toDouble();
+    final pulse = !TileStyle.moving.value || hitTime < 0 || hitTime >= 0.9
+        ? 0.0 : sin(pi * t);
+    final radius = u * (0.30 + 0.024 * pulse);
+    if (hit) {
+      canvas.drawCircle(
+        c, radius + u * (0.02 + 0.10 * t),
+        Paint()
+          ..color = const Color(0xFFFFC965).withValues(alpha: 0.21 + 0.53 * pulse)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, (u * 0.06).clamp(1.5, 5.0).toDouble()),
+      );
+      canvas.drawCircle(c, radius * 1.07,
+        Paint()
+          ..color = const Color(0xFFFFD37A).withValues(alpha: 0.48 + 0.39 * pulse)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = u * 0.017);
+    }
+    PaintedSkin.numberToken(canvas, c, radius);
+    final color = n == 6 || n == 8 ? const Color(0xFF852D1D) : const Color(0xFF38291B);
+    PiecePainter.text(canvas, '$n', c - Offset(0, u * 0.048),
+      TextStyle(fontSize: u * 0.30, fontWeight: FontWeight.w800, color: color,
+        fontFamily: 'serif', fontFamilyFallback: const ['Georgia', 'Times New Roman']));
+    final pips = 6 - (7 - n).abs();
+    for (var i = 0; i < pips; i++) {
+      canvas.drawCircle(c + Offset((i - (pips - 1) / 2) * u * 0.053, u * 0.145),
+        u * 0.017, Paint()..color = color);
     }
   }
 
@@ -1140,8 +1310,13 @@ class _BoardPainter extends CustomPainter {
     for (final MapEntry(key: h, value: strength) in game.lairs.entries) {
       if (game.fog.contains(h)) continue;
       final c = geo.hexCenter(h);
-      canvas.drawCircle(c, u * 0.34, Paint()..color = const Color(0xFF2B2B2B).withValues(alpha: 0.85));
-      PiecePainter.text(canvas, '☠', c - Offset(0, u * 0.05), TextStyle(fontSize: u * 0.36, color: Colors.white));
+      if (_usesPaintedRobber) {
+        _modeMedallion(canvas, c, u * 0.34, const Color(0xFF292D38));
+        _pirateInsignia(canvas, c - Offset(0, u * 0.08), u * 0.36);
+      } else {
+        canvas.drawCircle(c, u * 0.34, Paint()..color = const Color(0xFF2B2B2B).withValues(alpha: 0.85));
+        PiecePainter.text(canvas, '☠', c - Offset(0, u * 0.05), TextStyle(fontSize: u * 0.36, color: Colors.white));
+      }
       for (var i = 0; i < strength; i++) {
         canvas.drawCircle(c + Offset((i - (strength - 1) / 2) * u * 0.16, u * 0.24), u * 0.05, Paint()..color = const Color(0xFFE53935));
       }
@@ -1154,19 +1329,31 @@ class _BoardPainter extends CustomPainter {
       final c = geo.hexCenter(h) + Offset(u * 0.4, -u * 0.05);
       for (var i = 0; i < n; i++) {
         final at = c + Offset(0, (i - (n - 1) / 2) * u * 0.26);
-        canvas.drawCircle(at, u * 0.13, Paint()..color = const Color(0xFF6D2E1F));
-        PiecePainter.text(canvas, '⚔', at, TextStyle(fontSize: u * 0.16, color: Colors.white));
+        if (_usesPaintedRobber) {
+          _modeMedallion(canvas, at, u * 0.125, const Color(0xFF763D32));
+        } else {
+          canvas.drawCircle(at, u * 0.13, Paint()..color = const Color(0xFF6D2E1F));
+        }
+        PiecePainter.text(canvas, '⚔', at,
+            TextStyle(fontSize: u * 0.16, color: _usesPaintedRobber ? const Color(0xFFF3E4C4) : Colors.white));
       }
     }
     for (final MapEntry(key: e, value: owner) in game.guards.entries) {
       final edge = game.board.edges[e];
       final mid = Offset.lerp(geo.vertex(edge.a), geo.vertex(edge.b), 0.5)!;
-      canvas.drawCircle(mid, u * 0.15, Paint()..color = colors[owner]);
-      canvas.drawCircle(mid, u * 0.15, Paint()
-        ..color = Colors.white
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = u * 0.03);
-      PiecePainter.icon(canvas, Icons.shield, mid, u * 0.18, Palette.onColor(colors[owner]));
+      final guardColor = _usesPaintedRobber
+          ? Color.lerp(colors[owner], const Color(0xFF382E27), 0.24)!
+          : colors[owner];
+      if (_usesPaintedRobber) {
+        _modeMedallion(canvas, mid, u * 0.15, guardColor);
+      } else {
+        canvas.drawCircle(mid, u * 0.15, Paint()..color = guardColor);
+        canvas.drawCircle(mid, u * 0.15, Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = u * 0.03);
+      }
+      PiecePainter.icon(canvas, Icons.shield, mid, u * 0.18, Palette.onColor(guardColor));
     }
   }
 
@@ -1198,11 +1385,16 @@ class _BoardPainter extends CustomPainter {
     for (final MapEntry(key: e, value: c) in game.camels.entries) {
       final edge = board.edges[e];
       final mid = Offset.lerp(geo.vertex(edge.a), geo.vertex(edge.b), 0.5)!;
-      canvas.drawCircle(mid, u * 0.17, Paint()..color = _caravanColors[c % 3]);
-      canvas.drawCircle(mid, u * 0.17, Paint()
-        ..color = Colors.white
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = u * 0.03);
+      final caravanColor = _caravanColors[c % 3];
+      if (_usesPaintedRobber) {
+        _modeMedallion(canvas, mid, u * 0.17, caravanColor);
+      } else {
+        canvas.drawCircle(mid, u * 0.17, Paint()..color = caravanColor);
+        canvas.drawCircle(mid, u * 0.17, Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = u * 0.03);
+      }
       PiecePainter.text(canvas, '🐪', mid, TextStyle(fontSize: u * 0.22));
     }
   }
@@ -1224,7 +1416,80 @@ class _BoardPainter extends CustomPainter {
       ..strokeJoin = StrokeJoin.round);
   }
 
-  void _drawRobber(Canvas canvas, Offset c) => PaintedSkin.on ? PaintedSkin.robber(canvas, c, u) : robberFigure(canvas, c, u);
+  static bool get _usesPaintedRobber => PaintedSkin.on && !ClassicTiles.on;
+
+  /// Shared neutral-hazard marker, so the pirate stays readable even when
+  /// another player chooses dark sails.
+  static void _modeMedallion(Canvas canvas, Offset center, double r, Color base) {
+    canvas.drawCircle(center + Offset(0, r * 0.13), r * 1.04, Paint()..color = const Color(0x72132425));
+    canvas.drawCircle(center, r, Paint()
+      ..shader = RadialGradient(
+        center: Alignment.topLeft,
+        radius: 1.2,
+        colors: [Color.lerp(base, const Color(0xFFF0DAAF), 0.20)!, base],
+      ).createShader(Rect.fromCircle(center: center, radius: r)));
+    canvas.drawCircle(center, r, Paint()
+      ..color = const Color(0xC7DEBD8C)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = r * 0.15);
+  }
+
+  static void _pirateInsignia(Canvas canvas, Offset center, double r) {
+    const ivory = Color(0xFFF3E4C4), ink = Color(0xFF292D38);
+    final white = Paint()..color = ivory;
+    canvas.drawOval(Rect.fromCenter(center: center - Offset(0, r * 0.12),
+        width: r * 0.94, height: r * 0.75), white);
+    canvas.drawRRect(RRect.fromRectAndRadius(
+        Rect.fromCenter(center: center + Offset(0, r * 0.26), width: r * 0.44, height: r * 0.29),
+        Radius.circular(r * 0.08)), white);
+    final eyes = Paint()..color = ink;
+    for (final sign in [-1, 1]) {
+      canvas.drawCircle(center + Offset(sign * r * 0.20, -r * 0.12), r * 0.115, eyes);
+    }
+  }
+
+  static void _paintedPirate(Canvas canvas, Offset at, double u, double now, {int face = 1}) {
+    final t = TileStyle.moving.value ? now : 0.0;
+    final shadow = Rect.fromCenter(center: at + Offset(0, u * 0.19), width: u * 0.98, height: u * 0.36);
+    canvas.drawOval(shadow, Paint()
+      ..shader = const RadialGradient(colors: [Color(0x9C112834), Color(0x00112834)]).createShader(shadow));
+    final wake = Rect.fromCenter(center: at + Offset(0, u * 0.24), width: u * 0.95, height: u * 0.26);
+    canvas.drawArc(wake, 0.15, pi - 0.3, false, Paint()
+      ..color = const Color(0xB0CBE4DE)..style = PaintingStyle.stroke
+      ..strokeWidth = u * 0.032..strokeCap = StrokeCap.round);
+    PaintedSkin.ship(canvas, at, u * 1.58, const Color(0xFF393B4B), t, face: face);
+    final badge = at + Offset(u * 0.34 * face, -u * 0.51);
+    _modeMedallion(canvas, badge, u * 0.16, const Color(0xFF292D38));
+    _pirateInsignia(canvas, badge, u * 0.18);
+  }
+
+  static Offset _robberAnchor(Offset center, double u) =>
+      center + Offset(-u * 0.46, u * 0.015);
+
+  /// Two thin, contrasting strokes stay visible on both snow and brick.
+  /// The number and its pips are drawn over the tile cue.
+  static void _drawOccupiedHex(Canvas canvas, Path tile, Path rim, Offset center, double u) {
+    canvas.drawPath(tile, Paint()
+      ..shader = RadialGradient(colors: const [Color(0x00191823), Color(0x482B171A)],
+          stops: const [0.50, 1]).createShader(Rect.fromCircle(center: center, radius: u)));
+    final stroke = Paint()..style = PaintingStyle.stroke..strokeJoin = StrokeJoin.round;
+    canvas.drawPath(rim, stroke
+      ..color = const Color(0xC8462526)..strokeWidth = u * 0.085);
+    canvas.drawPath(rim, stroke
+      ..color = const Color(0xE7ECCE9B)..strokeWidth = u * 0.032);
+  }
+
+  /// Use the same painted sprite and soft ground shadow at rest and mid-hop.
+  static void _paintedRobber(Canvas canvas, Offset at, Offset ground, double u, {double rise = 0}) {
+    final shadow = Rect.fromCenter(center: ground + Offset(0, u * 0.19),
+        width: u * (0.76 - 0.19 * rise), height: u * (0.27 - 0.08 * rise));
+    canvas.drawOval(shadow, Paint()
+      ..shader = RadialGradient(colors: [
+        const Color(0xFF231727).withValues(alpha: 0.82 - 0.32 * rise),
+        const Color(0x00231727),
+      ]).createShader(shadow));
+    PaintedSkin.robber(canvas, at, u * 1.12);
+  }
 
   static void robberFigure(Canvas canvas, Offset c, double u, {double squash = 1}) {
     final paint = Paint()..color = const Color(0xFF3A3A3A);
@@ -1260,14 +1525,18 @@ class _BoardPainter extends CustomPainter {
     canvas.drawLine(geo.vertex(e.a), c, net);
     canvas.drawLine(geo.vertex(e.b), c, net);
     final r = u * 0.3;
-    canvas.drawCircle(c, r, Paint()..color = const Color(0xFF1F6FB2));
-    canvas.drawCircle(
-        c,
-        r,
-        Paint()
-          ..color = Colors.white
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = u * 0.03);
+    if (_usesPaintedRobber) {
+      _modeMedallion(canvas, c, r, const Color(0xFF285D59));
+    } else {
+      canvas.drawCircle(c, r, Paint()..color = const Color(0xFF1F6FB2));
+      canvas.drawCircle(
+          c,
+          r,
+          Paint()
+            ..color = Colors.white
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = u * 0.03);
+    }
     PiecePainter.icon(canvas, Icons.phishing, c - Offset(0, u * 0.1), u * 0.2, Colors.white);
     final red = f.number == 6 || f.number == 8;
     PiecePainter.text(canvas, '${f.number}', c + Offset(0, u * 0.11),
@@ -1283,6 +1552,11 @@ class _BoardPainter extends CustomPainter {
     final out = mid - Offset(land.x, land.y);
     final dir = out / out.distance;
     final c = geo.toScreen(mid.dx + dir.dx * 0.62, mid.dy + dir.dy * 0.62);
+
+    if (PaintedSkin.on && !ClassicTiles.on) {
+      _drawPaintedPort(canvas, port, geo.vertex(e.a), geo.vertex(e.b), c);
+      return;
+    }
 
     final dock = Paint()
       ..color = const Color(0xFF8D6E4A)
@@ -1313,6 +1587,88 @@ class _BoardPainter extends CustomPainter {
       }
       PiecePainter.text(canvas, '2:1', c + Offset(0, u * 0.13),
           TextStyle(fontSize: u * 0.14, fontWeight: FontWeight.w800, color: ink));
+    }
+  }
+
+  /// Timber reaches from the same two land vertices. An upright harbor sign
+  /// sits at the original port center, so both kinds read the same at any
+  /// coast orientation. This is visual only; port geometry is unchanged.
+  void _drawPaintedPort(Canvas canvas, Port port, Offset a, Offset b, Offset c) {
+    void pier(Offset bank) {
+      final vec = c - bank;
+      final length = vec.distance;
+      if (length == 0) return;
+      final d = vec / length;
+      final n = Offset(-d.dy, d.dx);
+      final start = bank + d * (u * 0.065);
+      final end = c - d * (u * 0.08);
+      final shadow = Offset(u * 0.012, u * 0.045);
+      canvas.drawLine(start + shadow, end + shadow, Paint()
+        ..color = const Color(0x80402620)
+        ..strokeWidth = u * 0.152
+        ..strokeCap = StrokeCap.round);
+      canvas.drawLine(start, end, Paint()
+        ..color = const Color(0xFF624B34)
+        ..strokeWidth = u * 0.143
+        ..strokeCap = StrokeCap.round);
+      canvas.drawLine(start, end, Paint()
+        ..color = const Color(0xFFAB8558)
+        ..strokeWidth = u * 0.107
+        ..strokeCap = StrokeCap.round);
+      final joint = Paint()..color = const Color(0x99533A28)..strokeWidth = max(0.35, u * 0.019);
+      for (var i = 1; i <= 4; i++) {
+        final p = Offset.lerp(start, end, i / 6)!;
+        canvas.drawLine(p - n * (u * 0.05), p + n * (u * 0.05), joint);
+      }
+      canvas.drawLine(start - n * (u * 0.045), end - n * (u * 0.045), Paint()
+        ..color = const Color(0xC4DCB380)
+        ..strokeWidth = max(0.35, u * 0.021));
+      for (final p in [start + d * (u * 0.025), end - d * (u * 0.18)]) {
+        canvas.drawCircle(p + n * (u * 0.048), u * 0.035, Paint()..color = const Color(0xFF59432E));
+        canvas.drawCircle(p + n * (u * 0.048) - Offset(0, u * 0.014), u * 0.022,
+            Paint()..color = const Color(0xFFC5A374));
+      }
+    }
+
+    pier(a);
+    pier(b);
+    final resource = port.resource;
+    final general = resource == null;
+    final r = u * 0.31;
+    final rect = Rect.fromCenter(center: c, width: r * 2, height: r * 1.85);
+    final sign = Path()
+      ..moveTo(rect.left + r * 0.34, rect.top)
+      ..lineTo(rect.right - r * 0.34, rect.top)
+      ..lineTo(rect.right, rect.top + r * 0.34)
+      ..lineTo(rect.right, rect.bottom - r * 0.34)
+      ..lineTo(rect.right - r * 0.34, rect.bottom)
+      ..lineTo(rect.left + r * 0.34, rect.bottom)
+      ..lineTo(rect.left, rect.bottom - r * 0.34)
+      ..lineTo(rect.left, rect.top + r * 0.34)
+      ..close();
+    canvas.drawPath(sign.shift(Offset(0, u * 0.04)), Paint()..color = const Color(0xA11A322F));
+    final hue = general ? const Color(0xFF456665) : Palette.resource(resource!);
+    final top = Color.lerp(general ? const Color(0xFF426462) : const Color(0xFFF9F3E2), hue, general ? 0.2 : 0.21)!;
+    final bottom = Color.lerp(general ? const Color(0xFF294746) : const Color(0xFFE9D8B3), hue, general ? 0.10 : 0.28)!;
+    canvas.drawPath(sign, Paint()..shader = ui.Gradient.linear(rect.topLeft, rect.bottomRight, [top, bottom]));
+    final relief = Paint()
+      ..color = general ? const Color(0xFFAAA484) : const Color(0xFF786149)
+      ..style = PaintingStyle.stroke
+      ..strokeJoin = StrokeJoin.round
+      ..strokeWidth = max(0.45, u * 0.028);
+    canvas.drawPath(sign, relief);
+    final ink = general ? const Color(0xFFF8EAD1) : const Color(0xFF392E25);
+    if (general) {
+      PiecePainter.text(canvas, '3:1', c, TextStyle(fontSize: u * 0.24, fontWeight: FontWeight.w900, color: ink));
+    } else {
+      final iconAt = c - Offset(0, u * 0.088);
+      if (resource == Resource.sheep) {
+        PiecePainter.sheep(canvas, iconAt, u * 0.24, ink);
+      } else {
+        PiecePainter.icon(canvas, GameIcons.resource(resource!), iconAt, u * 0.23, ink);
+      }
+      PiecePainter.text(canvas, '2:1', c + Offset(0, u * 0.126),
+          TextStyle(fontSize: u * 0.17, fontWeight: FontWeight.w900, color: ink));
     }
   }
 

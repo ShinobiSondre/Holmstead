@@ -1317,13 +1317,7 @@ class _RoundButton extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         margin: const EdgeInsets.all(2),
         decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.28), borderRadius: BorderRadius.circular(24)),
-        foregroundDecoration: GoldenValleyUi.enabled(context)
-            ? BoxDecoration(
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: GoldenValleyUi.brass.withValues(alpha: 0.58)),
-              )
-            : null,
-        child: child,
+        child: GoldenValleyUi.texture(context, child, 24, round: true),
       );
 }
 
@@ -1344,7 +1338,10 @@ class _LanguageButton extends StatelessWidget {
               height: 48,
               child: Center(
                 child: Text(Language.instance.norwegian ? 'NO' : 'EN',
-                    style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900)),
+                    style: TextStyle(
+                      color: GoldenValleyUi.enabled(context) ? GoldenValleyUi.paleBrass : Colors.white,
+                      fontSize: 17, fontWeight: FontWeight.w900,
+                    )),
               ),
             ),
           ),
@@ -1406,19 +1403,24 @@ class _SoundMenuButton extends StatelessWidget {
 /// Music and sound effect on/off buttons.
 class AudioToggles extends StatelessWidget {
   final Color color;
-  const AudioToggles({super.key, this.color = Colors.white});
+  final Widget? leading;
+  const AudioToggles({super.key, this.color = Colors.white, this.leading});
 
   @override
   Widget build(BuildContext context) {
     final s = Sounds.instance;
+    final painted = GoldenValleyUi.enabled(context);
     return AnimatedBuilder(
       animation: s,
-      builder: (context, _) => Row(mainAxisSize: MainAxisSize.min, children: [
+      builder: (context, _) {
+        final ink = painted ? GoldenValleyUi.parchment : color;
+        final actions = <Widget>[
+        if (leading != null) leading!,
         // Each phone picks its own language.
         Tooltip(
           message: tr('Language: English. Tap for Norwegian.', 'Språk: norsk. Trykk for engelsk.'),
           child: TextButton.icon(
-            style: TextButton.styleFrom(foregroundColor: color, padding: const EdgeInsets.symmetric(horizontal: 8)),
+            style: TextButton.styleFrom(foregroundColor: ink, padding: const EdgeInsets.symmetric(horizontal: 8)),
             onPressed: () => Language.instance.set(Language.instance.norwegian ? Lang.en : Lang.no),
             icon: const Icon(Icons.translate, size: 18),
             label: Text(Language.instance.norwegian ? 'NO' : 'EN', style: const TextStyle(fontWeight: FontWeight.w900)),
@@ -1426,24 +1428,28 @@ class AudioToggles extends StatelessWidget {
         ),
         IconButton(
           tooltip: s.musicOn ? tr('Music off', 'Musikk av') : tr('Music on', 'Musikk på'),
-          color: color,
+          color: ink,
           onPressed: s.toggleMusic,
           icon: Icon(s.musicOn ? Icons.music_note : Icons.music_off),
         ),
         if (s.musicOn)
           IconButton(
             tooltip: tr('Next song (now: ${s.songName})', 'Neste sang (nå: ${s.songName})'),
-            color: color,
+            color: ink,
             onPressed: s.nextSong,
             icon: const Icon(Icons.skip_next),
           ),
         IconButton(
           tooltip: s.effectsOn ? tr('Sounds off', 'Lyder av') : tr('Sounds on', 'Lyder på'),
-          color: color,
+          color: ink,
           onPressed: s.toggleEffects,
           icon: Icon(s.effectsOn ? Icons.volume_up : Icons.volume_off),
         ),
-      ]),
+        ];
+        return painted
+            ? Wrap(spacing: 7, runSpacing: 7, crossAxisAlignment: WrapCrossAlignment.center, children: actions)
+            : Row(mainAxisSize: MainAxisSize.min, children: actions);
+      },
     );
   }
 }
@@ -1543,7 +1549,7 @@ class _PanelTab extends StatelessWidget {
     );
     return Padding(
       padding: const EdgeInsets.all(3),
-      child: Align(alignment: across ? Alignment.center : Alignment.center, widthFactor: 1, heightFactor: 1, child: tab),
+      child: Align(alignment: across ? Alignment.center : Alignment.center, widthFactor: 1, heightFactor: 1, child: GoldenValleyUi.outline(context, tab, 16)),
     );
   }
 }

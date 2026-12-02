@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../engine/types.dart';
 import '../store/plus.dart';
 import 'i18n.dart';
+import 'golden_valley_ui.dart';
 import 'map_maker.dart';
 import 'plus_effects.dart';
 import 'palette.dart';
@@ -251,9 +252,9 @@ class SkinsPicker extends StatelessWidget {
           ]),
           subtitle: Text(tr('Hand-painted tiles, a rolling painted sea, and houses, cities, ships and roads in your color. Still being finished.',
               'Håndmalte ruter, et malt hav i bevegelse, og hus, byer, skip og veier i din farge. Er fortsatt under arbeid.')),
-          value: TileStyle.instance.value && plus.owned,
+          value: TileStyle.instance.value && TileStyle.canUse,
           onChanged: (v) async {
-            if (!await requirePlus(context, tr('Detailed tiles', 'Detaljerte ruter'))) return;
+            if (!TileStyle.canUse && !await requirePlus(context, tr('Detailed tiles', 'Detaljerte ruter'))) return;
             TileStyle.instance.set(v);
           },
         ),
@@ -263,7 +264,7 @@ class SkinsPicker extends StatelessWidget {
           title: Text(tr('Tile animations', 'Animasjoner på rutene'), style: const TextStyle(fontWeight: FontWeight.w800)),
           subtitle: Text(tr('Off: carts, ships and smoke stay still.', 'Av: vogner, skip og røyk står stille.')),
           value: TileStyle.moving.value,
-          onChanged: TileStyle.instance.value && plus.owned ? (v) => TileStyle.instance.setMoving(v) : null,
+          onChanged: TileStyle.instance.value && TileStyle.canUse ? (v) => TileStyle.instance.setMoving(v) : null,
         ),
         const SizedBox(height: 8),
         Wrap(spacing: 10, runSpacing: 10, children: [
@@ -446,6 +447,45 @@ class _SparklyPlusButtonState extends State<SparklyPlusButton> with SingleTicker
   @override
   Widget build(BuildContext context) {
     final label = widget.owned ? 'Holmstead Plus' : tr('Get Plus', 'Få Plus');
+    if (GoldenValleyUi.enabled(context)) {
+      return Semantics(
+        button: true,
+        child: AnimatedBuilder(
+          animation: _a,
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.workspace_premium, color: GoldenValleyUi.paleBrass, size: 21),
+            const SizedBox(width: 7),
+            Text(label, style: const TextStyle(color: GoldenValleyUi.parchment,
+                fontWeight: FontWeight.w900, fontSize: 16)),
+          ]),
+          builder: (context, child) {
+            final moving = !MediaQuery.disableAnimationsOf(context);
+            final phase = moving ? _a.value : 0.70;
+            final light = 0.5 - 0.5 * cos(phase * 2 * pi);
+            return Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                onTap: widget.onTap,
+                borderRadius: BorderRadius.circular(13),
+                child: CustomPaint(
+                  foregroundPainter: moving ? _LanternGlints(phase) : null,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(13),
+                      boxShadow: [BoxShadow(color: const Color(0xFFF1A859)
+                          .withValues(alpha: 0.11 + light * 0.13), blurRadius: 11)],
+                    ),
+                    child: GoldenValleyUi.texture(context, Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 12),
+                      child: child), 13, solid: true),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      );
+    }
     return GestureDetector(
       onTap: widget.onTap,
       child: AnimatedBuilder(
@@ -488,6 +528,31 @@ class _SparklyPlusButtonState extends State<SparklyPlusButton> with SingleTicker
       ),
     );
   }
+}
+
+/// Small warm reflections live on the engraved rim instead of scaling the button.
+class _LanternGlints extends CustomPainter {
+  final double phase;
+  _LanternGlints(this.phase);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const points = [(0.15, 0.17, 0.06), (0.86, 0.18, 0.45), (0.79, 0.83, 0.72)];
+    for (final (x, y, delay) in points) {
+      final p = Offset(size.width * x, size.height * y);
+      final pulse = pow(max(0, sin(2 * pi * (phase - delay))), 5).toDouble();
+      final halo = Rect.fromCircle(center: p, radius: 7);
+      canvas.drawCircle(p, 7, Paint()..shader = RadialGradient(colors: [
+        const Color(0xFFFFD592).withValues(alpha: 0.62 * pulse),
+        const Color(0x00FFBD6F),
+      ]).createShader(halo));
+      canvas.drawOval(Rect.fromCenter(center: p, width: 5 * pulse, height: 1.5),
+        Paint()..color = const Color(0xFFFFE1A3).withValues(alpha: 0.85 * pulse));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_LanternGlints oldDelegate) => phase != oldDelegate.phase;
 }
 
 class _SparklePainter extends CustomPainter {

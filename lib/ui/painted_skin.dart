@@ -20,6 +20,41 @@ class PaintedSkin {
   static final _images = <String, ui.Image>{};
   static bool _loading = false;
   static ui.Image? _coastSheet;
+  static ui.Image? _numberToken;
+  static ui.Image? _paintedCardBack;
+
+  static Future<void> _loadPaintedCardBack() async {
+    try {
+      final data = await rootBundle.load('assets/golden_valley_beta/card_back.png');
+      final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
+      try {
+        _paintedCardBack = (await codec.getNextFrame()).image;
+      } finally {
+        codec.dispose();
+      }
+    } catch (_) {
+      // Keep the original face-down animation if optional artwork fails.
+    }
+  }
+
+  static bool drawCardBack(Canvas canvas, RRect bounds, double opacity) {
+    final art = _paintedCardBack;
+    if (!TileStyle.on || art == null) return false;
+    canvas.save();
+    canvas.clipRRect(bounds);
+    canvas.drawImageRect(art, _all(art), bounds.outerRect,
+      Paint()..filterQuality = FilterQuality.medium..color = Colors.white.withValues(alpha: opacity));
+    canvas.restore();
+    return true;
+  }
+
+  static ui.Image? _roadCobbles;
+  static ui.Image? _roadBase;
+  static ui.Image? _roadCenter;
+
+  static bool get cobbleReady => on && _roadBase != null && _roadCenter != null;
+
+  static bool get numberTokenReady => on && _numberToken != null;
 
   static bool get coastReady => on && _coastSheet != null;
 
@@ -40,6 +75,186 @@ class PaintedSkin {
     } catch (_) {
       // Missing optional art leaves the existing coastline unchanged.
     }
+  }
+
+  static Future<void> _loadNumberToken() async {
+    try {
+      final data = await rootBundle.load('assets/golden_valley_beta/number_token.png');
+      final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
+      try {
+        _numberToken = (await codec.getNextFrame()).image;
+      } finally {
+        codec.dispose();
+      }
+    } catch (_) {
+      // Old artwork remains available if this optional asset cannot decode.
+    }
+  }
+
+  static void numberToken(Canvas canvas, Offset center, double radius) {
+    final img = _numberToken;
+    if (img == null) return;
+    canvas.drawImageRect(img, _all(img), Rect.fromCircle(center: center, radius: radius), _smooth);
+  }
+
+  static Future<void> _loadRoadCobbles() async {
+    Future<ui.Image> load(String name) async {
+      final data = await rootBundle.load('assets/golden_valley_beta/$name');
+      final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
+      try {
+        return (await codec.getNextFrame()).image;
+      } finally {
+        codec.dispose();
+      }
+    }
+    try {
+      _roadBase = await load('road_cobble_base.png');
+      _roadCenter = await load('road_cobble_center.png');
+      _roadCobbles = await load('road_cobbles.jpg');
+    } catch (_) {
+      // The previous road is used if the optional painted strips cannot load.
+    }
+  }
+
+  static Color _roadTint(Color player) => Color.lerp(Colors.white, player, 0.60)!;
+
+  static void cobbleStrip(Canvas canvas, Offset a, Offset b, double unit, Color player) {
+    final delta = b - a;
+    final length = delta.distance;
+    if (length <= 0) return;
+    final base = _roadBase!, inner = _roadCenter!;
+    final h = unit * 0.188;
+    final dst = Rect.fromLTWH(0, -h / 2, length, h);
+    canvas.save();
+    canvas.translate(a.dx, a.dy);
+    canvas.rotate(atan2(delta.dy, delta.dx));
+    canvas.drawImageRect(base, _all(base), dst, _smooth);
+    canvas.drawImageRect(inner, _all(inner), dst, Paint()
+      ..filterQuality = FilterQuality.medium
+      ..colorFilter = ColorFilter.mode(_roadTint(player), BlendMode.modulate));
+    canvas.restore();
+  }
+
+  /// Paint one ribbon through the degree-two bends of a road chain. The
+  /// parallel curbs are edge texels on the same mesh, not two end caps
+  /// overlapped at an angle. The original road artwork supplies both layers.
+  static void cobbleRibbon(Canvas canvas, List<Offset> chain, double unit, Color player) {
+    if (chain.length < 2 || unit <= 0) return;
+    if (chain.length == 2) {
+      cobbleStrip(canvas, chain.first, chain.last, unit, player);
+      return;
+    }
+    final base = _roadBase!, inner = _roadCenter!;
+    final closed = chain.first == chain.last;
+    final n = closed ? chain.length - 1 : chain.length;
+    final points = <Offset>[];
+    final tangents = <Offset>[];
+    void put(Offset p, Offset d) {
+      if (d.distanceSquared == 0) return;
+      if (points.isNotEmpty && (points.last - p).distanceSquared < 0.000001) return;
+      points.add(p);
+      tangents.add(d / d.distance);
+    }
+
+    void bend(int i) {
+      final v = chain[i];
+      final incoming = v - chain[(i + n - 1) % n];
+      final outgoing = chain[(i + 1) % n] - v;
+      if (incoming.distanceSquared == 0 || outgoing.distanceSquared == 0) return;
+      final a = incoming / incoming.distance, b = outgoing / outgoing.distance;
+      final trim = min(unit * 0.22, min(incoming.distance, outgoing.distance) * 0.28);
+      final start = v - a * trim, finish = v + b * trim;
+      for (var j = 0; j <= 12; j++) {
+        final t = j / 12, h = 1 - t;
+        put(start * (h * h) + v * (2 * h * t) + finish * (t * t),
+            (v - start) * h + (finish - v) * t);
+      }
+    }
+
+    if (closed) {
+      for (var i = 0; i < n; i++) {
+        bend(i);
+      }
+      if (points.isEmpty) return;
+      put(points.first, tangents.first);
+    } else {
+      put(chain.first, chain[1] - chain.first);
+      for (var i = 1; i < n - 1; i++) {
+        bend(i);
+      }
+      put(chain.last, chain.last - chain[n - 2]);
+    }
+    if (points.length < 2) return;
+
+    final positions = <Offset>[], uv = <Offset>[];
+    final half = unit * 0.094;
+    var run = 0.0;
+    for (var i = 0; i < points.length; i++) {
+      if (i > 0) run += (points[i] - points[i - 1]).distance;
+      final p = points[i], d = tangents[i];
+      final normal = Offset(-d.dy, d.dx) * half;
+      positions.addAll([p - normal, p + normal]);
+      final x = 94 + run * base.width / unit;
+      uv.addAll([Offset(x, 0), Offset(x, base.height - 1.0)]);
+    }
+    final mesh = ui.Vertices(ui.VertexMode.triangleStrip, positions, textureCoordinates: uv);
+    final matrix = Float64List.fromList([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+    void draw(ui.Image art, Color? tint) {
+      final paint = Paint()
+        ..filterQuality = FilterQuality.medium
+        ..shader = ImageShader(art, TileMode.mirror, TileMode.clamp, matrix);
+      if (tint != null) paint.colorFilter = ColorFilter.mode(tint, BlendMode.modulate);
+      canvas.drawVertices(mesh, BlendMode.srcOver, paint);
+    }
+    draw(base, null);
+    draw(inner, _roadTint(player));
+  }
+
+  /// One open-ended Y for three same-owner ribbons. Drawn over their butt
+  /// ends, with no transverse curb at any mouth. Each curved curb meets the
+  /// straight ribbon tangentially; only the road interior picks up player tint.
+  static void cobbleFork(Canvas canvas, Offset center, List<Offset> arms, double unit, Color player) {
+    if (unit <= 0 || arms.length != 3 || arms.any((d) => d.distanceSquared == 0)) return;
+    final dirs = [for (final arm in arms) arm / arm.distance]
+      ..sort((a, b) => atan2(a.dy, a.dx).compareTo(atan2(b.dy, b.dx)));
+    final reach = unit * 0.235, handle = unit * 0.215;
+
+    Path outline(double half) {
+      final result = Path();
+      Offset side(Offset d) => Offset(-d.dy, d.dx) * half;
+      for (var i = 0; i < 3; i++) {
+        final a = dirs[i], b = dirs[(i + 1) % 3];
+        final start = center + a * reach - side(a);
+        final lip = center + a * reach + side(a);
+        final next = center + b * reach - side(b);
+        if (i == 0) result.moveTo(start.dx, start.dy);
+        result.lineTo(lip.dx, lip.dy);
+        final p = lip - a * handle, q = next - b * handle;
+        result.cubicTo(p.dx, p.dy, q.dx, q.dy, next.dx, next.dy);
+      }
+      return result..close();
+    }
+
+    final outer = outline(unit * 0.094), inner = outline(unit * 0.065);
+    final light = Rect.fromCircle(center: center, radius: reach);
+    canvas.drawPath(outer, Paint()..shader = const LinearGradient(
+      begin: Alignment.topLeft, end: Alignment.bottomRight,
+      colors: [Color(0xFFDEB584), Color(0xFFB28B60), Color(0xFF987450)],
+    ).createShader(light));
+    final image = _roadCobbles;
+    final tint = _roadTint(player);
+    final fill = Paint()..color = Color.lerp(const Color(0xFF9D8064), tint, 0.42)!;
+    if (image != null) {
+      final scale = unit * 0.143 / image.height;
+      fill
+        ..color = Colors.white
+        ..filterQuality = FilterQuality.medium
+        ..shader = ImageShader(image, TileMode.mirror, TileMode.mirror,
+          Float64List.fromList([scale, 0, 0, 0, 0, scale, 0, 0, 0, 0, 1, 0,
+            center.dx, center.dy, 0, 1]))
+        ..colorFilter = ColorFilter.mode(tint, BlendMode.modulate);
+    }
+    canvas.drawPath(inner, fill);
   }
 
   /// Sand is toward [landCenter]; the sheet's upper side blends into the sea.
@@ -79,7 +294,7 @@ class PaintedSkin {
     Terrain.oasis: 'tile_oasis',
   };
 
-  static const _pieces = ['settlement', 'settlement_tint', 'city', 'city_tint', 'ship', 'ship_tint', 'road', 'robber', 'sea'];
+  static const _pieces = ['settlement', 'settlement_tint', 'city', 'city_tint', 'ship', 'ship_tint', 'road', 'robber'];
 
   /// Whether the pictures are in.
   static bool get ready => _images.length == _tiles.length + _pieces.length;
@@ -99,7 +314,7 @@ class PaintedSkin {
         final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
         _images[name] = (await codec.getNextFrame()).image;
       }
-      await _loadCoast();
+      await Future.wait([_loadCoast(), _loadNumberToken(), _loadRoadCobbles(), _loadPaintedCardBack()]);
     } catch (_) {
       // No pictures (tests without assets): the drawn tiles stay.
     } finally {
@@ -176,6 +391,12 @@ class PaintedSkin {
 
   /// A painted road from [a] to [b] in [color]; [k] of it laid (0 to 1).
   static void road(Canvas canvas, Offset a, Offset b, Color color, {double k = 1}) {
+    if (cobbleReady) {
+      final tip = Offset.lerp(a, b, k)!;
+      cobbleStrip(canvas, a, tip, (b - a).distance, color);
+      return;
+    }
+
     final img = _images['road'];
     if (img == null) return;
     final d = b - a;
@@ -209,33 +430,164 @@ class PaintedSkin {
     canvas.drawImageRect(img, _all(img), Rect.fromLTWH(c.dx - w / 2, c.dy - h * 0.7, w, h), _smooth);
   }
 
-  /// The painted sea over [rect], moving: two layers of the painted water
-  /// drifting different ways, so the waves seem to roll. [light] darkens it
-  /// at night (1: full day).
-  static void sea(Canvas canvas, Rect rect, double t, double light) {
-    final img = _images['sea'];
-    if (img == null) return;
-    // About five wave tiles across a phone.
-    final k = max(rect.shortestSide / 5, 120) / img.width;
-    // Move by (dx, dy), turn and scale (a column-major 4 x 4 matrix).
-    Float64List at(double scale, double dx, double dy, double turn) {
-      final c = cos(turn) * scale, s = sin(turn) * scale;
-      return Float64List.fromList([c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, dx, dy, 0, 1]);
-    }
+  // Cache only a few view sizes. The seeded anchors stay put between frames,
+  // but sizes and directions vary and there's no tiled grid to pan or stretch.
+  static final _oceanFields = <Size, List<_SeaStroke>>{};
 
-    canvas.drawRect(
-        rect,
-        Paint()
-          ..filterQuality = FilterQuality.medium
-          ..shader = ImageShader(img, TileMode.repeated, TileMode.repeated, at(k, t * 9, t * 4 + sin(t * 0.5) * 6, 0)));
-    canvas.drawRect(
-        rect,
-        Paint()
-          ..filterQuality = FilterQuality.medium
-          ..color = Colors.white.withValues(alpha: 0.38)
-          ..shader = ImageShader(img, TileMode.repeated, TileMode.repeated, at(k * 1.37, -t * 6, -t * 7, 0.35)));
-    if (light < 0.98) {
-      canvas.drawRect(rect, Paint()..color = const Color(0xFF06142B).withValues(alpha: (1 - light) * 0.75));
+  static List<_SeaStroke> _oceanStrokes(Size size) {
+    final known = _oceanFields[size];
+    if (known != null) return known;
+    if (_oceanFields.length == 4) _oceanFields.remove(_oceanFields.keys.first);
+    final rng = Random(72931);
+    final target = (size.width * size.height / 2350).round().clamp(32, 260).toInt();
+    final spacing = sqrt(size.width * size.height / target) * 0.37;
+    final marks = <_SeaStroke>[];
+    for (var attempt = 0; marks.length < target && attempt < target * 18; attempt++) {
+      final x = rng.nextDouble() * size.width;
+      final y = rng.nextDouble() * size.height;
+      if (marks.any((m) =>
+          (m.x - x) * (m.x - x) + (m.y - y) * (m.y - y) < spacing * spacing)) continue;
+      final nx = x / size.width, ny = y / size.height;
+      final current = sin(nx * 6.1 - ny * 2.7) * 0.64 + cos(ny * 8 + nx * 1.4) * 0.36;
+      marks.add(_SeaStroke(x, y, rng.nextDouble(), rng.nextDouble(),
+          rng.nextDouble() * 2 * pi, rng.nextDouble(), rng.nextDouble(), current));
+    }
+    return _oceanFields[size] = marks;
+  }
+
+  /// Native gradients below the waves: broad changes in depth and hue help
+  /// the sea read as an open surface without a photograph or repeating fill.
+  static void _seaDepth(Canvas canvas, Rect rect, double light, double t) {
+    final w = rect.width, h = rect.height;
+    final paint = Paint();
+    // (position, extent, direction, pigment, opacity, slow phase)
+    const flows = [
+      (0.15, 0.34, 1.0, 0.57, -0.55, Color(0xFF4AA99E), 0.21, 0.3),
+      (0.84, 0.65, 1.16, 0.63, -0.41, Color(0xFF238E87), 0.19, 1.9),
+      (0.77, 0.14, 1.16, 0.58, 0.38, Color(0xFF071D35), 0.34, 3.1),
+      (0.07, 0.91, 1.26, 0.60, -0.24, Color(0xFF092B46), 0.37, 4.7),
+      (0.42, 0.59, 0.94, 0.44, 0.19, Color(0xFF7DBCB2), 0.10, 2.5),
+    ];
+    const unit = Rect.fromLTWH(-1, -1, 2, 2);
+    for (final (px, py, sx, sy, angle, color, alpha, phase) in flows) {
+      final shift = sin(t * 0.12 + phase);
+      canvas.save();
+      canvas.translate(rect.left + w * px + 4 * shift, rect.top + h * py + 7 * shift);
+      canvas.rotate(angle);
+      canvas.scale(w * sx * 0.5, h * sy * 0.5);
+      canvas.drawCircle(Offset.zero, 1, paint..shader = RadialGradient(
+        radius: 0.50,
+        colors: [
+          color.withValues(alpha: alpha * (0.66 + light * 0.34)),
+          color.withValues(alpha: alpha * 0.35),
+          color.withValues(alpha: 0),
+        ],
+        stops: const [0.06, 0.59, 1],
+      ).createShader(unit));
+      canvas.restore();
     }
   }
+
+  /// Open water is entirely resolution-independent: native light washes,
+  /// tapered troughs and curved crests. The painted surf is drawn separately.
+  static void sea(Canvas canvas, Rect rect, double t, double light) {
+    if (rect.isEmpty) return;
+    final elapsed = TileStyle.moving.value ? t : 0.0;
+    canvas.save();
+    canvas.clipRect(rect);
+    _seaDepth(canvas, rect, light, elapsed);
+
+    final trough = Paint(), crest = Paint(), rim = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+    final p = Path();
+    for (final m in _oceanStrokes(rect.size)) {
+      final phase = elapsed * (0.43 + m.rate * 0.31) + m.phase;
+      final swell = sin(phase);
+      final glow = 0.50 + 0.50 * sin(phase - 0.75);
+      final x = rect.left + m.x + cos(phase) * (2.2 + m.depth * 1.8);
+      final y = rect.top + m.y + swell * (1.05 + m.depth * 2.0);
+      final brush = 0.63 + 1.41 * m.depth;
+      final width = 8 + 46 * m.length * m.length;
+      final rise = (1.05 + 4.6 * m.depth) * (1 + 0.13 * swell);
+      final skew = (m.angle - 0.52) * min(width * 0.28, 9) + m.current * width * 0.25;
+      final lean = (m.shine - 0.45) * width * 0.20;
+      final opacity = (0.56 + 0.44 * light) * (0.53 + 0.31 * m.depth + 0.16 * (m.current + 1) / 2);
+      final face = Color.lerp(const Color(0xFF418886), const Color(0xFF86B9AD), m.depth)!;
+
+      // A dark body sits downstream of each bright upper ridge. Very short
+      // strokes have smaller bodies, where there is just enough room for one.
+      p..reset()
+        ..moveTo(x - width * 0.55, y + 1)
+        ..cubicTo(x - width * 0.22 + lean, y - rise + 3, x + width * 0.17, y + skew + 1, x + width * 0.51, y + skew + 1.5)
+        ..cubicTo(x + width * 0.13, y + skew + 2 + brush * 2.6, x - width * 0.28, y + 2 + brush * 1.7, x - width * 0.55, y + 1)
+        ..close();
+      canvas.drawPath(p, trough..color = const Color(0xFF06273D).withValues(alpha: opacity * (0.24 + glow * 0.15)));
+
+      p..reset()
+        ..moveTo(x - width * 0.52, y)
+        ..cubicTo(x - width * 0.19 + lean, y - rise - 0.8, x + width * 0.17, y + skew - rise * 0.53, x + width * 0.52, y + skew)
+        ..cubicTo(x + width * 0.11, y + skew - rise * 0.53 + brush, x - width * 0.22 + lean, y - rise + brush * 1.8, x - width * 0.52, y)
+        ..close();
+      canvas.drawPath(p, crest..color = face.withValues(alpha: opacity * (0.16 + 0.22 * glow)));
+
+      // A few short broken catches of reflected light, never bright foam.
+      if (m.shine > 0.74 && m.length > 0.27) {
+        p..reset()
+          ..moveTo(x - width * 0.30, y - rise * 0.42)
+          ..quadraticBezierTo(x - width * 0.08 + lean, y - rise * 0.85,
+            x + width * 0.13, y + skew * 0.59 - rise * 0.57);
+        canvas.drawPath(p, rim
+          ..strokeWidth = 0.48 + 0.44 * m.depth
+          ..color = const Color(0xFFA8C8B7).withValues(alpha: opacity * (0.10 + 0.19 * glow)));
+        if (m.shine > 0.92) {
+          p..reset()
+            ..moveTo(x + width * 0.20, y + skew * 0.69 - rise * 0.40)
+            ..quadraticBezierTo(x + width * 0.31, y + skew * 0.83 - rise * 0.21,
+              x + width * 0.40, y + skew * 0.93 - rise * 0.11);
+          canvas.drawPath(p, rim);
+        }
+      }
+    }
+    canvas.restore();
+  }
+
+  /// A diffuse shallows band follows all exposed edges at once, allowing the
+  /// sea to show through and avoiding rectangular seams between wave sprites.
+  static void shallows(Canvas canvas, Path coastline, double unit) {
+    if (unit <= 0) return;
+    canvas.drawPath(
+      coastline,
+      Paint()
+        ..color = const Color(0x6436ADAA)
+        ..style = PaintingStyle.stroke
+        ..strokeJoin = StrokeJoin.round
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = unit * 0.46
+        ..maskFilter = MaskFilter.blur(
+          BlurStyle.normal, (unit * 0.22).clamp(1.4, 22.0).toDouble(),
+        ),
+    );
+    canvas.drawPath(
+      coastline,
+      Paint()
+        ..color = const Color(0x452FB7AE)
+        ..style = PaintingStyle.stroke
+        ..strokeJoin = StrokeJoin.round
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = unit * 0.29
+        ..maskFilter = MaskFilter.blur(
+          BlurStyle.normal, (unit * 0.115).clamp(0.8, 12.0).toDouble(),
+        ),
+    );
+  }
+
+}
+
+
+class _SeaStroke {
+  const _SeaStroke(this.x, this.y, this.length, this.depth, this.phase,
+      this.angle, this.shine, this.current);
+  final double x, y, length, depth, phase, angle, shine, current;
+  double get rate => 0.72 * length + 0.28 * angle;
 }
