@@ -45,6 +45,7 @@ class Plus extends ChangeNotifier {
   static const _testerHashes = {
     'e6fd7c7bf4dd9eaf9716b248277deb6acfd8e8f0ad91d983141f1415e4b834cb',
     'fd1c4b6a9c20aa2ec1cb0c19ab9304e7a59dade7f13816729c070bb33eca0915',
+    '15a9712f44f7381ffcadc39336b252b77c5c09b6e3405e7fbb1af3901c80fb8e', // Mac tester (Dec 2026)
   };
 
   /// Tries a tester code. True if it unlocked Plus on this phone.
