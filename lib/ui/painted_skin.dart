@@ -2,6 +2,7 @@ import 'dart:math';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
@@ -19,6 +20,8 @@ import 'detailed_tiles.dart';
 class PaintedSkin {
   static final _images = <String, ui.Image>{};
   static bool _loading = false;
+  static final _assetsLoaded = ValueNotifier<bool>(false);
+  static ValueListenable<bool> get assetsLoaded => _assetsLoaded;
   static ui.Image? _coastSheet;
   static ui.Image? _numberToken;
   static ui.Image? _paintedCardBack;
@@ -311,14 +314,23 @@ class PaintedSkin {
     try {
       for (final name in [..._tiles.values, ..._pieces]) {
         final data = await rootBundle.load('assets/skin_beta/$name.png');
-        final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
-        _images[name] = (await codec.getNextFrame()).image;
+        final codec = await ui.instantiateImageCodec(
+          data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+        );
+        try {
+          final image = (await codec.getNextFrame()).image;
+          _images[name]?.dispose();
+          _images[name] = image;
+        } finally {
+          codec.dispose();
+        }
       }
       await Future.wait([_loadCoast(), _loadNumberToken(), _loadRoadCobbles(), _loadPaintedCardBack()]);
     } catch (_) {
       // No pictures (tests without assets): the drawn tiles stay.
     } finally {
       _loading = false;
+      if (ready) _assetsLoaded.value = true;
     }
   }
 
