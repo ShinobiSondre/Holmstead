@@ -348,8 +348,9 @@ class PaintedSkin {
     final s = img.height.toDouble();
     final w = s * sqrt(3) / 2;
     final src = Rect.fromLTWH((img.width - w) / 2, 0, w, s);
+    // No clip: the picture's own transparency is already the hex, and a
+    // clip per tile costs a stencil pass on every frame.
     canvas.save();
-    canvas.clipPath(hex);
     if (id.isOdd) {
       canvas.translate(box.center.dx * 2, 0);
       canvas.scale(-1, 1);
@@ -504,7 +505,58 @@ class PaintedSkin {
   /// tapered troughs and curved crests. The painted surf is drawn separately.
   static void sea(Canvas canvas, Rect rect, double t, double light) {
     if (rect.isEmpty) return;
-    final elapsed = TileStyle.moving.value ? t : 0.0;
+    final frames = _seaFrames(rect.size, light);
+    final src = Rect.fromLTWH(0, 0, frames[0].width.toDouble(), frames[0].height.toDouble());
+    if (!TileStyle.moving.value) {
+      canvas.drawImageRect(frames[0], src, rect, _smooth);
+      return;
+    }
+    // Fade from one baked moment of the swell to the next, round and round.
+    final k = (t / _seaStep) % frames.length;
+    final i = k.floor(), f = k - i;
+    canvas.drawImageRect(frames[i], src, rect, _smooth);
+    canvas.drawImageRect(frames[(i + 1) % frames.length], src, rect,
+        Paint()
+          ..filterQuality = FilterQuality.medium
+          ..color = Color.fromRGBO(0, 0, 0, f));
+  }
+
+  // Seconds between two baked moments of the sea, and how many there are.
+  static const _seaStep = 2.6, _seaMoments = 3;
+  static (Size, int, List<ui.Image>)? _seaBaked;
+
+  /// The open sea drawn as vectors is a few hundred curved strokes; drawing
+  /// them every frame made the whole game lag. They are drawn into pictures
+  /// once ([_seaMoments] moments of the swell) and only redone when the
+  /// screen size or the daylight changes.
+  static List<ui.Image> _seaFrames(Size size, double light) {
+    final lightKey = (light * 20).round();
+    final baked = _seaBaked;
+    if (baked != null && baked.$1 == size && baked.$2 == lightKey) return baked.$3;
+    if (baked != null) {
+      for (final img in baked.$3) {
+        img.dispose();
+      }
+    }
+    final views = ui.PlatformDispatcher.instance.views;
+    final dpr = views.isEmpty ? 2.0 : views.first.devicePixelRatio;
+    // Soft water: no need for more than two pixels per point.
+    final ratio = min(min(dpr, 2.0), 2048 / max(size.longestSide, 1));
+    final w = max(1, (size.width * ratio).round()), h = max(1, (size.height * ratio).round());
+    final frames = <ui.Image>[];
+    for (var m = 0; m < _seaMoments; m++) {
+      final recorder = ui.PictureRecorder();
+      final c = Canvas(recorder)..scale(ratio);
+      _seaAt(c, Offset.zero & size, m * _seaStep, lightKey / 20);
+      final picture = recorder.endRecording();
+      frames.add(picture.toImageSync(w, h));
+      picture.dispose();
+    }
+    _seaBaked = (size, lightKey, frames);
+    return frames;
+  }
+
+  static void _seaAt(Canvas canvas, Rect rect, double elapsed, double light) {
     canvas.save();
     canvas.clipRect(rect);
     _seaDepth(canvas, rect, light, elapsed);
@@ -568,31 +620,20 @@ class PaintedSkin {
   /// sea to show through and avoiding rectangular seams between wave sprites.
   static void shallows(Canvas canvas, Path coastline, double unit) {
     if (unit <= 0) return;
-    canvas.drawPath(
-      coastline,
-      Paint()
-        ..color = const Color(0x6436ADAA)
-        ..style = PaintingStyle.stroke
-        ..strokeJoin = StrokeJoin.round
-        ..strokeCap = StrokeCap.round
-        ..strokeWidth = unit * 0.46
-        ..maskFilter = MaskFilter.blur(
-          BlurStyle.normal, (unit * 0.22).clamp(1.4, 22.0).toDouble(),
-        ),
-    );
-    canvas.drawPath(
-      coastline,
-      Paint()
-        ..color = const Color(0x452FB7AE)
-        ..style = PaintingStyle.stroke
-        ..strokeJoin = StrokeJoin.round
-        ..strokeCap = StrokeCap.round
-        ..strokeWidth = unit * 0.29
-        ..maskFilter = MaskFilter.blur(
-          BlurStyle.normal, (unit * 0.115).clamp(0.8, 12.0).toDouble(),
-        ),
-    );
+    // A soft band made of a few see-through strokes, widest and faintest
+    // outside. (A blur filter here re-blurred the whole coast every frame.)
+    final band = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeJoin = StrokeJoin.round
+      ..strokeCap = StrokeCap.round;
+    const layers = [(0.62, 0x1A36ADAA), (0.48, 0x2236ADAA), (0.36, 0x2A2FB7AE), (0.24, 0x302FB7AE)];
+    for (final (width, color) in layers) {
+      canvas.drawPath(coastline, band
+        ..strokeWidth = unit * width
+        ..color = Color(color));
+    }
   }
+
 
 }
 

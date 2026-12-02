@@ -866,13 +866,14 @@ class _BoardPainter extends CustomPainter {
     if (detailed && PaintedSkin.ready && !classic) {
       // Just enough contact shadow to separate the painted tiles without
       // changing hit targets, gaps, or the footprint of the board.
-      final shadow = Paint()
-        ..color = const Color(0x65302115)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, (u * 0.024).clamp(0.5, 1.8).toDouble());
-      final inset = Offset(u * 0.017, u * 0.021);
+      // Two faint offset copies instead of a blur filter: a blur per tile
+      // was redone on every frame.
+      final shadow = Paint()..color = const Color(0x33302115);
       for (final h in board.hexes) {
         if (h.isSea || game.fog.contains(h.id) || !PaintedSkin.supports(h.terrain)) continue;
-        canvas.drawPath(geo.hexPath(h, 0.975).shift(inset), shadow);
+        final hex = geo.hexPath(h, 0.975);
+        canvas.drawPath(hex.shift(Offset(u * 0.011, u * 0.014)), shadow);
+        canvas.drawPath(hex.shift(Offset(u * 0.02, u * 0.025)), shadow);
       }
     }
 
