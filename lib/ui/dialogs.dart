@@ -1010,6 +1010,8 @@ Widget? phaseOverlay(GameController c, {required VoidCallback onNewGame}) {
     if (g.phase == Phase.giveCards) return GiveCardsOverlay(c);
     if (g.phase == Phase.camelVote) return CamelVoteOverlay(c);
   }
-  if (g.tradeOffer != null) return TradeOfferOverlay(c);
+  // A trade offer waits until the cards in the air have landed, so the
+  // window doesn't pop up on top of them.
+  if (g.tradeOffer != null) return c.cardsFlying ? null : TradeOfferOverlay(c);
   return null;
 }

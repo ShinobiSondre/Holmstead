@@ -387,9 +387,11 @@ class _GameScreenState extends State<GameScreen> {
                     ),
                   ),
                 ),
-              if (overlay != null) Positioned.fill(child: overlay),
+              // Each in its own layer, so a window opening doesn't make the
+              // board and the flying cards repaint with it (and stutter).
+              if (overlay != null) Positioned.fill(child: RepaintBoundary(child: overlay)),
               Positioned.fill(child: SplashLayer(controller: c)),
-              Positioned.fill(child: FxLayer(controller: c, panelRect: _panelRect, bankRect: _bankRect)),
+              Positioned.fill(child: RepaintBoundary(child: FxLayer(controller: c, panelRect: _panelRect, bankRect: _bankRect))),
               if (c.notice != null)
                 Positioned(top: 0, left: 0, right: 0, child: SafeArea(child: _NoticeBanner(c.notice!))),
             ]);
@@ -944,12 +946,16 @@ class _GameScreenState extends State<GameScreen> {
     final topRoom = full ? 8.0 : (!menu ? 48.0 : (tiny ? 56.0 : 100.0)) + (c.game.isKnights ? 52 : 0);
     final d = dockInsets;
     final board = Positioned.fill(
-      child: BoardView(
-          key: _boardKey,
-          controller: c,
-          fitInsets: d + EdgeInsets.only(top: topRoom - 8),
-          zoomed: _boardZoomed,
-          fullBoard: _fullBoard),
+      // Its own layer: the board animates all the time, and windows and
+      // panels over it shouldn't repaint with every frame.
+      child: RepaintBoundary(
+        child: BoardView(
+            key: _boardKey,
+            controller: c,
+            fitInsets: d + EdgeInsets.only(top: topRoom - 8),
+            zoomed: _boardZoomed,
+            fullBoard: _fullBoard),
+      ),
     );
     if (full) {
       return Stack(children: [

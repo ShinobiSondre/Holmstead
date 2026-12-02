@@ -687,6 +687,12 @@ class GameController extends ChangeNotifier {
     return out;
   }
 
+  /// Whether any cards are still on their way somewhere.
+  bool get cardsFlying {
+    final now = DateTime.now();
+    return flights.any((f) => f.progress(now) < 1);
+  }
+
   /// How many cards [p] has, not counting ones still flying to them.
   int shownCardCount(int p) {
     final now = DateTime.now();
