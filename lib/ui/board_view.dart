@@ -948,13 +948,10 @@ class _BoardPainter extends CustomPainter {
     }
 
     for (final h in board.hexes) {
-      if (game.fog.contains(h.id)) continue;
+      // All skins leave open sea to OceanBackdrop. Playable sea hexes keep
+      // the original faint board outlines from _paintBeach, not tile art.
+      if (h.isSea || game.fog.contains(h.id)) continue;
       final path = geo.hexPath(h, 0.97);
-      // Only Flat uses separate sea tile artwork; Painted leaves the sea continuous.
-      if (h.isSea) {
-        if (newArt && skin == BoardSkin.flat) TerrainSkinArt.tile(canvas, h.terrain, path, skin);
-        continue;
-      }
       final color = Palette.terrain(h.terrain);
       final center = geo.hexCenter(h.id);
       if (newArt && TerrainSkinArt.tile(canvas, h.terrain, path, skin)) {
