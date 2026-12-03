@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'golden_valley_ui.dart';
+import 'detailed_tiles.dart';
+import 'terrain_skin_art.dart';
 import '../engine/types.dart';
 import 'palette.dart';
 import 'i18n.dart';
@@ -19,7 +21,8 @@ class ResourceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = Palette.resource(resource);
-    final painted = GoldenValleyUi.enabled(context);
+    final skin = GoldenValleyUi.skin(context);
+    final illustrated = skin != BoardSkin.simple;
     final card = Opacity(
       opacity: dimmed ? 0.35 : 1,
       child: Container(
@@ -28,12 +31,12 @@ class ResourceCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: color,
           borderRadius: BorderRadius.circular(width * 0.14),
-          border: Border.all(color: painted ? GoldenValleyUi.paleBrass : Colors.white, width: width * 0.06),
+          border: Border.all(color: illustrated ? GoldenValleyUi.paleBrass : Colors.white, width: width * 0.06),
           boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 3, offset: Offset(0, 2))],
         ),
-        child: painted ? ClipRRect(
+        child: illustrated ? ClipRRect(
           borderRadius: BorderRadius.circular(width * 0.09),
-          child: PaintedCardArt.resource(resource,
+          child: PaintedCardArt.resource(resource, skin: skin,
             fallback: Center(child: ResourceIcon(resource, color: Palette.onColor(color), size: width * 0.55))),
         ) : Center(child: ResourceIcon(resource, color: Palette.onColor(color), size: width * 0.55)),
       ),
@@ -238,7 +241,7 @@ class ProgressBack extends StatelessWidget {
           height: width * 1.4,
           decoration: BoxDecoration(
             color: color,
-            image: GoldenValleyUi.enabled(context) ? PaintedCardArt.back(color) : null,
+            image: PaintedCardArt.back(color, skin: GoldenValleyUi.skin(context)),
             borderRadius: BorderRadius.circular(width * 0.14),
             border: Border.all(color: Colors.white, width: width * 0.06),
           ),
@@ -253,8 +256,8 @@ class ProgressBack extends StatelessWidget {
 
 /// The same artwork is used for stationary cards and the animated overlay.
 abstract final class PaintedCardArt {
-  static Widget resource(Resource r, {required Widget fallback}) =>
-      Image.asset('${GoldenValleyUi.path}/card_${r.name}.png',
+  static Widget resource(Resource r, {required Widget fallback, required BoardSkin skin}) =>
+      Image.asset(TerrainSkinArt.card(skin, r.name) ?? '${GoldenValleyUi.path}/card_${r.name}.png',
         fit: BoxFit.fill, width: double.infinity, height: double.infinity,
         errorBuilder: (_, _, _) => fallback);
 
@@ -264,9 +267,13 @@ abstract final class PaintedCardArt {
     colorFilter: ColorFilter.mode(track.withValues(alpha: 0.38), BlendMode.multiply),
   );
 
-  static DecorationImage back([Color? track]) => DecorationImage(
-    image: const AssetImage('${GoldenValleyUi.path}/card_back.png'),
+  static DecorationImage? back(Color? track, {required BoardSkin skin}) {
+    final art = TerrainSkinArt.card(skin, 'back');
+    if (art == null) return null;
+    return DecorationImage(
+    image: AssetImage(art),
     fit: BoxFit.fill,
     colorFilter: track == null ? null : ColorFilter.mode(track.withValues(alpha: 0.35), BlendMode.multiply),
-  );
+    );
+  }
 }

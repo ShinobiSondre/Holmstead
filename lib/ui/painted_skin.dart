@@ -8,6 +8,7 @@ import 'package:flutter/services.dart' show rootBundle;
 
 import '../engine/types.dart';
 import 'detailed_tiles.dart';
+import 'terrain_skin_art.dart';
 
 /// Holmstead Plus: the "Detailed skin (Beta)". The hand-painted Golden
 /// Valley art: painted tiles, a moving painted sea, and painted houses,
@@ -41,8 +42,9 @@ class PaintedSkin {
   }
 
   static bool drawCardBack(Canvas canvas, RRect bounds, double opacity) {
-    final art = _paintedCardBack;
-    if (!TileStyle.on || art == null) return false;
+    final skin = TileStyle.active;
+    final art = TerrainSkinArt.back(skin) ?? (TileStyle.on ? _paintedCardBack : null);
+    if (art == null) return false;
     canvas.save();
     canvas.clipRRect(bounds);
     canvas.drawImageRect(art, _all(art), bounds.outerRect,

@@ -10,8 +10,8 @@ import '../engine/board.dart';
 import '../engine/game.dart';
 import '../engine/types.dart';
 import 'game_controller.dart';
-import 'classic_tiles.dart';
 import 'detailed_tiles.dart';
+import 'terrain_skin_art.dart';
 import 'detailed_pieces.dart';
 import 'painted_skin.dart';
 import 'piece_styles.dart';
@@ -221,14 +221,14 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
   late final _ambientClock = createTicker(_tickAmbient)..start();
 
   void _tickAmbient(Duration elapsed) {
-    if (!PaintedSkin.on) return;
+    if (!PaintedSkin.on && !TileStyle.flat) return;
     // Touch, zoom, and gameplay effects keep their own display-rate clocks.
     final ms = elapsed.inMilliseconds;
     _ambientFrame.value = (ms * 30 / 1000).round();
   }
   late final _appearance = Listenable.merge([
     TileStyle.instance, TileStyle.moving, PaintedSkin.assetsLoaded,
-    ClassicTiles.instance, Plus.instance, Themes.instance,
+    TerrainSkinArt.changes, Plus.instance, Themes.instance,
   ]);
 
   /// Pinch zoom, and the zoom-in that comes before placing on a phone.
@@ -373,16 +373,15 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
           if (mounted && !_fx.isAnimating) _fx.repeat();
         });
       }
-      // Keep the legacy and classic rendering paths unchanged. Only the
-      // full painted skin has both a sprite coastline and still terrain.
-      final layered = PaintedSkin.coastReady && !ClassicTiles.on;
+      // Retain the still terrain and shore separately from moving water.
+      final layered = PaintedSkin.coastReady || TileStyle.flat;
       final painter = _BoardPainter(c.game, c.pieceColors, geo, shown, _pulse, c.actingKnight, c.diceShow,
           help: PlacementHelp.instance.value && c.controls(c.game.currentPlayer),
           effects: c.effects,
           styles: [for (var p = 0; p < c.game.playerCount; p++) PieceStyles.forPlayer(c, p)],
           hints: _quickShow == null ? _buildHints(c) : BoardTargets.none,
           layeredGround: layered,
-          repaintClock: PaintedSkin.on ? _ambientFrame : _pulse);
+          repaintClock: (PaintedSkin.on || TileStyle.flat) ? _ambientFrame : _pulse);
       final ground = layered ? _PaintedGround(geo, c.game.fog) : null;
       return InteractiveViewer(
         transformationController: _zoom,
@@ -400,7 +399,7 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
               if (ground != null) ...[
                 RepaintBoundary(child: CustomPaint(size: size, isComplex: true,
                     painter: _PaintedGroundPainter(ground, painter, terrain: false))),
-                RepaintBoundary(key: const ValueKey('painted-surf-layer'),
+                if (PaintedSkin.coastReady) RepaintBoundary(key: const ValueKey('painted-surf-layer'),
                     child: CustomPaint(size: size, isComplex: true,
                     painter: _PaintedSurfPainter(ground))),
                 RepaintBoundary(key: const ValueKey('painted-terrain-layer'),
@@ -720,6 +719,8 @@ class _PaintedGround {
   final _BoardGeometry geo;
   final Set<int> fog;
   final Color sand = Palette.sand;
+  final skin = TileStyle.active;
+  final artReady = TerrainSkinArt.ready(TileStyle.active);
   _PaintedGround(this.geo, Set<int> fog) : fog = Set.of(fog);
 
   // Orient each exposed edge so that the painted strip always faces land.
@@ -767,7 +768,8 @@ class _PaintedGround {
 
   bool sameAs(_PaintedGround old) => identical(geo.board, old.geo.board)
       && geo.scale == old.geo.scale && geo.origin == old.geo.origin
-      && sand == old.sand && setEquals(fog, old.fog);
+      && sand == old.sand && skin == old.skin && artReady == old.artReady
+      && setEquals(fog, old.fog);
 }
 
 class _PaintedGroundPainter extends CustomPainter {
@@ -903,9 +905,9 @@ class _BoardPainter extends CustomPainter {
     final board = game.board;
     // Holmstead Plus: detailed tiles where trees sway and sheep wander.
     final detailed = TileStyle.on;
-    // Holmstead Plus: the classic board, painted tiles in cream frames.
-    final classic = ClassicTiles.on;
-    if (detailed && PaintedSkin.ready && !classic) {
+    final skin = TileStyle.active;
+    final newArt = TerrainSkinArt.ready(skin);
+    if (detailed && PaintedSkin.ready || newArt) {
       // Just enough contact shadow to separate the painted tiles without
       // changing hit targets, gaps, or the footprint of the board.
       // Two faint offset copies instead of a blur filter: a blur per tile
@@ -920,14 +922,16 @@ class _BoardPainter extends CustomPainter {
     }
 
     for (final h in board.hexes) {
-      if (h.isSea || game.fog.contains(h.id)) continue;
+      if (game.fog.contains(h.id)) continue;
       final path = geo.hexPath(h, 0.97);
-      final color = Palette.terrain(h.terrain);
-      final center = geo.hexCenter(h.id);
-      if (classic && ClassicTiles.supports(h.terrain)) {
-        ClassicTiles.paint(canvas, h.id, h.terrain, path, geo.hexPath(h, 0.97 * 0.86), center, u * 0.97 * 0.86);
+      // Outside the playable sea hexes, the open water is still animated.
+      if (h.isSea) {
+        if (newArt && skin == BoardSkin.flat) TerrainSkinArt.tile(canvas, h.terrain, path, skin);
         continue;
       }
+      final color = Palette.terrain(h.terrain);
+      final center = geo.hexCenter(h.id);
+      if (newArt && TerrainSkinArt.tile(canvas, h.terrain, path, skin)) continue;
       final painted = detailed && PaintedSkin.ready && PaintedSkin.supports(h.terrain);
       if (painted || (detailed && DetailedTiles.supports(h.terrain))) {
         if (painted) {
@@ -974,7 +978,7 @@ class _BoardPainter extends CustomPainter {
 
     // Add a thin, neutral seam on shared painted edges.
     // Coast, art, geometry, and all later gameplay layers stay untouched.
-    if (detailed && PaintedSkin.ready && !classic) {
+    if (detailed && PaintedSkin.ready) {
       final seam = Paint()
         ..color = const Color(0x8942342A)
         ..strokeWidth = (u * 0.047).clamp(0.85, 1.65).toDouble()
@@ -1015,7 +1019,6 @@ class _BoardPainter extends CustomPainter {
     }
     final rolledTotal = rolled == null ? null : rolled.$1 + rolled.$2;
 
-    final classic = ClassicTiles.on;
 
     // Holmstead Plus: weather over the island, under the numbers and pieces.
     if (Weather.on) {
@@ -1043,7 +1046,7 @@ class _BoardPainter extends CustomPainter {
         _paintedRobber(canvas, anchor, anchor, u);
       }
       final numberHit = rolledTotal != null && h.number == rolledTotal && !occupiedByRobber;
-      final paintedNumber = PaintedSkin.numberTokenReady && !classic;
+      final paintedNumber = PaintedSkin.numberTokenReady;
       if (h.number != null) {
         final tokenCenter = center + Offset(0, u * 0.08);
         if (paintedNumber) {
@@ -1071,7 +1074,7 @@ class _BoardPainter extends CustomPainter {
       if (occupiedByRobber && !paintedRobber) {
         canvas.drawPath(path, Paint()..color = Colors.black.withValues(alpha: 0.22));
         if (!hopping) {
-          // Preserve the existing appearance for the classic/simple skins.
+          // Preserve the existing appearance for Simple and Flat.
           final at = center + Offset(-u * 0.42, u * 0.12);
           if (PaintedSkin.on) {
             PaintedSkin.robber(canvas, at, u);
@@ -1297,7 +1300,6 @@ class _BoardPainter extends CustomPainter {
   }
 
   void _drawToken(Canvas canvas, Offset c, int n) {
-    if (ClassicTiles.on) return _drawClassicToken(canvas, c, n);
     final r = u * 0.3;
     canvas.drawCircle(c + Offset(0, u * 0.02), r, Paint()..color = Colors.black26);
     canvas.drawCircle(c, r, Paint()..color = Palette.token);
@@ -1317,34 +1319,6 @@ class _BoardPainter extends CustomPainter {
     final startX = c.dx - (pips - 1) * pipR * 1.5;
     for (var i = 0; i < pips; i++) {
       canvas.drawCircle(Offset(startX + i * pipR * 3, c.dy + u * 0.17), pipR, Paint()..color = color);
-    }
-  }
-
-  /// The classic board's token: a cream disc with a printed serif number.
-  void _drawClassicToken(Canvas canvas, Offset c, int n) {
-    final r = u * 0.3;
-    canvas.drawCircle(c + Offset(u * 0.02, u * 0.03), r, Paint()..color = Colors.black.withValues(alpha: 0.3));
-    canvas.drawCircle(
-        c,
-        r,
-        Paint()
-          ..shader = ui.Gradient.radial(c - Offset(r * 0.3, r * 0.3), r * 1.1, [const Color(0xFFF8F0DC), const Color(0xFFE2D4B0)]));
-    canvas.drawCircle(
-        c,
-        r,
-        Paint()
-          ..color = const Color(0xFF785F37).withValues(alpha: 0.5)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = u * 0.012);
-    final red = n == 6 || n == 8;
-    final color = red ? const Color(0xFFB3202A) : const Color(0xFF231A12);
-    PiecePainter.text(canvas, '$n', c - Offset(0, u * 0.045),
-        TextStyle(fontSize: u * 0.3, fontWeight: FontWeight.w700, color: color, fontFamily: 'serif', fontFamilyFallback: const ['Georgia', 'Times New Roman']));
-    final pips = 6 - (7 - n).abs();
-    final pipR = u * 0.02;
-    final startX = c.dx - (pips - 1) * pipR * 1.5;
-    for (var i = 0; i < pips; i++) {
-      canvas.drawCircle(Offset(startX + i * pipR * 3, c.dy + u * 0.18), pipR, Paint()..color = color);
     }
   }
 
@@ -1613,7 +1587,7 @@ class _BoardPainter extends CustomPainter {
       ..strokeJoin = StrokeJoin.round);
   }
 
-  static bool get _usesPaintedRobber => PaintedSkin.on && !ClassicTiles.on;
+  static bool get _usesPaintedRobber => PaintedSkin.on;
 
   /// Shared neutral-hazard marker, so the pirate stays readable even when
   /// another player chooses dark sails.
@@ -1689,6 +1663,7 @@ class _BoardPainter extends CustomPainter {
   }
 
   static void robberFigure(Canvas canvas, Offset c, double u, {double squash = 1}) {
+    if (TileStyle.flat) return PiecePainter.flatRobber(canvas, c, u, squash: squash);
     final paint = Paint()..color = const Color(0xFF3A3A3A);
     canvas.save();
     canvas.translate(c.dx, c.dy + u * 0.2);
@@ -1750,7 +1725,7 @@ class _BoardPainter extends CustomPainter {
     final dir = out / out.distance;
     final c = geo.toScreen(mid.dx + dir.dx * 0.62, mid.dy + dir.dy * 0.62);
 
-    if (PaintedSkin.on && !ClassicTiles.on) {
+    if (PaintedSkin.on) {
       _drawPaintedPort(canvas, port, geo.vertex(e.a), geo.vertex(e.b), c);
       return;
     }

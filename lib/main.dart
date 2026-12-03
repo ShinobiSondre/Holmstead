@@ -11,8 +11,8 @@ import 'ui/setup_screen.dart';
 import 'ui/sounds.dart';
 import 'ui/updater.dart';
 import 'ui/themes.dart';
-import 'ui/classic_tiles.dart';
 import 'ui/detailed_tiles.dart';
+import 'ui/terrain_skin_art.dart';
 import 'ui/weather.dart';
 import 'ui/piece_styles.dart';
 import 'ui/game_layout.dart';
@@ -38,9 +38,10 @@ Future<void> main() async {
   try {
     await TileStyle.instance.load();
   } catch (_) {}
-  try {
-    await ClassicTiles.instance.load();
-  } catch (_) {}
+  void loadActiveTerrain() { TerrainSkinArt.load(TileStyle.active); }
+  TileStyle.instance.addListener(loadActiveTerrain);
+  Plus.instance.addListener(loadActiveTerrain);
+  loadActiveTerrain();
   try {
     await Weather.instance.load();
   } catch (_) {}

@@ -1,3 +1,4 @@
+import 'package:hexlands/ui/detailed_tiles.dart';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -13,6 +14,7 @@ import 'package:hexlands/ui/piece_styles.dart';
 void main() {
   testWidgets('Plus: farmsteads, fenced roads and horse carts draw without trouble', (tester) async {
     Plus.instance.ownedForTests = true;
+    TileStyle.instance.value = true;
     addTearDown(() => Plus.instance.ownedForTests = false);
     tester.view.physicalSize = const Size(420 * 3, 800 * 3);
     tester.view.devicePixelRatio = 3;

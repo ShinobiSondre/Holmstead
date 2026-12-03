@@ -8,6 +8,7 @@ import 'game_controller.dart';
 import 'cards.dart';
 import 'i18n.dart';
 import 'golden_valley_ui.dart';
+import 'detailed_tiles.dart';
 import 'palette.dart';
 import 'panels.dart';
 import 'pieces.dart';
@@ -300,7 +301,8 @@ class _FxLayerState extends State<FxLayer> with SingleTickerProviderStateMixin<F
   /// A small card, outlined in the color of the player getting it.
   Widget _card(Resource? r, Color player) {
     final fill = r == null ? Palette.oceanBottom : Palette.resource(r);
-    final painted = GoldenValleyUi.enabled(context);
+    final skin = GoldenValleyUi.skin(context);
+    final illustrated = skin != BoardSkin.simple;
     final flat = r == null
         ? const Icon(Icons.question_mark, color: Colors.white, size: 20)
         : Center(child: ResourceIcon(r, color: Palette.onColor(fill), size: 20));
@@ -309,7 +311,7 @@ class _FxLayerState extends State<FxLayer> with SingleTickerProviderStateMixin<F
       height: 48,
       decoration: BoxDecoration(
         color: fill,
-        image: painted && r == null ? PaintedCardArt.back() : null,
+        image: r == null ? PaintedCardArt.back(null, skin: skin) : null,
         borderRadius: BorderRadius.circular(6),
         border: Border.all(color: player, width: 3.5),
         boxShadow: [
@@ -317,9 +319,9 @@ class _FxLayerState extends State<FxLayer> with SingleTickerProviderStateMixin<F
           const BoxShadow(color: Colors.black38, blurRadius: 3, offset: Offset(0, 2)),
         ],
       ),
-      child: painted
+      child: illustrated
           ? (r == null ? null : ClipRRect(borderRadius: BorderRadius.circular(2.5),
-              child: PaintedCardArt.resource(r, fallback: flat)))
+              child: PaintedCardArt.resource(r, skin: skin, fallback: flat)))
           : flat,
     );
   }
@@ -489,12 +491,12 @@ class _FxLayerState extends State<FxLayer> with SingleTickerProviderStateMixin<F
         height: w * 1.4,
         decoration: BoxDecoration(
           color: fill,
-          image: GoldenValleyUi.enabled(context) ? PaintedCardArt.back(fill) : null,
+          image: PaintedCardArt.back(fill, skin: GoldenValleyUi.skin(context)),
           borderRadius: BorderRadius.circular(w * 0.12),
           border: Border.all(color: player, width: w * 0.06),
           boxShadow: [BoxShadow(color: player.withValues(alpha: 0.6), blurRadius: 12)],
         ),
-        child: GoldenValleyUi.enabled(context) ? null : Icon(GameIcons.dev, color: Colors.white, size: w * 0.55),
+        child: GoldenValleyUi.skin(context) != BoardSkin.simple ? null : Icon(GameIcons.dev, color: Colors.white, size: w * 0.55),
       );
 
   Widget _devFace(double w, double h, CardShow s, Color player) => Container(
