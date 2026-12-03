@@ -8,7 +8,11 @@ import 'package:hexlands/ui/game_controller.dart';
 void main() {
   testWidgets('Plus: the board draws living, detailed tiles without trouble', (tester) async {
     Plus.instance.ownedForTests = true;
-    addTearDown(() => Plus.instance.ownedForTests = false);
+    TileStyle.instance.value = true;
+    addTearDown(() {
+      TileStyle.instance.value = false;
+      Plus.instance.ownedForTests = false;
+    });
     expect(TileStyle.on, isTrue);
     tester.view.physicalSize = const Size(420 * 3, 800 * 3);
     tester.view.devicePixelRatio = 3;

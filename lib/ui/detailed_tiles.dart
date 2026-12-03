@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../engine/types.dart';
@@ -8,37 +9,66 @@ import '../net/saved_games.dart';
 import '../store/plus.dart';
 import 'palette.dart';
 
-/// Holmstead Plus: detailed tiles that live. Forests bend in passing gusts
-/// and birds take off, sheep wander and graze, wheat waves, the brickworks'
-/// kiln burns and smokes while workers dig and wheel clay, snow glints and a
-/// tumbleweed rolls through the desert. On by default for Plus players.
-class TileStyle extends ValueNotifier<bool> {
-  TileStyle() : super(true);
+/// The three stops in the local board skin picker.
+enum BoardSkin { simple, flat, painted }
+
+class TileStyle extends ChangeNotifier implements ValueListenable<bool> {
   static final instance = TileStyle();
+  static const _preferenceKey = 'boardSkin';
+  BoardSkin _preferred = BoardSkin.simple;
 
-  /// Whether the board draws detailed tiles right now.
+  /// Painted replaces the former Plus-only detailed skin; Flat is free.
   static bool get canUse => Plus.instance.owned;
-  static bool get on => instance.value && canUse;
+  static BoardSkin get active =>
+      instance._preferred == BoardSkin.painted && !canUse
+          ? BoardSkin.simple
+          : instance._preferred;
+  static bool get flat => active == BoardSkin.flat;
+  static bool get on => active == BoardSkin.painted;
 
-  /// Whether the water moves (the sea and the surf on the beach). Always on:
-  /// the setting for it is gone.
+  // An older bool preference is treated as a painting choice only when
+  // explicitly recorded as enabled. New installs start on Simple.
+  @visibleForTesting
+  static BoardSkin fromFlags(Map<String, Object?> flags) {
+    final saved = flags[_preferenceKey];
+    for (final skin in BoardSkin.values) {
+      if (saved == skin.name) return skin;
+    }
+    return flags['detailedTiles'] == true ? BoardSkin.painted : BoardSkin.simple;
+  }
+
+  // Keep ValueListenable<bool> for callers that only care about Painted.
+  @override
+  bool get value => _preferred == BoardSkin.painted;
+  set value(bool enabled) =>
+      _change(enabled ? BoardSkin.painted : BoardSkin.simple);
+
+  void _change(BoardSkin skin) {
+    if (_preferred == skin) return;
+    _preferred = skin;
+    notifyListeners();
+  }
+
+  /// The coastline is static, but the open sea continues to move.
   static final moving = ValueNotifier<bool>(true);
 
-  /// Whether things on the land move (swaying trees, sheep, carts, smoke,
-  /// seagulls). Removed: it only cluttered the board.
+  /// Land decorations remain static.
   static const decor = false;
 
-  Future<void> load() async {
-    final flags = await SavedGames.flags();
-    final v = flags['detailedTiles'];
-    if (v is bool) value = v;
+  Future<void> load() async => _change(fromFlags(await SavedGames.flags()));
+
+  Future<void> select(BoardSkin skin) async {
+    if (skin == BoardSkin.painted && !canUse) return;
+    _change(skin);
+    await SavedGames.setFlags({
+      _preferenceKey: skin.name,
+      // Preserve the nearest equivalent when opening an older app build.
+      'detailedTiles': skin == BoardSkin.painted,
+    });
   }
 
-  void set(bool on) {
-    value = on;
-    SavedGames.setFlags({'detailedTiles': on});
-  }
-
+  void set(bool enabled) =>
+      select(enabled ? BoardSkin.painted : BoardSkin.simple);
 }
 
 Color _light(Color c, double a) => Color.lerp(c, Colors.white, a)!;

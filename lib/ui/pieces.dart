@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 
-import 'golden_valley_ui.dart';
 import '../engine/types.dart';
+import 'detailed_tiles.dart';
+import 'flat_pieces.dart';
+import 'golden_valley_ui.dart';
 import 'palette.dart';
 
 /// Drawing helpers shared by the board and the small piece icons in the UI.
 class PiecePainter {
   static void settlement(Canvas canvas, Offset c, double s, Color color) {
+    if (TileStyle.flat) return FlatPieces.settlement(canvas, c, s, color);
     final path = Path()
       ..moveTo(c.dx - s, c.dy + s * 0.8)
       ..lineTo(c.dx - s, c.dy - s * 0.15)
@@ -18,6 +21,7 @@ class PiecePainter {
   }
 
   static void city(Canvas canvas, Offset c, double s, Color color) {
+    if (TileStyle.flat) return FlatPieces.city(canvas, c, s, color);
     final path = Path()
       ..moveTo(c.dx - s * 1.25, c.dy + s * 0.85)
       ..lineTo(c.dx - s * 1.25, c.dy - s * 0.35)
@@ -33,6 +37,7 @@ class PiecePainter {
   /// Strongholds: a round shield with one ring per level. Active
   /// knights shine gold around the edge; inactive ones are greyed.
   static void knight(Canvas canvas, Offset c, double s, Color color, {int level = 1, bool active = false}) {
+    if (TileStyle.flat) return FlatPieces.knight(canvas, c, s, color, level: level, active: active);
     final shield = Path()..addOval(Rect.fromCircle(center: c, radius: s));
     canvas.drawShadow(shield, Colors.black, s * 0.3, false);
     canvas.drawCircle(c, s, Paint()..color = active ? Palette.gold : const Color(0xFF9E9E9E));
@@ -52,6 +57,7 @@ class PiecePainter {
 
   /// A low stone wall under a city.
   static void wall(Canvas canvas, Offset c, double s) {
+    if (TileStyle.flat) return FlatPieces.wall(canvas, c, s);
     final r = RRect.fromRectAndRadius(Rect.fromCenter(center: c + Offset(0, s * 0.55), width: s * 3.1, height: s * 0.7),
         Radius.circular(s * 0.15));
     canvas.drawRRect(r, Paint()..color = const Color(0xFF8D8D8D));
@@ -72,6 +78,7 @@ class PiecePainter {
 
   static void road(Canvas canvas, Offset a, Offset b, double width, Color color) {
     final from = Offset.lerp(a, b, 0.14)!, to = Offset.lerp(a, b, 0.86)!;
+    if (TileStyle.flat) return FlatPieces.road(canvas, from, to, width, color);
     canvas.drawLine(
         from,
         to,
@@ -94,6 +101,7 @@ class PiecePainter {
   /// A ship seen from above, centred on [c] and pointing along [angle]
   /// (radians), so it lies along a sea edge like a road does. About 2.6 * [s] long.
   static void ship(Canvas canvas, Offset c, double angle, double s, Color color, {Color sail = Colors.white}) {
+    if (TileStyle.flat) return FlatPieces.ship(canvas, c, angle, s, color, sail);
     canvas.save();
     canvas.translate(c.dx, c.dy);
     canvas.rotate(angle);
@@ -131,6 +139,9 @@ class PiecePainter {
     canvas.drawCircle(Offset(0.22 * s, 0), s * 0.14, Paint()..color = _wood);
     canvas.restore();
   }
+
+  static void flatRobber(Canvas canvas, Offset c, double unit, {double squash = 1}) =>
+      FlatPieces.robber(canvas, c, unit, squash: squash);
 
   static void _fillAndOutline(Canvas canvas, Path path, Color color, double s) {
     canvas.drawShadow(path, Colors.black, s * 0.25, false);
@@ -230,7 +241,7 @@ class PieceIcon extends StatelessWidget {
 class _PieceIconPainter extends CustomPainter {
   final PieceKind kind;
   final Color color;
-  _PieceIconPainter(this.kind, this.color);
+  _PieceIconPainter(this.kind, this.color) : super(repaint: TileStyle.instance);
 
   @override
   void paint(Canvas canvas, Size size) {

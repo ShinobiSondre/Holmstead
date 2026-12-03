@@ -73,7 +73,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('painted ocean limits ambient repaints and honors disabled motion', (tester) async {
+  testWidgets('Painted holds Simple water still; Simple animates again', (tester) async {
     Plus.instance.ownedForTests = true;
     TileStyle.instance.value = true;
     TileStyle.moving.value = true;
@@ -97,26 +97,24 @@ void main() {
       }
     }))!;
 
-    final openingWater = await pixels();
-    final before = paints();
-    for (var i = 0; i < 30; i++) {
-      await tester.pump(const Duration(microseconds: 8333));
-    }
-    expect(paints() - before, inInclusiveRange(6, 10));
-    expect(listEquals(await pixels(), openingWater), isFalse);
-
-    TileStyle.moving.value = false;
+    // Wait for the shared water shader, then compare the frozen background.
+    await tester.runAsync(() async { await Future<void>.delayed(const Duration(milliseconds: 60)); });
     await tester.pump();
+    final paintedWater = await pixels();
     final still = paints();
-    final stillWater = await pixels();
-    await tester.pump(const Duration(milliseconds: 250));
-    await tester.pump(const Duration(milliseconds: 250));
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
     expect(paints(), still);
-    expect(listEquals(await pixels(), stillWater), isTrue);
+    expect(listEquals(await pixels(), paintedWater), isTrue);
 
-    TileStyle.moving.value = true;
+    TileStyle.instance.value = false;
+    await tester.pump();
+    final openingSimple = await pixels();
+    expect(listEquals(openingSimple, paintedWater), isTrue);
     await tester.pump(const Duration(milliseconds: 250));
-    expect(listEquals(await pixels(), stillWater), isFalse);
+    expect(paints(), greaterThan(still));
+    expect(listEquals(await pixels(), openingSimple), isFalse);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });

@@ -10,7 +10,6 @@ import 'map_maker.dart';
 import 'plus_effects.dart';
 import 'palette.dart';
 import 'themes.dart';
-import 'classic_tiles.dart';
 import 'detailed_tiles.dart';
 import 'weather.dart';
 import 'piece_styles.dart';
@@ -76,7 +75,7 @@ class PlusScreen extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           _perk(Icons.auto_awesome, tr('Picture effects', 'Bildeeffekter'), tr('Eight animated effects round your picture, and animated GIFs. Everyone in your games sees them.', 'Åtte animerte effekter rundt bildet ditt, og animerte GIF-er. Alle i spillene dine ser dem.')),
-          _perk(Icons.forest, tr('Detailed skin (beta)', 'Detaljert skin (beta)'), tr('Hand-painted tiles, and painted houses and roads in your color.', 'Håndmalte ruter, og malte hus og veier i din farge.')),
+          _perk(Icons.forest, tr('Painted skin', 'Malt stil'), tr('Hand-painted tiles, cards, houses and roads.', 'Håndmalte ruter, kort, hus og veier.')),
           _perk(Icons.palette, tr('Board themes', 'Brettemaer'), tr('Autumn, Winter, Volcano, Candy and Tropics.', 'Høst, Vinter, Vulkan, Godteri og Tropene.')),
           _perk(Icons.color_lens, tr('18 more player colors', '18 flere spillerfarger'), tr('Pink, teal, gold, black, navy and more.', 'Rosa, turkis, gull, svart, marine og flere.')),
           _perk(Icons.edit_location_alt, tr('Map maker', 'Kartlager'), tr('Draw your own islands and play them with anyone.', 'Tegn dine egne øyer og spill dem med hvem som helst.')),
@@ -217,7 +216,7 @@ class _EffectCard extends StatelessWidget {
   }
 }
 
-/// The skins: detailed tiles, their animations and the board theme. On the
+/// The board skins, theme and appearance controls. On the
 /// Plus page, and in a sheet from the game so they can be changed mid-game.
 class SkinsPicker extends StatelessWidget {
   const SkinsPicker({super.key});
@@ -226,38 +225,9 @@ class SkinsPicker extends StatelessWidget {
   Widget build(BuildContext context) {
     final plus = Plus.instance;
     return AnimatedBuilder(
-      animation: Listenable.merge([plus, Themes.instance, ClassicTiles.instance, TileStyle.instance, TileStyle.moving, Weather.instance, PieceStyles.instance]),
+      animation: Listenable.merge([plus, Themes.instance, TileStyle.instance, TileStyle.moving, Weather.instance, PieceStyles.instance]),
       builder: (context, _) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        SwitchListTile(
-          key: const ValueKey('classic-board'),
-          contentPadding: EdgeInsets.zero,
-          secondary: const Icon(Icons.casino, color: Palette.accent),
-          title: Text(tr('Classic board', 'Klassisk brett'), style: const TextStyle(fontWeight: FontWeight.w800)),
-          subtitle: Text(tr('Painted tiles in cream frames and printed number tokens, like the board on your table.',
-              'Malte ruter i kremhvite rammer og trykte tallbrikker, som brettet på bordet ditt.')),
-          value: ClassicTiles.instance.value && plus.owned,
-          onChanged: (v) async {
-            if (!await requirePlus(context, tr('Classic board', 'Klassisk brett'))) return;
-            ClassicTiles.instance.set(v);
-          },
-        ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          secondary: const Icon(Icons.forest, color: Palette.accent),
-          key: const ValueKey('detailed-skin'),
-          title: Row(children: [
-            Flexible(child: Text(tr('Detailed skin', 'Detaljert skin'), style: const TextStyle(fontWeight: FontWeight.w800))),
-            const SizedBox(width: 8),
-            const BetaBadge(),
-          ]),
-          subtitle: Text(tr('Hand-painted tiles, a rolling painted sea, and houses, cities, ships and roads in your color. Still being finished.',
-              'Håndmalte ruter, et malt hav i bevegelse, og hus, byer, skip og veier i din farge. Er fortsatt under arbeid.')),
-          value: TileStyle.instance.value && TileStyle.canUse,
-          onChanged: (v) async {
-            if (!TileStyle.canUse && !await requirePlus(context, tr('Detailed tiles', 'Detaljerte ruter'))) return;
-            TileStyle.instance.set(v);
-          },
-        ),
+        const _BoardSkinSlider(),
         const SizedBox(height: 8),
         Wrap(spacing: 10, runSpacing: 10, children: [
           for (final t in Themes.all) _ThemeCard(t),
@@ -300,6 +270,85 @@ class SkinsPicker extends StatelessWidget {
             ),
         ]),
       ]),
+    );
+  }
+}
+
+class _BoardSkinSlider extends StatefulWidget {
+  const _BoardSkinSlider();
+
+  @override
+  State<_BoardSkinSlider> createState() => _BoardSkinSliderState();
+}
+
+class _BoardSkinSliderState extends State<_BoardSkinSlider> {
+  double? _preview;
+
+  static String _label(BoardSkin skin) => switch (skin) {
+    BoardSkin.simple => tr('Simple', 'Enkel'),
+    BoardSkin.flat => tr('Flat', 'Flat'),
+    BoardSkin.painted => tr('Painted', 'Malt'),
+  };
+
+  Future<void> _select(BuildContext context, BoardSkin skin) async {
+    if (skin == BoardSkin.painted && !TileStyle.canUse) {
+      if (!await requirePlus(context, tr('Painted skin', 'Malt stil'))) return;
+    }
+    await TileStyle.instance.select(skin);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final active = TileStyle.active;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.forest, color: Palette.accent),
+          title: Text(tr('Board skin', 'Brettstil'),
+              style: const TextStyle(fontWeight: FontWeight.w800)),
+          subtitle: Text(tr(
+            'Choose Simple, Flat, or Painted. Painted requires Plus.',
+            'Velg Enkel, Flat eller Malt. Malt krever Plus.',
+          )),
+        ),
+        Slider(
+          key: const ValueKey('board-skin-slider'),
+          value: _preview ?? active.index.toDouble(),
+          max: 2,
+          divisions: 2,
+          label: _label(BoardSkin.values[_preview?.round() ?? active.index]),
+          semanticFormatterCallback: (v) => _label(BoardSkin.values[v.round()]),
+          onChanged: (v) => setState(() => _preview = v),
+          onChangeEnd: (v) {
+            setState(() => _preview = null);
+            _select(context, BoardSkin.values[v.round()]);
+          },
+        ),
+        Row(
+          children: [
+            for (final skin in BoardSkin.values)
+              Expanded(
+                child: Semantics(
+                  selected: skin == active,
+                  child: TextButton(
+                    key: ValueKey('board-skin-${skin.name}'),
+                    onPressed: () => _select(context, skin),
+                    child: Text(
+                      _label(skin),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontWeight:
+                            skin == active ? FontWeight.w900 : FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }

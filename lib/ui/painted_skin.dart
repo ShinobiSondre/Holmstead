@@ -8,6 +8,7 @@ import 'package:flutter/services.dart' show rootBundle;
 
 import '../engine/types.dart';
 import 'detailed_tiles.dart';
+import 'terrain_skin_art.dart';
 
 /// Holmstead Plus: the "Detailed skin (Beta)". The hand-painted Golden
 /// Valley art: painted tiles, a moving painted sea, and painted houses,
@@ -41,8 +42,9 @@ class PaintedSkin {
   }
 
   static bool drawCardBack(Canvas canvas, RRect bounds, double opacity) {
-    final art = _paintedCardBack;
-    if (!TileStyle.on || art == null) return false;
+    final skin = TileStyle.active;
+    final art = TerrainSkinArt.back(skin) ?? (TileStyle.on ? _paintedCardBack : null);
+    if (art == null) return false;
     canvas.save();
     canvas.clipRRect(bounds);
     canvas.drawImageRect(art, _all(art), bounds.outerRect,
@@ -503,9 +505,11 @@ class PaintedSkin {
   static void robber(Canvas canvas, Offset c, double u) {
     final img = _images['robber'];
     if (img == null) return;
-    final h = u * 0.62;
+    // Include the sprite's clear border while keeping the visible cloak
+    // the same height and its hem planted on the shared ground shadow.
+    final h = u * 0.69;
     final w = h * img.width / img.height;
-    canvas.drawImageRect(img, _all(img), Rect.fromLTWH(c.dx - w / 2, c.dy - h * 0.7, w, h), _smooth);
+    canvas.drawImageRect(img, _all(img), Rect.fromLTWH(c.dx - w / 2, c.dy - h * 0.66, w, h), _smooth);
   }
 
   // Cache only a few view sizes. The seeded anchors stay put between frames,

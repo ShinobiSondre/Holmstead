@@ -25,6 +25,11 @@ class GoldenValleyUi extends InheritedNotifier<Listenable> {
     return TileStyle.on;
   }
 
+  static BoardSkin skin(BuildContext context) {
+    context.dependOnInheritedWidgetOfExactType<GoldenValleyUi>();
+    return TileStyle.active;
+  }
+
   // Colors still distinguish the game actions. Dark top tones keep ivory text readable.
   static Color actionTone(Color original) => Color.lerp(original, lanternTeal, 0.62)!;
 

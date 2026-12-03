@@ -10,8 +10,8 @@ import '../engine/board.dart';
 import '../engine/game.dart';
 import '../engine/types.dart';
 import 'game_controller.dart';
-import 'classic_tiles.dart';
 import 'detailed_tiles.dart';
+import 'terrain_skin_art.dart';
 import 'detailed_pieces.dart';
 import 'painted_skin.dart';
 import 'piece_styles.dart';
@@ -73,27 +73,26 @@ class OceanBackdrop extends StatefulWidget {
 class _OceanBackdropState extends State<OceanBackdrop> with SingleTickerProviderStateMixin {
   final _time = ValueNotifier<double>(0);
   late final _ticker = createTicker(_tick);
-  int? _paintSlot;
-
   void _tick(Duration elapsed) {
-    if (PaintedSkin.on) {
-      // The slow offshore swells don't need one full-screen vector repaint
-      // per display refresh, particularly on high refresh-rate phones.
-      final slot = TileStyle.moving.value
-          ? (elapsed.inMicroseconds * 30 / Duration.microsecondsPerSecond).round()
-          : elapsed.inMinutes;
-      if (_paintSlot == slot) return;
-      _paintSlot = slot;
-    }
     _time.value = elapsed.inMicroseconds / Duration.microsecondsPerSecond;
   }
 
   late final _appearance = Listenable.merge([
-    TileStyle.instance, TileStyle.moving, PaintedSkin.assetsLoaded, Plus.instance, Themes.instance,
+    TileStyle.instance, Plus.instance, Themes.instance,
   ]);
 
+  void _syncMotion() {
+    // Painted uses the Simple water appearance, held at one frame.
+    if (TileStyle.on) {
+      _ticker.stop();
+      _time.value = 0;
+    } else if (!_ticker.isActive) {
+      _ticker.start();
+    }
+  }
+
   void _refreshAppearance() {
-    _paintSlot = null;
+    _syncMotion();
     if (mounted) setState(() {});
   }
   ui.FragmentShader? _shader;
@@ -106,7 +105,7 @@ class _OceanBackdropState extends State<OceanBackdrop> with SingleTickerProvider
       if (mounted) setState(() => _shader = _causticsProgram?.fragmentShader());
     });
     _appearance.addListener(_refreshAppearance);
-    _ticker.start();
+    _syncMotion();
   }
 
   @override
@@ -121,7 +120,7 @@ class _OceanBackdropState extends State<OceanBackdrop> with SingleTickerProvider
   @override
   Widget build(BuildContext context) => RepaintBoundary(
     child: CustomPaint(
-      painter: _OceanPainter(_time, _shader, (PaintedSkin.on, TileStyle.moving.value, Themes.instance.value)),
+      painter: _OceanPainter(_time, _shader, Themes.instance.value, still: TileStyle.on),
       size: Size.infinite,
     ),
   );
@@ -130,8 +129,12 @@ class _OceanBackdropState extends State<OceanBackdrop> with SingleTickerProvider
 class _OceanPainter extends CustomPainter {
   final ValueNotifier<double> time;
   final ui.FragmentShader? shader;
-  final (bool, bool, String) appearance;
-  _OceanPainter(this.time, this.shader, this.appearance) : super(repaint: time);
+  final String themeName;
+  final bool still;
+  final (List<Color>, double, double)? _stillSky;
+  _OceanPainter(this.time, this.shader, this.themeName, {required this.still})
+      : _stillSky = still ? _now() : null,
+        super(repaint: still ? null : time);
 
   /// The water through the day, following the phone's clock: (hour,
   /// colors from the middle outwards, how bright the sea-floor light is,
@@ -164,15 +167,9 @@ class _OceanPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
-    var (colors, light, stars) = _now();
+    var (colors, light, stars) = _stillSky ?? _now();
     final theme = Themes.current;
-    final painted = PaintedSkin.on;
-    if (painted) {
-      const daytime = [Color(0xFF267C85), Color(0xFF1A5E73), Color(0xFF14435B)];
-      const night = [Color(0xFF194659), Color(0xFF14384D), Color(0xFF0A2338)];
-      final daylight = ((light - 0.3) / 0.7).clamp(0.0, 1.0).toDouble();
-      colors = [for (var i = 0; i < 3; i++) Color.lerp(night[i], daytime[i], daylight)!];
-    }
+    final phase = still ? 0.0 : time.value;
     if (theme.tint > 0) colors = [for (final c in colors) Color.lerp(c, theme.waterTint, theme.tint)!];
     canvas.drawRect(
       rect,
@@ -184,33 +181,30 @@ class _OceanPainter extends CustomPainter {
           stops: const [0.1, 0.5, 1],
         ).createShader(rect),
     );
-    // The detailed skin (beta): the painted sea, rolling.
-    if (painted) {
-      PaintedSkin.sea(canvas, rect, time.value, light);
-    }
     final caustics = shader;
-    if (caustics != null && !painted) {
+    if (caustics != null) {
       caustics
-        ..setFloat(0, time.value % 1000)
+        ..setFloat(0, phase % 1000)
         ..setFloat(1, max(24.0, size.shortestSide / 11));
       canvas.drawRect(rect, Paint()
         ..shader = caustics
         ..color = Colors.white.withValues(alpha: light));
     }
-    // At night, stars reflected on the water, twinkling.
-    if (stars > 0.01 && (!painted || TileStyle.moving.value)) {
+    // The Simple reflections share the same motion state as the water.
+    if (stars > 0.01) {
       final rng = Random(21);
-      final t = time.value;
       for (var i = 0; i < 70; i++) {
         final p = Offset(rng.nextDouble() * size.width, rng.nextDouble() * size.height);
-        final tw = 0.5 + 0.5 * sin(t * (0.6 + rng.nextDouble() * 1.6) + i);
-        canvas.drawCircle(p, 0.8 + 1.4 * tw * rng.nextDouble(), Paint()..color = Colors.white.withValues(alpha: stars * (painted ? 0.56 : 1) * (0.15 + 0.6 * tw)));
+        final tw = 0.5 + 0.5 * sin(phase * (0.6 + rng.nextDouble() * 1.6) + i);
+        canvas.drawCircle(p, 0.8 + 1.4 * tw * rng.nextDouble(), Paint()..color = Colors.white.withValues(alpha: stars * (0.15 + 0.6 * tw)));
       }
     }
   }
 
   @override
-  bool shouldRepaint(_OceanPainter old) => old.shader != shader || old.appearance != appearance;
+  bool shouldRepaint(_OceanPainter old) => old.shader != shader || old.themeName != themeName || old.still != still ||
+      still && (old._stillSky?.$2 != _stillSky?.$2 ||
+          !listEquals(old._stillSky?.$1, _stillSky?.$1));
 }
 
 class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
@@ -221,14 +215,14 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
   late final _ambientClock = createTicker(_tickAmbient)..start();
 
   void _tickAmbient(Duration elapsed) {
-    if (!PaintedSkin.on) return;
+    if (!PaintedSkin.on && !TileStyle.flat) return;
     // Touch, zoom, and gameplay effects keep their own display-rate clocks.
     final ms = elapsed.inMilliseconds;
     _ambientFrame.value = (ms * 30 / 1000).round();
   }
   late final _appearance = Listenable.merge([
     TileStyle.instance, TileStyle.moving, PaintedSkin.assetsLoaded,
-    ClassicTiles.instance, Plus.instance, Themes.instance,
+    TerrainSkinArt.changes, Plus.instance, Themes.instance,
   ]);
 
   /// Pinch zoom, and the zoom-in that comes before placing on a phone.
@@ -373,16 +367,15 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
           if (mounted && !_fx.isAnimating) _fx.repeat();
         });
       }
-      // Keep the legacy and classic rendering paths unchanged. Only the
-      // full painted skin has both a sprite coastline and still terrain.
-      final layered = PaintedSkin.coastReady && !ClassicTiles.on;
+      // Retain the still terrain and shore separately from moving water.
+      final layered = PaintedSkin.coastReady || TileStyle.flat;
       final painter = _BoardPainter(c.game, c.pieceColors, geo, shown, _pulse, c.actingKnight, c.diceShow,
           help: PlacementHelp.instance.value && c.controls(c.game.currentPlayer),
           effects: c.effects,
           styles: [for (var p = 0; p < c.game.playerCount; p++) PieceStyles.forPlayer(c, p)],
           hints: _quickShow == null ? _buildHints(c) : BoardTargets.none,
           layeredGround: layered,
-          repaintClock: PaintedSkin.on ? _ambientFrame : _pulse);
+          repaintClock: (PaintedSkin.on || TileStyle.flat) ? _ambientFrame : _pulse);
       final ground = layered ? _PaintedGround(geo, c.game.fog) : null;
       return InteractiveViewer(
         transformationController: _zoom,
@@ -400,7 +393,7 @@ class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
               if (ground != null) ...[
                 RepaintBoundary(child: CustomPaint(size: size, isComplex: true,
                     painter: _PaintedGroundPainter(ground, painter, terrain: false))),
-                RepaintBoundary(key: const ValueKey('painted-surf-layer'),
+                if (PaintedSkin.coastReady) RepaintBoundary(key: const ValueKey('painted-surf-layer'),
                     child: CustomPaint(size: size, isComplex: true,
                     painter: _PaintedSurfPainter(ground))),
                 RepaintBoundary(key: const ValueKey('painted-terrain-layer'),
@@ -720,6 +713,8 @@ class _PaintedGround {
   final _BoardGeometry geo;
   final Set<int> fog;
   final Color sand = Palette.sand;
+  final skin = TileStyle.active;
+  final artReady = TerrainSkinArt.ready(TileStyle.active);
   _PaintedGround(this.geo, Set<int> fog) : fog = Set.of(fog);
 
   // Orient each exposed edge so that the painted strip always faces land.
@@ -767,7 +762,8 @@ class _PaintedGround {
 
   bool sameAs(_PaintedGround old) => identical(geo.board, old.geo.board)
       && geo.scale == old.geo.scale && geo.origin == old.geo.origin
-      && sand == old.sand && setEquals(fog, old.fog);
+      && sand == old.sand && skin == old.skin && artReady == old.artReady
+      && setEquals(fog, old.fog);
 }
 
 class _PaintedGroundPainter extends CustomPainter {
@@ -899,13 +895,45 @@ class _BoardPainter extends CustomPainter {
     }
   }
 
+  void _paintSandRim(Canvas canvas, Hex hex) {
+    const radius = 0.97;
+    const outerWidth = 0.105;
+    const sharedWidth = 0.090;
+    final board = game.board;
+    final widths = List.filled(6, outerWidth);
+    for (var i = 0; i < 6; i++) {
+      final a = board.vertices[hex.vertices[i]];
+      final b = hex.vertices[(i + 1) % 6];
+      final shared = a.hexes.any((id) => id != hex.id
+          && board.hexes[id].isLand && !game.fog.contains(id)
+          && board.vertices[b].hexes.contains(id));
+      if (shared) widths[i] = sharedWidth;
+    }
+    final rim = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addPath(geo.hexPath(hex, radius), Offset.zero);
+    // Intersect adjacent inset side lines. Only internal land-to-land
+    // joins narrow: the coastal sides and outer tile footprint stay put.
+    for (var i = 0; i < 6; i++) {
+      final before = widths[(i + 5) % 6], after = widths[i];
+      final angle = (60 * i - 30) * pi / 180;
+      final radial = radius - (before + after) / sqrt(3);
+      final tangent = before - after;
+      final p = geo.toScreen(
+          hex.x + cos(angle) * radial - sin(angle) * tangent,
+          hex.y + sin(angle) * radial + cos(angle) * tangent);
+      i == 0 ? rim.moveTo(p.dx, p.dy) : rim.lineTo(p.dx, p.dy);
+    }
+    canvas.drawPath(rim..close(), Paint()..color = Palette.sand);
+  }
+
   void _paintTerrain(Canvas canvas, double now) {
     final board = game.board;
     // Holmstead Plus: detailed tiles where trees sway and sheep wander.
     final detailed = TileStyle.on;
-    // Holmstead Plus: the classic board, painted tiles in cream frames.
-    final classic = ClassicTiles.on;
-    if (detailed && PaintedSkin.ready && !classic) {
+    final skin = TileStyle.active;
+    final newArt = TerrainSkinArt.ready(skin);
+    if (detailed && PaintedSkin.ready || newArt) {
       // Just enough contact shadow to separate the painted tiles without
       // changing hit targets, gaps, or the footprint of the board.
       // Two faint offset copies instead of a blur filter: a blur per tile
@@ -920,29 +948,24 @@ class _BoardPainter extends CustomPainter {
     }
 
     for (final h in board.hexes) {
-      if (h.isSea || game.fog.contains(h.id)) continue;
+      if (game.fog.contains(h.id)) continue;
       final path = geo.hexPath(h, 0.97);
+      // Only Flat uses separate sea tile artwork; Painted leaves the sea continuous.
+      if (h.isSea) {
+        if (newArt && skin == BoardSkin.flat) TerrainSkinArt.tile(canvas, h.terrain, path, skin);
+        continue;
+      }
       final color = Palette.terrain(h.terrain);
       final center = geo.hexCenter(h.id);
-      if (classic && ClassicTiles.supports(h.terrain)) {
-        ClassicTiles.paint(canvas, h.id, h.terrain, path, geo.hexPath(h, 0.97 * 0.86), center, u * 0.97 * 0.86);
+      if (newArt && TerrainSkinArt.tile(canvas, h.terrain, path, skin)) {
+        if (detailed) _paintSandRim(canvas, h);
         continue;
       }
       final painted = detailed && PaintedSkin.ready && PaintedSkin.supports(h.terrain);
       if (painted || (detailed && DetailedTiles.supports(h.terrain))) {
         if (painted) {
           PaintedSkin.tile(canvas, h.id, h.terrain, path);
-          // Widen the sand rim into the artwork, not toward its neighbors.
-          // Hold the old outside extent while adjusting the stroke thickness.
-          const sandWidth = 0.064;
-          final sandRadius = 0.948 + (0.036 - sandWidth) / sqrt(3);
-          canvas.drawPath(
-              geo.hexPath(h, sandRadius),
-              Paint()
-                ..color = Palette.sand
-                ..style = PaintingStyle.stroke
-                ..strokeWidth = u * sandWidth
-                ..strokeJoin = StrokeJoin.round);
+          _paintSandRim(canvas, h);
         } else {
           DetailedTiles.paint(canvas, h.id, h.terrain, path, center, u, now, color);
           canvas.drawPath(
@@ -974,7 +997,7 @@ class _BoardPainter extends CustomPainter {
 
     // Add a thin, neutral seam on shared painted edges.
     // Coast, art, geometry, and all later gameplay layers stay untouched.
-    if (detailed && PaintedSkin.ready && !classic) {
+    if (detailed && PaintedSkin.ready) {
       final seam = Paint()
         ..color = const Color(0x8942342A)
         ..strokeWidth = (u * 0.047).clamp(0.85, 1.65).toDouble()
@@ -1015,7 +1038,6 @@ class _BoardPainter extends CustomPainter {
     }
     final rolledTotal = rolled == null ? null : rolled.$1 + rolled.$2;
 
-    final classic = ClassicTiles.on;
 
     // Holmstead Plus: weather over the island, under the numbers and pieces.
     if (Weather.on) {
@@ -1043,7 +1065,7 @@ class _BoardPainter extends CustomPainter {
         _paintedRobber(canvas, anchor, anchor, u);
       }
       final numberHit = rolledTotal != null && h.number == rolledTotal && !occupiedByRobber;
-      final paintedNumber = PaintedSkin.numberTokenReady && !classic;
+      final paintedNumber = PaintedSkin.numberTokenReady;
       if (h.number != null) {
         final tokenCenter = center + Offset(0, u * 0.08);
         if (paintedNumber) {
@@ -1071,7 +1093,7 @@ class _BoardPainter extends CustomPainter {
       if (occupiedByRobber && !paintedRobber) {
         canvas.drawPath(path, Paint()..color = Colors.black.withValues(alpha: 0.22));
         if (!hopping) {
-          // Preserve the existing appearance for the classic/simple skins.
+          // Preserve the existing appearance for Simple and Flat.
           final at = center + Offset(-u * 0.42, u * 0.12);
           if (PaintedSkin.on) {
             PaintedSkin.robber(canvas, at, u);
@@ -1297,7 +1319,6 @@ class _BoardPainter extends CustomPainter {
   }
 
   void _drawToken(Canvas canvas, Offset c, int n) {
-    if (ClassicTiles.on) return _drawClassicToken(canvas, c, n);
     final r = u * 0.3;
     canvas.drawCircle(c + Offset(0, u * 0.02), r, Paint()..color = Colors.black26);
     canvas.drawCircle(c, r, Paint()..color = Palette.token);
@@ -1317,34 +1338,6 @@ class _BoardPainter extends CustomPainter {
     final startX = c.dx - (pips - 1) * pipR * 1.5;
     for (var i = 0; i < pips; i++) {
       canvas.drawCircle(Offset(startX + i * pipR * 3, c.dy + u * 0.17), pipR, Paint()..color = color);
-    }
-  }
-
-  /// The classic board's token: a cream disc with a printed serif number.
-  void _drawClassicToken(Canvas canvas, Offset c, int n) {
-    final r = u * 0.3;
-    canvas.drawCircle(c + Offset(u * 0.02, u * 0.03), r, Paint()..color = Colors.black.withValues(alpha: 0.3));
-    canvas.drawCircle(
-        c,
-        r,
-        Paint()
-          ..shader = ui.Gradient.radial(c - Offset(r * 0.3, r * 0.3), r * 1.1, [const Color(0xFFF8F0DC), const Color(0xFFE2D4B0)]));
-    canvas.drawCircle(
-        c,
-        r,
-        Paint()
-          ..color = const Color(0xFF785F37).withValues(alpha: 0.5)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = u * 0.012);
-    final red = n == 6 || n == 8;
-    final color = red ? const Color(0xFFB3202A) : const Color(0xFF231A12);
-    PiecePainter.text(canvas, '$n', c - Offset(0, u * 0.045),
-        TextStyle(fontSize: u * 0.3, fontWeight: FontWeight.w700, color: color, fontFamily: 'serif', fontFamilyFallback: const ['Georgia', 'Times New Roman']));
-    final pips = 6 - (7 - n).abs();
-    final pipR = u * 0.02;
-    final startX = c.dx - (pips - 1) * pipR * 1.5;
-    for (var i = 0; i < pips; i++) {
-      canvas.drawCircle(Offset(startX + i * pipR * 3, c.dy + u * 0.18), pipR, Paint()..color = color);
     }
   }
 
@@ -1613,7 +1606,7 @@ class _BoardPainter extends CustomPainter {
       ..strokeJoin = StrokeJoin.round);
   }
 
-  static bool get _usesPaintedRobber => PaintedSkin.on && !ClassicTiles.on;
+  static bool get _usesPaintedRobber => PaintedSkin.on;
 
   /// Shared neutral-hazard marker, so the pirate stays readable even when
   /// another player chooses dark sails.
@@ -1689,6 +1682,7 @@ class _BoardPainter extends CustomPainter {
   }
 
   static void robberFigure(Canvas canvas, Offset c, double u, {double squash = 1}) {
+    if (TileStyle.flat) return PiecePainter.flatRobber(canvas, c, u, squash: squash);
     final paint = Paint()..color = const Color(0xFF3A3A3A);
     canvas.save();
     canvas.translate(c.dx, c.dy + u * 0.2);
@@ -1750,7 +1744,7 @@ class _BoardPainter extends CustomPainter {
     final dir = out / out.distance;
     final c = geo.toScreen(mid.dx + dir.dx * 0.62, mid.dy + dir.dy * 0.62);
 
-    if (PaintedSkin.on && !ClassicTiles.on) {
+    if (PaintedSkin.on) {
       _drawPaintedPort(canvas, port, geo.vertex(e.a), geo.vertex(e.b), c);
       return;
     }

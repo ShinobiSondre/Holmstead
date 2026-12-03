@@ -1,18 +1,90 @@
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hexlands/engine/types.dart';
 import 'package:hexlands/store/plus.dart';
 import 'package:hexlands/ui/board_view.dart';
 import 'package:hexlands/ui/detailed_pieces.dart';
+import 'package:hexlands/ui/detailed_tiles.dart';
+import 'package:hexlands/ui/painted_skin.dart';
 import 'package:hexlands/ui/game_controller.dart';
 import 'package:hexlands/ui/piece_style_art.dart';
 import 'package:hexlands/ui/piece_styles.dart';
 
 void main() {
+  testWidgets('Painted Stone robber has transparent headroom above its hood', (tester) async {
+    final alphaAboveHood = await tester.runAsync(() async {
+      final data = await rootBundle.load('assets/skin_beta/robber.png');
+      final codec = await ui.instantiateImageCodec(
+          data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
+      final image = (await codec.getNextFrame()).image;
+      final pixels = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+      final width = image.width;
+      final height = image.height;
+      int? firstVisible;
+      for (var y = 0; y < height && firstVisible == null; y++) {
+        for (var x = 0; x < width; x++) {
+          if (pixels.getUint8((y * width + x) * 4 + 3) > 32) {
+            firstVisible = y;
+            break;
+          }
+        }
+      }
+      image.dispose();
+      codec.dispose();
+      return firstVisible;
+    });
+    expect(alphaAboveHood, inInclusiveRange(4, 16));
+  });
+
+
+  testWidgets('Painted Stone buildings tint roofs and doors but keep neutral walls', (tester) async {
+    await tester.runAsync(PaintedSkin.load);
+    expect(PaintedSkin.ready, isTrue);
+    Future<Uint8List> render(Color color, {bool city = false}) async {
+      final recorder = ui.PictureRecorder();
+      PaintedSkin.building(Canvas(recorder), const Offset(70, 83), 155, color, city);
+      final picture = recorder.endRecording();
+      final frame = await picture.toImage(140, 140);
+      picture.dispose();
+      final bytes = (await frame.toByteData(format: ui.ImageByteFormat.rawRgba))!
+          .buffer.asUint8List();
+      frame.dispose();
+      return bytes;
+    }
+    for (final city in [false, true]) {
+      final frames = (await tester.runAsync(() async => [
+          await render(Colors.red, city: city), await render(Colors.blue, city: city),
+      ]))!;
+      final red = frames[0], blue = frames[1];
+      var roof = 0, door = 0, wall = 0;
+      for (var p = 0; p < red.length; p += 4) {
+        if (red[p + 3] < 230 || blue[p + 3] < 230) continue;
+        final x = p ~/ 4 % 140, y = p ~/ (140 * 4);
+        final redDelta = (red[p] - blue[p]).abs();
+        final blueDelta = (red[p + 2] - blue[p + 2]).abs();
+        final inDoor = city
+            ? x >= 65 && x <= 72 && y >= 98 && y <= 110
+            : x >= 47 && x <= 56 && y >= 87 && y <= 104;
+        if (redDelta > 22 && blueDelta > 22) {
+          if (y < 71) roof++;
+          if (inDoor) door++;
+        }
+        if (y >= 73 && !inDoor && redDelta <= 3 && blueDelta <= 3 &&
+            red[p] > 95 && blue[p] > 95) wall++;
+      }
+      expect(roof, greaterThan(250), reason: 'the roof clearly identifies the player');
+      expect(door, greaterThan(20), reason: 'the door carries the player color too');
+      expect(wall, greaterThan(350), reason: 'the limestone walls stay neutral');
+    }
+  });
+
   testWidgets('Plus: farmsteads, fenced roads and horse carts draw without trouble', (tester) async {
     Plus.instance.ownedForTests = true;
+    TileStyle.instance.value = true;
     addTearDown(() => Plus.instance.ownedForTests = false);
     tester.view.physicalSize = const Size(420 * 3, 800 * 3);
     tester.view.devicePixelRatio = 3;
