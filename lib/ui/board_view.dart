@@ -896,15 +896,35 @@ class _BoardPainter extends CustomPainter {
   }
 
   void _paintSandRim(Canvas canvas, Hex hex) {
-    // Grow inward from the same tile footprint, leaving the beach, shore,
-    // ports, roads, and board geometry where they were.
-    const sandWidth = 0.105;
-    final rim = geo.hexPath(hex, 0.97 - sandWidth / sqrt(3));
-    canvas.drawPath(rim, Paint()
-      ..color = Palette.sand
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = u * sandWidth
-      ..strokeJoin = StrokeJoin.round);
+    const radius = 0.97;
+    const outerWidth = 0.105;
+    const sharedWidth = 0.090;
+    final board = game.board;
+    final widths = List.filled(6, outerWidth);
+    for (var i = 0; i < 6; i++) {
+      final a = board.vertices[hex.vertices[i]];
+      final b = hex.vertices[(i + 1) % 6];
+      final shared = a.hexes.any((id) => id != hex.id
+          && board.hexes[id].isLand && !game.fog.contains(id)
+          && board.vertices[b].hexes.contains(id));
+      if (shared) widths[i] = sharedWidth;
+    }
+    final rim = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addPath(geo.hexPath(hex, radius), Offset.zero);
+    // Intersect adjacent inset side lines. Only internal land-to-land
+    // joins narrow: the coastal sides and outer tile footprint stay put.
+    for (var i = 0; i < 6; i++) {
+      final before = widths[(i + 5) % 6], after = widths[i];
+      final angle = (60 * i - 30) * pi / 180;
+      final radial = radius - (before + after) / sqrt(3);
+      final tangent = before - after;
+      final p = geo.toScreen(
+          hex.x + cos(angle) * radial - sin(angle) * tangent,
+          hex.y + sin(angle) * radial + cos(angle) * tangent);
+      i == 0 ? rim.moveTo(p.dx, p.dy) : rim.lineTo(p.dx, p.dy);
+    }
+    canvas.drawPath(rim..close(), Paint()..color = Palette.sand);
   }
 
   void _paintTerrain(Canvas canvas, double now) {
