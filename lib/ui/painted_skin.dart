@@ -505,9 +505,11 @@ class PaintedSkin {
   static void robber(Canvas canvas, Offset c, double u) {
     final img = _images['robber'];
     if (img == null) return;
-    final h = u * 0.62;
+    // Include the sprite's clear border while keeping the visible cloak
+    // the same height and its hem planted on the shared ground shadow.
+    final h = u * 0.69;
     final w = h * img.width / img.height;
-    canvas.drawImageRect(img, _all(img), Rect.fromLTWH(c.dx - w / 2, c.dy - h * 0.7, w, h), _smooth);
+    canvas.drawImageRect(img, _all(img), Rect.fromLTWH(c.dx - w / 2, c.dy - h * 0.66, w, h), _smooth);
   }
 
   // Cache only a few view sizes. The seeded anchors stay put between frames,

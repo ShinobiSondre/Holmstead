@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hexlands/engine/types.dart';
 import 'package:hexlands/store/plus.dart';
@@ -14,12 +15,38 @@ import 'package:hexlands/ui/piece_style_art.dart';
 import 'package:hexlands/ui/piece_styles.dart';
 
 void main() {
-  testWidgets('Painted Stone house changes roof color but keeps neutral masonry', (tester) async {
+  testWidgets('Painted Stone robber has transparent headroom above its hood', (tester) async {
+    final alphaAboveHood = await tester.runAsync(() async {
+      final data = await rootBundle.load('assets/skin_beta/robber.png');
+      final codec = await ui.instantiateImageCodec(
+          data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
+      final image = (await codec.getNextFrame()).image;
+      final pixels = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+      final width = image.width;
+      final height = image.height;
+      int? firstVisible;
+      for (var y = 0; y < height && firstVisible == null; y++) {
+        for (var x = 0; x < width; x++) {
+          if (pixels.getUint8((y * width + x) * 4 + 3) > 32) {
+            firstVisible = y;
+            break;
+          }
+        }
+      }
+      image.dispose();
+      codec.dispose();
+      return firstVisible;
+    });
+    expect(alphaAboveHood, inInclusiveRange(4, 16));
+  });
+
+
+  testWidgets('Painted Stone houses and cities show the player color across roof and masonry', (tester) async {
     await tester.runAsync(PaintedSkin.load);
     expect(PaintedSkin.ready, isTrue);
-    Future<Uint8List> render(Color color) async {
+    Future<Uint8List> render(Color color, {bool city = false}) async {
       final recorder = ui.PictureRecorder();
-      PaintedSkin.building(Canvas(recorder), const Offset(70, 83), 155, color, false);
+      PaintedSkin.building(Canvas(recorder), const Offset(70, 83), 155, color, city);
       final picture = recorder.endRecording();
       final frame = await picture.toImage(140, 140);
       picture.dispose();
@@ -28,23 +55,30 @@ void main() {
       frame.dispose();
       return bytes;
     }
-    final frames = (await tester.runAsync(() async => [
-        await render(Colors.red), await render(Colors.blue),
+    for (final city in [false, true]) {
+      final frames = (await tester.runAsync(() async => [
+          await render(Colors.red, city: city), await render(Colors.blue, city: city),
       ]))!;
-    final red = frames[0], blue = frames[1];
-    var roof = 0, wall = 0;
-    for (var p = 0; p < red.length; p += 4) {
-      if (red[p + 3] < 230 || blue[p + 3] < 230) continue;
-      if ((red[p] - blue[p]).abs() > 30 && (red[p + 2] - blue[p + 2]).abs() > 30) {
-        roof++;
+      final red = frames[0], blue = frames[1];
+      var roof = 0, wall = 0, trim = 0;
+      for (var p = 0; p < red.length; p += 4) {
+        if (red[p + 3] < 230 || blue[p + 3] < 230) continue;
+        if ((red[p] - blue[p]).abs() > 30 && (red[p + 2] - blue[p + 2]).abs() > 30) {
+          if (p ~/ (140 * 4) < 71) {
+            roof++;
+          } else {
+            wall++;
+          }
+        }
+        if (red[p] > red[p + 2] + 18 && blue[p] > blue[p + 2] + 18 &&
+            red[p] > 85 && blue[p] > 85) {
+          trim++;
+        }
       }
-      if (red[p] == blue[p] && red[p + 1] == blue[p + 1] &&
-          red[p + 2] == blue[p + 2] && red[p] > 95) {
-        wall++;
-      }
+      expect(roof, greaterThan(250), reason: 'the roof clearly identifies the player');
+      expect(wall, greaterThan(250), reason: 'the masonry makes the owner easier to see');
+      expect(trim, greaterThan(100), reason: 'neutral trim keeps the stonework readable');
     }
-    expect(roof, greaterThan(250), reason: 'the roof clearly identifies the player');
-    expect(wall, greaterThan(250), reason: 'the limestone stays the same color');
   });
 
   testWidgets('Plus: farmsteads, fenced roads and horse carts draw without trouble', (tester) async {
