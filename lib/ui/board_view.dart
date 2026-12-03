@@ -73,27 +73,26 @@ class OceanBackdrop extends StatefulWidget {
 class _OceanBackdropState extends State<OceanBackdrop> with SingleTickerProviderStateMixin {
   final _time = ValueNotifier<double>(0);
   late final _ticker = createTicker(_tick);
-  int? _paintSlot;
-
   void _tick(Duration elapsed) {
-    if (PaintedSkin.on) {
-      // The slow offshore swells don't need one full-screen vector repaint
-      // per display refresh, particularly on high refresh-rate phones.
-      final slot = TileStyle.moving.value
-          ? (elapsed.inMicroseconds * 30 / Duration.microsecondsPerSecond).round()
-          : elapsed.inMinutes;
-      if (_paintSlot == slot) return;
-      _paintSlot = slot;
-    }
     _time.value = elapsed.inMicroseconds / Duration.microsecondsPerSecond;
   }
 
   late final _appearance = Listenable.merge([
-    TileStyle.instance, TileStyle.moving, PaintedSkin.assetsLoaded, Plus.instance, Themes.instance,
+    TileStyle.instance, Plus.instance, Themes.instance,
   ]);
 
+  void _syncMotion() {
+    // Painted uses the Simple water appearance, held at one frame.
+    if (TileStyle.on) {
+      _ticker.stop();
+      _time.value = 0;
+    } else if (!_ticker.isActive) {
+      _ticker.start();
+    }
+  }
+
   void _refreshAppearance() {
-    _paintSlot = null;
+    _syncMotion();
     if (mounted) setState(() {});
   }
   ui.FragmentShader? _shader;
@@ -106,7 +105,7 @@ class _OceanBackdropState extends State<OceanBackdrop> with SingleTickerProvider
       if (mounted) setState(() => _shader = _causticsProgram?.fragmentShader());
     });
     _appearance.addListener(_refreshAppearance);
-    _ticker.start();
+    _syncMotion();
   }
 
   @override
@@ -121,7 +120,7 @@ class _OceanBackdropState extends State<OceanBackdrop> with SingleTickerProvider
   @override
   Widget build(BuildContext context) => RepaintBoundary(
     child: CustomPaint(
-      painter: _OceanPainter(_time, _shader, (PaintedSkin.on, TileStyle.moving.value, Themes.instance.value)),
+      painter: _OceanPainter(_time, _shader, Themes.instance.value, still: TileStyle.on),
       size: Size.infinite,
     ),
   );
@@ -130,8 +129,12 @@ class _OceanBackdropState extends State<OceanBackdrop> with SingleTickerProvider
 class _OceanPainter extends CustomPainter {
   final ValueNotifier<double> time;
   final ui.FragmentShader? shader;
-  final (bool, bool, String) appearance;
-  _OceanPainter(this.time, this.shader, this.appearance) : super(repaint: time);
+  final String themeName;
+  final bool still;
+  final (List<Color>, double, double)? _stillSky;
+  _OceanPainter(this.time, this.shader, this.themeName, {required this.still})
+      : _stillSky = still ? _now() : null,
+        super(repaint: still ? null : time);
 
   /// The water through the day, following the phone's clock: (hour,
   /// colors from the middle outwards, how bright the sea-floor light is,
@@ -164,15 +167,9 @@ class _OceanPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
-    var (colors, light, stars) = _now();
+    var (colors, light, stars) = _stillSky ?? _now();
     final theme = Themes.current;
-    final painted = PaintedSkin.on;
-    if (painted) {
-      const daytime = [Color(0xFF267C85), Color(0xFF1A5E73), Color(0xFF14435B)];
-      const night = [Color(0xFF194659), Color(0xFF14384D), Color(0xFF0A2338)];
-      final daylight = ((light - 0.3) / 0.7).clamp(0.0, 1.0).toDouble();
-      colors = [for (var i = 0; i < 3; i++) Color.lerp(night[i], daytime[i], daylight)!];
-    }
+    final phase = still ? 0.0 : time.value;
     if (theme.tint > 0) colors = [for (final c in colors) Color.lerp(c, theme.waterTint, theme.tint)!];
     canvas.drawRect(
       rect,
@@ -184,33 +181,30 @@ class _OceanPainter extends CustomPainter {
           stops: const [0.1, 0.5, 1],
         ).createShader(rect),
     );
-    // The detailed skin (beta): the painted sea, rolling.
-    if (painted) {
-      PaintedSkin.sea(canvas, rect, time.value, light);
-    }
     final caustics = shader;
-    if (caustics != null && !painted) {
+    if (caustics != null) {
       caustics
-        ..setFloat(0, time.value % 1000)
+        ..setFloat(0, phase % 1000)
         ..setFloat(1, max(24.0, size.shortestSide / 11));
       canvas.drawRect(rect, Paint()
         ..shader = caustics
         ..color = Colors.white.withValues(alpha: light));
     }
-    // At night, stars reflected on the water, twinkling.
-    if (stars > 0.01 && (!painted || TileStyle.moving.value)) {
+    // The Simple reflections share the same motion state as the water.
+    if (stars > 0.01) {
       final rng = Random(21);
-      final t = time.value;
       for (var i = 0; i < 70; i++) {
         final p = Offset(rng.nextDouble() * size.width, rng.nextDouble() * size.height);
-        final tw = 0.5 + 0.5 * sin(t * (0.6 + rng.nextDouble() * 1.6) + i);
-        canvas.drawCircle(p, 0.8 + 1.4 * tw * rng.nextDouble(), Paint()..color = Colors.white.withValues(alpha: stars * (painted ? 0.56 : 1) * (0.15 + 0.6 * tw)));
+        final tw = 0.5 + 0.5 * sin(phase * (0.6 + rng.nextDouble() * 1.6) + i);
+        canvas.drawCircle(p, 0.8 + 1.4 * tw * rng.nextDouble(), Paint()..color = Colors.white.withValues(alpha: stars * (0.15 + 0.6 * tw)));
       }
     }
   }
 
   @override
-  bool shouldRepaint(_OceanPainter old) => old.shader != shader || old.appearance != appearance;
+  bool shouldRepaint(_OceanPainter old) => old.shader != shader || old.themeName != themeName || old.still != still ||
+      still && (old._stillSky?.$2 != _stillSky?.$2 ||
+          !listEquals(old._stillSky?.$1, _stillSky?.$1));
 }
 
 class _BoardViewState extends State<BoardView> with TickerProviderStateMixin {
@@ -901,6 +895,18 @@ class _BoardPainter extends CustomPainter {
     }
   }
 
+  void _paintSandRim(Canvas canvas, Hex hex) {
+    // Grow inward from the same tile footprint, leaving the beach, shore,
+    // ports, roads, and board geometry where they were.
+    const sandWidth = 0.105;
+    final rim = geo.hexPath(hex, 0.97 - sandWidth / sqrt(3));
+    canvas.drawPath(rim, Paint()
+      ..color = Palette.sand
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = u * sandWidth
+      ..strokeJoin = StrokeJoin.round);
+  }
+
   void _paintTerrain(Canvas canvas, double now) {
     final board = game.board;
     // Holmstead Plus: detailed tiles where trees sway and sheep wander.
@@ -924,29 +930,22 @@ class _BoardPainter extends CustomPainter {
     for (final h in board.hexes) {
       if (game.fog.contains(h.id)) continue;
       final path = geo.hexPath(h, 0.97);
-      // Outside the playable sea hexes, the open water is still animated.
+      // Only Flat uses separate sea tile artwork; Painted leaves the sea continuous.
       if (h.isSea) {
         if (newArt && skin == BoardSkin.flat) TerrainSkinArt.tile(canvas, h.terrain, path, skin);
         continue;
       }
       final color = Palette.terrain(h.terrain);
       final center = geo.hexCenter(h.id);
-      if (newArt && TerrainSkinArt.tile(canvas, h.terrain, path, skin)) continue;
+      if (newArt && TerrainSkinArt.tile(canvas, h.terrain, path, skin)) {
+        if (detailed) _paintSandRim(canvas, h);
+        continue;
+      }
       final painted = detailed && PaintedSkin.ready && PaintedSkin.supports(h.terrain);
       if (painted || (detailed && DetailedTiles.supports(h.terrain))) {
         if (painted) {
           PaintedSkin.tile(canvas, h.id, h.terrain, path);
-          // Widen the sand rim into the artwork, not toward its neighbors.
-          // Hold the old outside extent while adjusting the stroke thickness.
-          const sandWidth = 0.064;
-          final sandRadius = 0.948 + (0.036 - sandWidth) / sqrt(3);
-          canvas.drawPath(
-              geo.hexPath(h, sandRadius),
-              Paint()
-                ..color = Palette.sand
-                ..style = PaintingStyle.stroke
-                ..strokeWidth = u * sandWidth
-                ..strokeJoin = StrokeJoin.round);
+          _paintSandRim(canvas, h);
         } else {
           DetailedTiles.paint(canvas, h.id, h.terrain, path, center, u, now, color);
           canvas.drawPath(
