@@ -41,7 +41,7 @@ void main() {
   });
 
 
-  testWidgets('Painted Stone houses and cities show the player color across roof and masonry', (tester) async {
+  testWidgets('Painted Stone buildings tint roofs and doors but keep neutral walls', (tester) async {
     await tester.runAsync(PaintedSkin.load);
     expect(PaintedSkin.ready, isTrue);
     Future<Uint8List> render(Color color, {bool city = false}) async {
@@ -60,24 +60,25 @@ void main() {
           await render(Colors.red, city: city), await render(Colors.blue, city: city),
       ]))!;
       final red = frames[0], blue = frames[1];
-      var roof = 0, wall = 0, trim = 0;
+      var roof = 0, door = 0, wall = 0;
       for (var p = 0; p < red.length; p += 4) {
         if (red[p + 3] < 230 || blue[p + 3] < 230) continue;
-        if ((red[p] - blue[p]).abs() > 30 && (red[p + 2] - blue[p + 2]).abs() > 30) {
-          if (p ~/ (140 * 4) < 71) {
-            roof++;
-          } else {
-            wall++;
-          }
+        final x = p ~/ 4 % 140, y = p ~/ (140 * 4);
+        final redDelta = (red[p] - blue[p]).abs();
+        final blueDelta = (red[p + 2] - blue[p + 2]).abs();
+        final inDoor = city
+            ? x >= 65 && x <= 72 && y >= 98 && y <= 110
+            : x >= 47 && x <= 56 && y >= 87 && y <= 104;
+        if (redDelta > 22 && blueDelta > 22) {
+          if (y < 71) roof++;
+          if (inDoor) door++;
         }
-        if (red[p] > red[p + 2] + 18 && blue[p] > blue[p + 2] + 18 &&
-            red[p] > 85 && blue[p] > 85) {
-          trim++;
-        }
+        if (y >= 73 && !inDoor && redDelta <= 3 && blueDelta <= 3 &&
+            red[p] > 95 && blue[p] > 95) wall++;
       }
       expect(roof, greaterThan(250), reason: 'the roof clearly identifies the player');
-      expect(wall, greaterThan(250), reason: 'the masonry makes the owner easier to see');
-      expect(trim, greaterThan(100), reason: 'neutral trim keeps the stonework readable');
+      expect(door, greaterThan(20), reason: 'the door carries the player color too');
+      expect(wall, greaterThan(350), reason: 'the limestone walls stay neutral');
     }
   });
 
