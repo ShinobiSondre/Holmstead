@@ -17,7 +17,7 @@ abstract final class TerrainSkinArt {
     Terrain.forest: 'forest', Terrain.hills: 'hills',
     Terrain.pasture: 'pasture', Terrain.fields: 'fields',
     Terrain.mountains: 'mountains', Terrain.desert: 'desert',
-    Terrain.sea: 'sea', Terrain.gold: 'gold', Terrain.lake: 'lake',
+    Terrain.gold: 'gold', Terrain.lake: 'lake',
     Terrain.swamp: 'swamp', Terrain.oasis: 'oasis',
   };
   static final _tilesBySkin = <BoardSkin, Map<Terrain, ui.Image>>{};
