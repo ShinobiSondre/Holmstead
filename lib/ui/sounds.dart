@@ -44,6 +44,7 @@ class Sounds extends ChangeNotifier {
   /// made to join end to start) for a while, given in seconds, before the
   /// next one starts. Skip moves on at once.
   static const playlist = [
+    ('Windward Strings', 'audio/windward_strings.m4a', 80 * 4),
     ('Mists of the Glen', 'audio/mists_of_the_glen.m4a', 100 * 3),
     ("The Harper's Rest", 'audio/the_harpers_rest.m4a', 145 * 2),
     ('Lantern Isle', 'audio/lantern_isle.m4a', 115 * 3),
