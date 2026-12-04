@@ -36,8 +36,11 @@ MB=[[('F#4',1),('B4',1),('D5',1)],[('D5',2),('C#5',.5),('B4',.5)],[('A4',2),('F#
 MA3=[[('A4',1),('D5',1),('E5',1)],[('F#5',2),('E5',.5),('D5',.5)],[('B4',1.5),('D5',.5),('G5',1)],[('E5',3)],
      [('B4',1),('D5',1),('G5',1)],[('Bb5',2),('A5',.5),('G5',.5)],[('F#5',1.5),('E5',.5),('D5',1)],[('C#5',1.5),('B4',.5),('A4',1)]]
 ev=[]
+LUTE=[]
 def note(t,ch,n,v,dur):
-    v=max(1,min(127,int(v))); ev.append((t,'on',ch,n,v)); ev.append((t+dur,'off',ch,n,0))
+    v=max(1,min(127,int(v)))
+    if ch in (0,1): LUTE.append((t,ch,n,v,dur)); return
+    ev.append((t,'on',ch,n,v)); ev.append((t+dur,'off',ch,n,0))
 GUIT,GUIT2,OCA,FLUTE,VLN,STR,BASS,HARP,OCA2=0,1,2,3,4,5,6,7,8
 progs={GUIT:24,GUIT2:24,OCA:79,FLUTE:73,VLN:40,STR:49,BASS:42,HARP:46,OCA2:79}
 vol={GUIT:120,GUIT2:84,OCA:84,FLUTE:80,VLN:92,STR:72,BASS:76,HARP:76,OCA2:60}
@@ -122,6 +125,20 @@ for (t,k,ch,a,b) in ev:
     else: fs.cc(ch,a,b)
 render(total+tail)
 x=np.concatenate(out).astype(np.float32)/32768
+sys.path.insert(0, __import__('os').path.dirname(__file__)); import lute
+rng=np.random.default_rng(5)
+lb=np.zeros((len(x),2))
+for (t,ch,n,v,dur) in LUTE:
+    # a lute sits an octave-ish higher and brighter than a guitar: lift the low bass a little less
+    p=lute.pluck(n+12 if n<50 else n,v,dur,rng)
+    i0=int(max(t,0)*SR); i1=min(len(lb),i0+len(p)); p=p[:i1-i0]
+    pan=0.35 if ch==0 else 0.68; gain=1.0 if ch==0 else 0.55
+    lb[i0:i1,0]+=p*gain*np.cos(pan*np.pi/2); lb[i0:i1,1]+=p*gain*np.sin(pan*np.pi/2)
+lb[:,0]=lute.body(lb[:,0]); lb[:,1]=lute.body(lb[:,1])
+lb=lute.reverb(lb)
+rest=np.sqrt((x**2).mean())
+lb*=rest*float(sys.argv[3])/np.sqrt((lb**2).mean())
+x=x+lb.astype(np.float32)
 L=int(round(total*SR)); loop=x[:L].copy(); t=x[L:]
 loop[:len(t)]+=t
 loop/=np.max(np.abs(loop))*1.1
