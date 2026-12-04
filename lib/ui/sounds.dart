@@ -45,10 +45,6 @@ class Sounds extends ChangeNotifier {
   /// next one starts. Skip moves on at once.
   static const playlist = [
     ('Windward Strings', 'audio/windward_strings.m4a', 80 * 4),
-    ('Mists of the Glen', 'audio/mists_of_the_glen.m4a', 100 * 3),
-    ("The Harper's Rest", 'audio/the_harpers_rest.m4a', 145 * 2),
-    ('Lantern Isle', 'audio/lantern_isle.m4a', 115 * 3),
-    ('Hearthfire Lullaby', 'audio/hearthfire_lullaby.m4a', 120 * 3),
   ];
   Timer? _nextTimer;
   int _track = 0;
@@ -71,7 +67,8 @@ class Sounds extends ChangeNotifier {
 
   Future<void> _playCurrent() async {
     _nextTimer?.cancel();
-    _nextTimer = Timer(Duration(seconds: playlist[_track].$3), () {
+    // One song: it just loops.
+    if (playlist.length > 1) _nextTimer = Timer(Duration(seconds: playlist[_track].$3), () {
       if (!_musicPlaying) return;
       _track = (_track + 1) % playlist.length;
       notifyListeners();

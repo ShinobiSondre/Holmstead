@@ -601,7 +601,7 @@ class _GameScreenState extends State<GameScreen> {
             button: const _SoundMenuButton(),
             entries: () => [
               (s.musicOn ? Icons.music_off : Icons.music_note, s.musicOn ? tr('Music off', 'Musikk av') : tr('Music on', 'Musikk på'), s.toggleMusic),
-              if (s.musicOn) (Icons.skip_next, tr('Next song', 'Neste sang'), s.nextSong),
+              if (s.musicOn && Sounds.playlist.length > 1) (Icons.skip_next, tr('Next song', 'Neste sang'), s.nextSong),
               (s.effectsOn ? Icons.volume_off : Icons.volume_up, s.effectsOn ? tr('Sounds off', 'Lyder av') : tr('Sounds on', 'Lyder på'), s.toggleEffects),
             ],
           ),
@@ -1378,7 +1378,7 @@ class _SoundMenuButton extends StatelessWidget {
               title: Text(s.musicOn ? tr('Music off', 'Musikk av') : tr('Music on', 'Musikk på')),
             ),
           ),
-          if (s.musicOn)
+          if (s.musicOn && Sounds.playlist.length > 1)
             PopupMenuItem(
               value: 1,
               child: ListTile(
@@ -1432,7 +1432,7 @@ class AudioToggles extends StatelessWidget {
           onPressed: s.toggleMusic,
           icon: Icon(s.musicOn ? Icons.music_note : Icons.music_off),
         ),
-        if (s.musicOn)
+        if (s.musicOn && Sounds.playlist.length > 1)
           IconButton(
             tooltip: tr('Next song (now: ${s.songName})', 'Neste sang (nå: ${s.songName})'),
             color: ink,
