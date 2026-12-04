@@ -1125,12 +1125,17 @@ class _BoardPainter extends CustomPainter {
               final p = game.edgeOwner[id];
               return p != null && p != owner;
             });
-            final gap = otherOwner || (buildingOwner != null && buildingOwner != owner);
+            // Keep a player's own bend continuous at mixed-owner junctions.
+            // Only the rival's unconnected road should stop short.
+            final ownRoadCount = board.vertices[v].edges
+                .where((id) => game.edgeOwner[id] == owner).length;
+            final gap = (otherOwner && ownRoadCount < 2) ||
+                (buildingOwner != null && buildingOwner != owner);
             return gap ? Offset.lerp(here, geo.vertex(other), 0.11)! : here;
           }
           final a = end(e.a, e.b), b = end(e.b, e.a);
           final originalA = geo.vertex(e.a), originalB = geo.vertex(e.b);
-          // A shortened endpoint intentionally stops before a rival road.
+          // A shortened endpoint stays separate from a rival road or building.
           cobbleEdges.add((owner, a == originalA ? e.a : -2 * e.id - 1,
               b == originalB ? e.b : -2 * e.id - 2, a, b));
           if (a == originalA) {
